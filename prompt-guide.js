@@ -69,6 +69,7 @@ let guideSettings = {
   prepPath: "session1"
 };
 
+let activeRound = 1;
 let activePromptIndex = 0;
 let activeSparkIndex = -1;
 let hideBannerForCampaignId = null;
@@ -120,6 +121,10 @@ function extractWorldContext(entities = []) {
   const firstTown = Array.isArray(setting.towns) && setting.towns[0]?.name ? setting.towns[0].name.trim() : "";
   const firstMarket = Array.isArray(setting.markets) && setting.markets[0]?.marketName ? setting.markets[0].marketName.trim() : "";
   const firstFaction = Array.isArray(factions.factions) && factions.factions[0]?.factionName ? factions.factions[0].factionName.trim() : "";
+  const firstLocalNpcName = Array.isArray(npc.minorNpcs) && npc.minorNpcs[0]?.name ? npc.minorNpcs[0].name.trim() : "";
+  const firstKeyNpcName = Array.isArray(npc.keyNpcs) && npc.keyNpcs[0]?.name ? npc.keyNpcs[0].name.trim() : "";
+  const firstAdventureTitle = Array.isArray(plot.adventures) && plot.adventures[0]?.title ? plot.adventures[0].title.trim() : "";
+  const firstKingdomName = Array.isArray(setting.kingdoms) && setting.kingdoms[0]?.name ? setting.kingdoms[0].name.trim() : "";
 
   return {
     setting,
@@ -138,6 +143,10 @@ function extractWorldContext(entities = []) {
     frameCustomMechanics: (plot.frameCustomMechanics || setting.dhFrameMechanics || "").trim(),
     firstTown,
     firstMarket,
+    firstLocalNpcName,
+    firstKeyNpcName,
+    firstAdventureTitle,
+    firstKingdomName,
     apocalypticEvent: (plot.apocalypticEvent || "").trim(),
     howToStop: (plot.howToStop || "").trim(),
     mainVillain: (enemies.mainVillain || "").trim(),
@@ -147,14 +156,18 @@ function extractWorldContext(entities = []) {
 }
 
 // ============================================================================
-// 3. CURATED PROMPT BANK (WITH ENTHUSIASTIC FAN VOICE + D&D 5E AWARENESS)
+// 3. CURATED PROMPT BANK (ROUND 1: FOUNDATIONS + ROUND 2: DEEP DIVE)
 // ============================================================================
 
 const PROMPT_TEMPLATES = [
+  // --------------------------------------------------------------------------
+  // ROUND 1: CORE FOUNDATIONS & INITIAL HOOKS
+  // --------------------------------------------------------------------------
   {
     id: "dh-campaign-frame-pitch",
+    round: 1,
     daggerheartOnly: true,
-    stage: "Stage 1: Campaign Frame",
+    stage: "Round 1 • Campaign Frame",
     session1Order: 0,
     bigPictureOrder: 0,
     chapterId: "plot-adventures",
@@ -205,8 +218,9 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "dh-campaign-frame-mechanics",
+    round: 1,
     daggerheartOnly: true,
-    stage: "Stage 1: Campaign Frame",
+    stage: "Round 1 • Campaign Frame",
     session1Order: 1.5,
     bigPictureOrder: 1.5,
     chapterId: "plot-adventures",
@@ -255,7 +269,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "starting-town",
-    stage: "Stage 1: Starting Sandbox",
+    round: 1,
+    stage: "Round 1 • Starting Sandbox",
     session1Order: 1,
     bigPictureOrder: 6,
     chapterId: "campaign-setting",
@@ -327,7 +342,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "local-hangout",
-    stage: "Stage 1: Starting Sandbox",
+    round: 1,
+    stage: "Round 1 • Starting Sandbox",
     session1Order: 2,
     bigPictureOrder: 8,
     chapterId: "campaign-setting",
@@ -396,7 +412,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "friendly-local-npc",
-    stage: "Stage 1: Starting Sandbox",
+    round: 1,
+    stage: "Round 1 • Starting Sandbox",
     session1Order: 3,
     bigPictureOrder: 9,
     chapterId: "npc",
@@ -488,7 +505,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "first-adventure-hook",
-    stage: "Stage 1: Starting Sandbox",
+    round: 1,
+    stage: "Round 1 • Starting Sandbox",
     session1Order: 4,
     bigPictureOrder: 7,
     chapterId: "plot-adventures",
@@ -581,7 +599,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "world-vibe",
-    stage: "Stage 2: Driving Conflict",
+    round: 1,
+    stage: "Round 1 • Driving Conflict",
     session1Order: 5,
     bigPictureOrder: 1,
     chapterId: "campaign-setting",
@@ -631,7 +650,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "world-name-hook",
-    stage: "Stage 2: Driving Conflict",
+    round: 1,
+    stage: "Round 1 • Driving Conflict",
     session1Order: 6,
     bigPictureOrder: 2,
     chapterId: "campaign-setting",
@@ -683,7 +703,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "central-tension",
-    stage: "Stage 2: Driving Conflict",
+    round: 1,
+    stage: "Round 1 • Driving Conflict",
     session1Order: 7,
     bigPictureOrder: 3,
     chapterId: "plot-adventures",
@@ -740,7 +761,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "main-villain",
-    stage: "Stage 2: Driving Conflict",
+    round: 1,
+    stage: "Round 1 • Driving Conflict",
     session1Order: 8,
     bigPictureOrder: 4,
     chapterId: "enemies",
@@ -800,7 +822,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "how-to-stop-crisis",
-    stage: "Stage 2: Driving Conflict",
+    round: 1,
+    stage: "Round 1 • Driving Conflict",
     session1Order: 9,
     bigPictureOrder: 5,
     chapterId: "plot-adventures",
@@ -857,7 +880,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "major-faction",
-    stage: "Stage 3: Powers & People",
+    round: 1,
+    stage: "Round 1 • Powers & People",
     session1Order: 10,
     bigPictureOrder: 10,
     chapterId: "faction",
@@ -937,7 +961,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "connect-faction-town",
-    stage: "Stage 3: Powers & People",
+    round: 1,
+    stage: "Round 1 • Powers & People",
     session1Order: 11,
     bigPictureOrder: 11,
     chapterId: "campaign-setting",
@@ -1002,7 +1027,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "key-plot-npc",
-    stage: "Stage 3: Powers & People",
+    round: 1,
+    stage: "Round 1 • Powers & People",
     session1Order: 12,
     bigPictureOrder: 12,
     chapterId: "npc",
@@ -1091,7 +1117,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "magic-rules",
-    stage: "Stage 4: Living World",
+    round: 1,
+    stage: "Round 1 • Living World",
     session1Order: 13,
     bigPictureOrder: 13,
     chapterId: "campaign-setting",
@@ -1138,7 +1165,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "faith-pantheon",
-    stage: "Stage 4: Living World",
+    round: 1,
+    stage: "Round 1 • Living World",
     session1Order: 14,
     bigPictureOrder: 14,
     chapterId: "deities",
@@ -1197,7 +1225,8 @@ const PROMPT_TEMPLATES = [
   },
   {
     id: "wilderness-danger",
-    stage: "Stage 4: Living World",
+    round: 1,
+    stage: "Round 1 • Living World",
     session1Order: 15,
     bigPictureOrder: 15,
     chapterId: "random-encounters",
@@ -1256,32 +1285,941 @@ const PROMPT_TEMPLATES = [
         });
       }
     }
+  },
+
+  // --------------------------------------------------------------------------
+  // ROUND 2: DEEP DIVE & PARTICULARS (UNLOCKS AFTER ROUND 1 IS COMPLETE)
+  // --------------------------------------------------------------------------
+  {
+    id: "deep-dh-frame-principles",
+    round: 2,
+    daggerheartOnly: true,
+    stage: "Round 2 • Frame Deep Dive",
+    session1Order: 1,
+    bigPictureOrder: 1,
+    chapterId: "plot-adventures",
+    sectionId: "campaign-frame",
+    chapterLabel: "Premise & Story Arcs › Campaign Frame (Principles)",
+    hasNameField: true,
+    nameLabel: "Player Principles (How Heroes Lean In)",
+    namePlaceholder: "e.g., Protect the frontier, celebrate meals together, take bold faction stances...",
+    answerLabel: "GM Principles & Heritage Guidance (Communities & Ancestries)",
+    answerPlaceholder: "How will you bring this Frame to life as GM, and how do Daggerheart Communities & Ancestries fit in?",
+    getQuestion: (persona, ctx) => {
+      const frameRef = ctx.frameName ? ` "${ctx.frameName}"` : " your Campaign Frame";
+      if (persona === "scholar") {
+        return `Now that${frameRef} is established, what guiding principles should govern players and GM at the table, and how do Communities and Ancestries inhabit this setting?`;
+      }
+      if (persona === "bard") {
+        return `Let's sharpen the spotlight on${frameRef}! WhatPlayer & GM Principles set the tone at your table, and how do different Communities and Ancestries fit into the story?`;
+      }
+      return `Okay, round two—let's zoom in on${frameRef}!! What cool Player & GM Principles keep everyone on the same wavelength, and how do Daggerheart's Communities and Ancestries fit into this world?!`;
+    },
+    sparkIdeas: [
+      "Player Principle: 'Hold fast to Hope when Fear mounts.' GM Principle: 'Make the wilds reactive and advance faction clocks between sessions.' Fungril and Wildborne serve as frontier scouts.",
+      "Player Principle: 'Take bold political stances.' GM Principle: 'Give every faction both sympathetic leaders and ruthless extremists.' Orderborne and Highborne dominate the border courts.",
+      "Player Principle: 'Treat every monster hunt as a shared feast.' GM Principle: 'Describe strange ingredients vividly.' Galapa, Underborne, and Ridgeborne hunters lead deep-cavern expeditions."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.plot.framePlayerPrinciples || ctx.plot.frameGmPrinciples || ctx.plot.frameHeritageGuidance),
+      nameValue: ctx.plot.framePlayerPrinciples || "",
+      answerValue: ctx.plot.frameGmPrinciples || ctx.plot.frameHeritageGuidance || ""
+    }),
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "plot-adventures");
+      const sysData = {
+        ...(existing?.systemData || {}),
+        framePlayerPrinciples: nameVal || existing?.systemData?.framePlayerPrinciples || "",
+        frameGmPrinciples: answerVal
+      };
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "plot-adventures",
+          title: "Plot and Adventures",
+          content: `Frame Principles: ${nameVal || answerVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-town-governance-laws",
+    round: 2,
+    stage: "Round 2 • Settlement Deep Dive",
+    session1Order: 2,
+    bigPictureOrder: 6,
+    chapterId: "campaign-setting",
+    sectionId: "towns",
+    chapterLabel: "Atlas & Realms › Settlements & Hubs (Leadership & Laws)",
+    hasNameField: true,
+    nameLabel: "Who Runs Things? (Mayor, Council, Guild, or Lord)",
+    namePlaceholder: "e.g., Magistrate Corvus & the Harbor Guild Council",
+    answerLabel: "Local Laws, Taxes & Unspoken Rules",
+    answerPlaceholder: "What rules do guards enforce strictly, what's taxed at the gate, or what taboo gets visitors in trouble?",
+    getQuestion: (persona, ctx) => {
+      const town = ctx.firstTown || "your starting town";
+      if (persona === "scholar") {
+        return `Delving deeper into the civic structure of ${town}: who holds formal authority there, and what statutes or local customs govern visitors?`;
+      }
+      if (persona === "bard") {
+        return `Every smart traveler learns the rules before ordering a drink! Who calls the shots in ${town}, and what local law or custom is most likely to trip up newcomers?`;
+      }
+      return `Ooh, let's zoom in on ${town}!! Who's actually in charge there, and what quirky local law, gate tax, or unspoken rule is guaranteed to catch travelers off guard?!`;
+    },
+    sparkIdeas: [
+      "Ruled by an elected Guildmaster of Lantern-Makers; open flames without a brass safety hood carry a steep fine.",
+      "Governed by a retired sea captain council; all weapons heavier than a dagger must be peace-bonded with red cord at the gate.",
+      "Officially overseen by a distant Duke's tax collector, though everyone knows the local apothecary guild actually settles disputes."
+    ],
+    readState: (ctx) => {
+      const t = ctx.setting.towns?.[0];
+      return {
+        isAnswered: Boolean(t && (t.localGovernment || t.laws)),
+        nameValue: t?.localGovernment || "",
+        answerValue: t?.laws || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "campaign-setting");
+      const sysData = { ...(existing?.systemData || {}) };
+      const towns = Array.isArray(sysData.towns) ? [...sysData.towns] : [];
+      if (towns.length === 0) {
+        towns.push({
+          name: "Starting Town",
+          keyNpcs: "",
+          notableLocations: "",
+          localHistory: "",
+          localGovernment: nameVal,
+          laws: answerVal,
+          socialEconomic: "",
+          racesLanguages: "",
+          rumors: "",
+          townMapUrl: ""
+        });
+      } else {
+        towns[0] = {
+          ...towns[0],
+          localGovernment: nameVal || towns[0].localGovernment,
+          laws: answerVal
+        };
+      }
+      sysData.towns = towns;
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "campaign-setting",
+          title: sysData.worldName || "Campaign Setting",
+          content: `Town Leadership: ${nameVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-town-history",
+    round: 2,
+    stage: "Round 2 • Settlement Deep Dive",
+    session1Order: 3,
+    bigPictureOrder: 7,
+    chapterId: "campaign-setting",
+    sectionId: "towns",
+    chapterLabel: "Atlas & Realms › Settlements & Hubs (Local History)",
+    hasNameField: false,
+    answerLabel: "Defining History & Hidden Past",
+    answerPlaceholder: "How was the settlement founded, what disaster or war did it survive, and what lies buried beneath it?",
+    getQuestion: (persona, ctx) => {
+      const town = ctx.firstTown || "your starting town";
+      if (persona === "scholar") {
+        return `What foundational event, siege, or forgotten era in ${town}'s history still echoes through its architecture and traditions today?`;
+      }
+      if (persona === "bard") {
+        return `Every old stone in ${town} has a story! What famous triumph, tragedy, or buried secret from its past do the elders still talk about?`;
+      }
+      return `Wait—I bet ${town} has some awesome lore! How was it founded, or what dramatic event from its past left scars or secret ruins right under everyone's feet?!`;
+    },
+    sparkIdeas: [
+      "Founded by survivors of a shipwrecked treasure fleet who dismantled their galleons to build the town's oldest timber halls.",
+      "Built directly over a sealed subterranean vault; every decade, residents hold a festival to reinforce the ward-stones in the cellars.",
+      "Once a neutral peace-summit outpost that grew into a bustling town after the treaty failed and neither army marched home."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.setting.towns?.[0]?.localHistory),
+      nameValue: "",
+      answerValue: ctx.setting.towns?.[0]?.localHistory || ""
+    }),
+    saveAnswer: async (entities, _nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "campaign-setting");
+      const sysData = { ...(existing?.systemData || {}) };
+      const towns = Array.isArray(sysData.towns) ? [...sysData.towns] : [];
+      if (towns.length === 0) {
+        towns.push({
+          name: "Starting Town",
+          keyNpcs: "",
+          notableLocations: "",
+          localHistory: answerVal,
+          localGovernment: "",
+          laws: "",
+          socialEconomic: "",
+          racesLanguages: "",
+          rumors: "",
+          townMapUrl: ""
+        });
+      } else {
+        towns[0] = { ...towns[0], localHistory: answerVal };
+      }
+      sysData.towns = towns;
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "campaign-setting",
+          title: sysData.worldName || "Campaign Setting",
+          content: `Town History: ${answerVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-tavern-keeper",
+    round: 2,
+    stage: "Round 2 • Settlement Deep Dive",
+    session1Order: 4,
+    bigPictureOrder: 8,
+    chapterId: "campaign-setting",
+    sectionId: "markets",
+    chapterLabel: "Atlas & Realms › Taverns & Bazaars (Proprietor)",
+    hasNameField: true,
+    nameLabel: "Proprietor / Shopkeeper Name",
+    namePlaceholder: "e.g., Mama Sorrel, Gideon Brass, Old Man Rook",
+    answerLabel: "Their Side-Hustle, Secret Backroom, or House Rule",
+    answerPlaceholder: "What special favor do they trade in, what's hidden behind the counter, or who owes them a debt?",
+    getQuestion: (persona, ctx) => {
+      const hub = ctx.firstMarket || "your starting tavern or shop";
+      if (persona === "scholar") {
+        return `Who presides over ${hub}, and what discreet services, connections, or private backroom arrangements do they maintain?`;
+      }
+      if (persona === "bard") {
+        return `Behind every great counter is an even better storyteller! Who runs ${hub}, and what's the secret house specialty or backroom favor they offer trusted regulars?`;
+      }
+      return `Tell me about the person running ${hub}!! What's their name, and what cool secret backroom, side-hustle, or unusual house rule do they have?!`;
+    },
+    sparkIdeas: [
+      "A retired monster-hunter with a clockwork arm who trades rare maps in exchange for tall tales from the road.",
+      "A cheerful herbalist who keeps a hidden cellar tunnel leading straight to the harbor docks for discreet exits.",
+      "An ex-royal archivist who appraises mysterious relics for free—provided they get to copy any ancient runes first."
+    ],
+    readState: (ctx) => {
+      const m = ctx.setting.markets?.[0];
+      return {
+        isAnswered: Boolean(m && m.traderName),
+        nameValue: m?.traderName || "",
+        answerValue: ctx.setting.towns?.[0]?.keyNpcs || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "campaign-setting");
+      const sysData = { ...(existing?.systemData || {}) };
+      const markets = Array.isArray(sysData.markets) ? [...sysData.markets] : [];
+      if (markets.length === 0) {
+        markets.push({
+          marketName: "Local Hub",
+          traderName: nameVal || "Proprietor",
+          townLocation: sysData.towns?.[0]?.name || "",
+          itemsAndPrices: answerVal
+        });
+      } else {
+        markets[0] = {
+          ...markets[0],
+          traderName: nameVal || markets[0].traderName
+        };
+      }
+      sysData.markets = markets;
+
+      if (answerVal) {
+        const towns = Array.isArray(sysData.towns) ? [...sysData.towns] : [];
+        const noteLine = `${nameVal || markets[0].traderName} (${markets[0].marketName}): ${answerVal}`;
+        if (towns.length === 0) {
+          towns.push({
+            name: "Starting Town",
+            keyNpcs: noteLine,
+            notableLocations: "",
+            localHistory: "",
+            localGovernment: "",
+            laws: "",
+            socialEconomic: "",
+            racesLanguages: "",
+            rumors: "",
+            townMapUrl: ""
+          });
+        } else {
+          const prev = (towns[0].keyNpcs || "").trim();
+          towns[0] = {
+            ...towns[0],
+            keyNpcs: prev && !prev.includes(noteLine) ? `${prev}\n${noteLine}` : noteLine
+          };
+        }
+        sysData.towns = towns;
+      }
+
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "campaign-setting",
+          title: sysData.worldName || "Campaign Setting",
+          content: `Proprietor: ${nameVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-local-npc-hook",
+    round: 2,
+    stage: "Round 2 • Character Deep Dive",
+    session1Order: 5,
+    bigPictureOrder: 9,
+    chapterId: "npc",
+    sectionId: "minor-npcs",
+    chapterLabel: "Cast of Characters › Townsfolk & Contacts (Motivation & Hook)",
+    hasNameField: true,
+    nameLabel: "What They Want Most (Their Motivation)",
+    namePlaceholder: "e.g., Paying off a guild debt, finding their missing sibling, protecting the old shrine",
+    answerLabel: "The Favor, Secret, or Side-Quest They Offer",
+    answerPlaceholder: "What specific task, clue, or complication do they bring to the party when befriended?",
+    getQuestion: (persona, ctx) => {
+      const npcName = ctx.firstLocalNpcName || "your local contact";
+      if (persona === "scholar") {
+        return `Looking closer at ${npcName}: what personal ambition or quiet desperation motivates them, and what errand or secret might they entrust to capable heroes?`;
+      }
+      if (persona === "bard") {
+        return `Everyone wants something! What's ${npcName} secretly hoping for, and what favor or juicy tip will they share once the party earns their trust?`;
+      }
+      return `Okay, tell me the juicy details about ${npcName}!! What are they secretly hoping to achieve, and what awesome favor or mini-quest will they drop on the party?!`;
+    },
+    sparkIdeas: [
+      "Motivation: Saving enough coin to buy back their family's ancestral ferryboat. Hook: Knows a smugglers' shortcut through the river marshes.",
+      "Motivation: Hiding a runaway apprentice mage from inquisitors. Hook: Offers rare potions if the party retrieves a spellbook from an abandoned tower.",
+      "Motivation: Proving that strange lights in the hills aren't ghost stories. Hook: Pays a reward for investigating the old watchtower at midnight."
+    ],
+    readState: (ctx) => {
+      const n = ctx.npc.minorNpcs?.[0];
+      return {
+        isAnswered: Boolean(n && (n.motivation || n.plotHook)),
+        nameValue: n?.motivation || "",
+        answerValue: n?.plotHook || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "npc");
+      const sysData = {
+        mainPlotNpcsNeeded: "",
+        townNpcsNeeded: "",
+        importantVsMinorNpcs: "",
+        keyNpcs: [],
+        minorNpcs: [],
+        miscNotes: "",
+        ...(existing?.systemData || {})
+      };
+      if (sysData.minorNpcs.length === 0) {
+        sysData.minorNpcs.push({
+          name: "Local Contact",
+          imageUrl: "",
+          strength: "",
+          dexterity: "",
+          constitution: "",
+          intelligence: "",
+          wisdom: "",
+          charisma: "",
+          age: "",
+          gender: "",
+          race: "",
+          alignment: "",
+          profession: "",
+          location: "",
+          equipmentItems: "",
+          appearance: "",
+          languages: "",
+          motivation: nameVal,
+          plotHook: answerVal,
+          personality: ""
+        });
+      } else {
+        sysData.minorNpcs[0] = {
+          ...sysData.minorNpcs[0],
+          motivation: nameVal || sysData.minorNpcs[0].motivation,
+          plotHook: answerVal
+        };
+      }
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "npc",
+          title: "NPCs",
+          content: `Local NPC Hook: ${answerVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-adventure-twist-loot",
+    round: 2,
+    stage: "Round 2 • Quest Deep Dive",
+    session1Order: 6,
+    bigPictureOrder: 10,
+    chapterId: "plot-adventures",
+    sectionId: "adventures",
+    chapterLabel: "Premise & Story Arcs › Quests & Encounter Maps (Encounters & Loot)",
+    hasNameField: true,
+    nameLabel: "Signature Reward / Treasure",
+    namePlaceholder: "e.g., A map to the Sunken Vault, 250 gp, or a glowing Moon-Silver Blade",
+    answerLabel: "Key Encounters, Obstacles & Mid-Quest Twist",
+    answerPlaceholder: "What guards the objective, what unexpected twist complicates the mission, and how can clever players bypass danger?",
+    getQuestion: (persona, ctx) => {
+      const quest = ctx.firstAdventureTitle ? `"${ctx.firstAdventureTitle}"` : "your first quest";
+      if (persona === "scholar") {
+        return `Fleshing out ${quest}: what adversaries or hazards stand in the party's path, and what notable reward awaits those who prevail?`;
+      }
+      if (persona === "bard") {
+        return `Every great adventure has a twist in the middle and treasure at the end! What perils await in ${quest}, and what prize makes the risk worthwhile?`;
+      }
+      return `Ooh, let's prep the good stuff for ${quest}!! What cool monster encounter or mid-quest twist hits the party, and what awesome reward do they score at the end?!`;
+    },
+    sparkIdeas: [
+      "Twist: The 'bandits' guarding the mine are actually trapped miners defending an ancient seal they accidentally cracked open. Reward: A Lantern of Revealing + deed to a share of the mine.",
+      "Encounter: A flooded shrine guarded by two animated stone hounds and a rising tide puzzle. Reward: A Vial of Starlight and a ciphered letter naming the main villain.",
+      "Twist: A rival adventuring crew arrives at the vault door at the exact same moment—forcing a race or uneasy truce. Reward: A Storm-Glass Compass + 300 gold."
+    ],
+    readState: (ctx) => {
+      const adv = ctx.plot.adventures?.[0];
+      return {
+        isAnswered: Boolean(adv && (adv.battlesEnemiesXp || adv.loot)),
+        nameValue: adv?.loot || "",
+        answerValue: adv?.battlesEnemiesXp || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "plot-adventures");
+      const sysData = {
+        apocalypticEvent: "",
+        eventCause: "",
+        eventMotivation: "",
+        howToStop: "",
+        escalationPlotPoints: "",
+        centralTensionSynopsis: "",
+        adventures: [],
+        miscNotes: "",
+        ...(existing?.systemData || {})
+      };
+      if (sysData.adventures.length === 0) {
+        sysData.adventures.push({
+          title: "First Adventure",
+          startLocation: "",
+          playerLevel: "Levels 1–3",
+          experiencePts: "",
+          keyNpcs: "",
+          plotHook: "",
+          battlesEnemiesXp: answerVal,
+          loot: nameVal,
+          description: "",
+          battleMapUrl: ""
+        });
+      } else {
+        sysData.adventures[0] = {
+          ...sysData.adventures[0],
+          loot: nameVal || sysData.adventures[0].loot,
+          battlesEnemiesXp: answerVal
+        };
+      }
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "plot-adventures",
+          title: "Plot and Adventures",
+          content: `Quest Encounters & Loot`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-villain-lieutenants",
+    round: 2,
+    stage: "Round 2 • Conflict Deep Dive",
+    session1Order: 7,
+    bigPictureOrder: 2,
+    chapterId: "enemies",
+    sectionId: "bbg-hierarchy",
+    chapterLabel: "Villains & Threats › Masterminds & Forces (Hierarchy)",
+    hasNameField: false,
+    answerLabel: "Lieutenants, Enforcers & Foot Soldiers",
+    answerPlaceholder: "Who carries out the villain's orders in the field before the party ever meets the mastermind face-to-face?",
+    getQuestion: (persona, ctx) => {
+      const villain = ctx.mainVillain || "your main villain";
+      if (persona === "scholar") {
+        return `No mastermind acts alone. What lieutenants, captains, or cultic orders execute the will of ${villain} across the realm?`;
+      }
+      if (persona === "bard") {
+        return `Before the heroes ever cross blades with ${villain}, they'll have to get past their inner circle! Who are the memorable lieutenants and henchmen doing their dirty work?`;
+      }
+      return `${villain} definitely has a crew! Who are their coolest lieutenants, enforcers, or recurring mini-bosses that the party will clash with first?!`;
+    },
+    sparkIdeas: [
+      "Three 'Heralds': an iron-masked inquisitor who leads shock troops, a silver-tongued diplomat who bribes mayors, and a beast-tamer hunting relics.",
+      "The Obsidian Vanguard — elite mercenaries paid in crystallized magic, led by a disgraced knight who still follows a twisted code of honor.",
+      "Local cult cells disguised as charitable dockside soup kitchens, overseen by a mysterious masked alchemist."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.enemies.enemyHierarchy),
+      nameValue: "",
+      answerValue: ctx.enemies.enemyHierarchy || ""
+    }),
+    saveAnswer: async (entities, _nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "enemies");
+      const sysData = {
+        mainVillain: "",
+        villainMotivation: "",
+        enemyHierarchy: answerVal,
+        alliedEnemiesList: "",
+        enemies: [],
+        miscNotes: "",
+        ...(existing?.systemData || {}),
+        enemyHierarchy: answerVal
+      };
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "enemies",
+          title: "Enemies",
+          content: `Hierarchy: ${answerVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-crisis-escalation",
+    round: 2,
+    stage: "Round 2 • Conflict Deep Dive",
+    session1Order: 8,
+    bigPictureOrder: 3,
+    chapterId: "plot-adventures",
+    sectionId: "central-tension",
+    chapterLabel: "Premise & Story Arcs › The Core Conflict (Escalation)",
+    hasNameField: false,
+    answerLabel: "3 Escalating Warning Signs / Story Beats",
+    answerPlaceholder: "1. Early omen or rumor...\n2. Mid-campaign escalation...\n3. Point of no return if unchecked...",
+    getQuestion: (persona, ctx) => {
+      const crisis = ctx.apocalypticEvent
+        ? `"${ctx.apocalypticEvent.slice(0, 60)}${ctx.apocalypticEvent.length > 60 ? "..." : ""}"`
+        : "your central crisis";
+      if (persona === "scholar") {
+        return `If ${crisis} progresses unchecked, what three escalating stages or omens will signal the worsening peril to the realm?`;
+      }
+      if (persona === "bard") {
+        return `Suppose the heroes hesitate! What three escalating warning signs show ${crisis} growing darker and harder to ignore?`;
+      }
+      return `Ooh, high-stakes dominoes! If the party doesn't stop ${crisis} right away, what are 3 escalating warning signs that prove things are getting way worse?!`;
+    },
+    sparkIdeas: [
+      "1. Livestock and wild birds flee the borderlands in silence. 2. A major trade bridge collapses as the blight reaches the river. 3. The capital's protective ward-tower flickers out.",
+      "1. Forged royal decrees spark border skirmishes. 2. Supply caravans vanish along the King's Road. 3. An entire frontier fortress declares independence overnight.",
+      "1. Strange eclipses turn night skies violet. 2. Ancient constructs awaken inside ruined temples. 3. A rift tears open above the valley."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.plot.escalationPlotPoints),
+      nameValue: "",
+      answerValue: ctx.plot.escalationPlotPoints || ""
+    }),
+    saveAnswer: async (entities, _nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "plot-adventures");
+      const sysData = {
+        apocalypticEvent: "",
+        eventCause: "",
+        eventMotivation: "",
+        howToStop: "",
+        escalationPlotPoints: answerVal,
+        centralTensionSynopsis: "",
+        adventures: [],
+        miscNotes: "",
+        ...(existing?.systemData || {}),
+        escalationPlotPoints: answerVal
+      };
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "plot-adventures",
+          title: "Plot and Adventures",
+          content: `Escalation: ${answerVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-faction-leader-rivals",
+    round: 2,
+    stage: "Round 2 • Faction Deep Dive",
+    session1Order: 9,
+    bigPictureOrder: 4,
+    chapterId: "faction",
+    sectionId: "faction-profiles",
+    chapterLabel: "Factions & Rivalries › Faction Dossiers (Leader & Rivals)",
+    hasNameField: true,
+    nameLabel: "Faction Leader Name & Title",
+    namePlaceholder: "e.g., Commander Vaelen, Matriarch Nyx",
+    answerLabel: "Sworn Rivals, Enemies & Methods",
+    answerPlaceholder: "Which rival guild, noble house, or monster threat opposes them—and how do they strike back?",
+    getQuestion: (persona, ctx) => {
+      const fac = ctx.firstFaction || "your primary faction";
+      if (persona === "scholar") {
+        return `Who commands ${fac}, and which rival organizations or adversaries actively oppose their designs?`;
+      }
+      if (persona === "bard") {
+        return `Every banner has a face at the helm and a rival across the table! Who leads ${fac}, and who is their fiercest enemy?`;
+      }
+      return `Let's dig into ${fac}!! Who's the charismatic (or ruthless) leader running the show, and which rival faction can't stand them?!`;
+    },
+    sparkIdeas: [
+      "Leader: High Warden Kaelen, a scarred veteran who values results over protocol. Enemies: The Gilded Ledger syndicate, who try to buy out their outposts.",
+      "Leader: Lady Isolde, an enigmatic astronomer. Enemies: Royal inquisitors who view her order's star-magic as heresy.",
+      "Leader: Captain Brick, a jovial goblin airship ace. Enemies: The Iron Armada blockade fleet."
+    ],
+    readState: (ctx) => {
+      const f = ctx.factions.factions?.[0];
+      return {
+        isAnswered: Boolean(f && (f.leader || f.enemies)),
+        nameValue: f?.leader || "",
+        answerValue: f?.enemies || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "faction");
+      const sysData = {
+        opposingFactionsCount: "",
+        playersAlliedOrAgainst: "",
+        factionsHierarchy: "",
+        factionsSummaryList: "",
+        mainQuestInteraction: "",
+        factions: [],
+        miscNotes: "",
+        ...(existing?.systemData || {})
+      };
+      if (sysData.factions.length === 0) {
+        sysData.factions.push({
+          factionName: "Major Faction",
+          imageUrl: "",
+          leader: nameVal,
+          location: "",
+          alignment: "",
+          motivationGoal: "",
+          enemies: answerVal,
+          allies: "",
+          characteristics: "",
+          description: "",
+          keyMembersRoles: ""
+        });
+      } else {
+        sysData.factions[0] = {
+          ...sysData.factions[0],
+          leader: nameVal || sysData.factions[0].leader,
+          enemies: answerVal
+        };
+      }
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "faction",
+          title: "Factions",
+          content: `Faction Leader: ${nameVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-key-npc-backstory",
+    round: 2,
+    stage: "Round 2 • Character Deep Dive",
+    session1Order: 10,
+    bigPictureOrder: 5,
+    chapterId: "npc",
+    sectionId: "key-npcs",
+    chapterLabel: "Cast of Characters › Major Allies & Rivals (Backstory)",
+    hasNameField: true,
+    nameLabel: "Signature Item, Relic, or Calling Card",
+    namePlaceholder: "e.g., A cracked silver astrolabe, a crimson wax signet ring",
+    answerLabel: "Their Backstory & Past Turning Point",
+    answerPlaceholder: "What event in their past shaped their loyalties, scars, or secret connection to the central conflict?",
+    getQuestion: (persona, ctx) => {
+      const keyNpc = ctx.firstKeyNpcName || "your major plot NPC";
+      if (persona === "scholar") {
+        return `What formative history shaped ${keyNpc}, and what signature heirloom or token is unmistakably associated with them?`;
+      }
+      if (persona === "bard") {
+        return `Behind every mysterious patron lies a past they rarely speak of! What shaped ${keyNpc}'s backstory, and what signature item do they always carry?`;
+      }
+      return `I need the origin story on ${keyNpc}!! What dramatic moment in their past made them who they are today, and what iconic item or calling card do they always carry?!`;
+    },
+    sparkIdeas: [
+      "Item: A scorched brass compass that points toward broken magic. Backstory: Survived the fall of the old capital as a young apprentice and swore never to let history repeat.",
+      "Item: A raven-feather cloak clasped with a royal seal. Backstory: Once served as the villain's trusted advisor before uncovering their true endgame.",
+      "Item: A pocket ledger written in two colors of ink. Backstory: Built a trade empire from nothing after losing their homeland to the encroaching wilds."
+    ],
+    readState: (ctx) => {
+      const k = ctx.npc.keyNpcs?.[0];
+      return {
+        isAnswered: Boolean(k && (k.backstory || k.equipmentItems)),
+        nameValue: k?.equipmentItems || "",
+        answerValue: k?.backstory || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "npc");
+      const sysData = {
+        mainPlotNpcsNeeded: "",
+        townNpcsNeeded: "",
+        importantVsMinorNpcs: "",
+        keyNpcs: [],
+        minorNpcs: [],
+        miscNotes: "",
+        ...(existing?.systemData || {})
+      };
+      if (sysData.keyNpcs.length === 0) {
+        sysData.keyNpcs.push({
+          name: "Key NPC",
+          imageUrl: "",
+          strength: "",
+          dexterity: "",
+          constitution: "",
+          intelligence: "",
+          wisdom: "",
+          charisma: "",
+          age: "",
+          gender: "",
+          race: "",
+          alignment: "",
+          profession: "",
+          location: "",
+          equipmentItems: nameVal,
+          appearance: "",
+          languages: "",
+          motivation: "",
+          plotHook: "",
+          personality: "",
+          backstory: answerVal
+        });
+      } else {
+        sysData.keyNpcs[0] = {
+          ...sysData.keyNpcs[0],
+          equipmentItems: nameVal || sysData.keyNpcs[0].equipmentItems,
+          backstory: answerVal
+        };
+      }
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "npc",
+          title: "NPCs",
+          content: `Key NPC Backstory`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-kingdom-region",
+    round: 2,
+    stage: "Round 2 • World Deep Dive",
+    session1Order: 11,
+    bigPictureOrder: 11,
+    chapterId: "campaign-setting",
+    sectionId: "kingdoms",
+    chapterLabel: "Atlas & Realms › Realms & Provinces",
+    hasNameField: true,
+    nameLabel: "Surrounding Kingdom, Province, or Region Name",
+    namePlaceholder: "e.g., The Duchy of Valenwood, The Sun-Scorched Reach",
+    answerLabel: "Capital, Primary Industries & Regional Identity",
+    answerPlaceholder: "What is this region known for—mining, shipyards, ancient academies, frontier lawlessness?",
+    getQuestion: (persona, ctx) => {
+      const town = ctx.firstTown || "your starting town";
+      if (persona === "scholar") {
+        return `Zooming out from ${town} onto the wider atlas: what is the name of the surrounding kingdom, province, or territory, and what defines its economy and culture?`;
+      }
+      if (persona === "bard") {
+        return `Step outside the gates of ${town} and look at the wider map! What kingdom or province does it sit inside, and what are the locals famous for?`;
+      }
+      return `Let's zoom the camera out from ${town}!! What's the name of the wider kingdom, province, or region around it, and what is that land famous for?!`;
+    },
+    sparkIdeas: [
+      "The Whispering March — a forested borderland province famous for timber, monster-hunting lodges, and stubbornly independent towns.",
+      "The Sunken Crown — a prosperous coastal league of merchant city-states linked by lighthouse signal towers and fast galleys.",
+      "The Cinder-Steppe — high volcanic plateaus rich in rare star-iron ore, patrolled by nomadic riders and fortress monasteries."
+    ],
+    readState: (ctx) => {
+      const k = ctx.setting.kingdoms?.[0];
+      return {
+        isAnswered: Boolean(k && (k.name || k.characteristics)),
+        nameValue: k?.name || "",
+        answerValue: k?.characteristics || ""
+      };
+    },
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "campaign-setting");
+      const sysData = { ...(existing?.systemData || {}) };
+      const kingdoms = Array.isArray(sysData.kingdoms) ? [...sysData.kingdoms] : [];
+      if (kingdoms.length === 0) {
+        kingdoms.push({
+          name: nameVal || "Home Realm",
+          characteristics: answerVal,
+          keyNpcs: "",
+          settlements: sysData.towns?.[0]?.name || "",
+          history: "",
+          government: "",
+          laws: "",
+          socialEconomic: "",
+          racesLanguages: "",
+          rumors: "",
+          kingdomMapUrl: ""
+        });
+      } else {
+        kingdoms[0] = {
+          ...kingdoms[0],
+          name: nameVal || kingdoms[0].name,
+          characteristics: answerVal
+        };
+      }
+      sysData.kingdoms = kingdoms;
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "campaign-setting",
+          title: sysData.worldName || "Campaign Setting",
+          content: `Realm: ${kingdoms[0].name}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "deep-world-economy-trade",
+    round: 2,
+    stage: "Round 2 • World Deep Dive",
+    session1Order: 12,
+    bigPictureOrder: 12,
+    chapterId: "campaign-setting",
+    sectionId: "world-details",
+    chapterLabel: "Atlas & Realms › Magic, Nature & Culture (Economy)",
+    hasNameField: true,
+    nameLabel: "Currency / Coinage Standard",
+    namePlaceholder: "e.g., Royal Crowns & Copper Bits, or Handfuls & Bags of Gold",
+    answerLabel: "Prized Resources, Trade Routes & Scarcity",
+    answerPlaceholder: "What valuable good, magical fuel, or rare resource do merchants, guilds, and armies fight to control?",
+    getQuestion: (persona, ctx) => {
+      const worldRef = ctx.worldName ? ` across ${ctx.worldName}` : "";
+      if (persona === "scholar") {
+        return `What coinage or barter standard circulates${worldRef}, and which prized commodities or scarce resources drive trade and conflict?`;
+      }
+      if (persona === "bard") {
+        return `Coin makes the caravan wheels turn! What do folks jingle in their purses${worldRef}, and what rare treasure or trade good is worth its weight in gold?`;
+      }
+      return `Last deep-dive detail: what currency do adventurers spend${worldRef}, and what rare resource or trade good is everyone fighting to get their hands on?!`;
+    },
+    sparkIdeas: [
+      "Currency: Stamped Iron Marks and Silver Suns. Prized Resource: Glowing amber resin harvested from deep-forest leviathan trees.",
+      "Currency: Gold Handfuls & Guild Scrip. Prized Resource: Pure sky-salt needed to keep airships and floating docks buoyant.",
+      "Currency: Imperial Crowns. Prized Resource: Cold-forged star-metal that can harm planar creatures."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.setting.currencyEconomy || ctx.setting.importsExports),
+      nameValue: ctx.setting.currencyEconomy || "",
+      answerValue: ctx.setting.importsExports || ""
+    }),
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "campaign-setting");
+      const sysData = {
+        ...(existing?.systemData || {}),
+        currencyEconomy: nameVal || existing?.systemData?.currencyEconomy || "",
+        importsExports: answerVal
+      };
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "campaign-setting",
+          title: sysData.worldName || "Campaign Setting",
+          content: `Economy: ${nameVal}`,
+          systemData: sysData
+        });
+      }
+    }
   }
 ];
 
-export function getOrderedPrompts() {
+export function getOrderedPrompts(roundFilter = null) {
   const dhMode = isDaggerheart(appState);
   const orderKey = guideSettings.prepPath === "bigpicture" ? "bigPictureOrder" : "session1Order";
-  return PROMPT_TEMPLATES.filter((p) => !p.daggerheartOnly || dhMode).sort(
+  return PROMPT_TEMPLATES.filter((p) => (!p.daggerheartOnly || dhMode) && (!roundFilter || (p.round || 1) === roundFilter)).sort(
     (a, b) => a[orderKey] - b[orderKey]
   );
 }
 
 export function getPromptProgress(entities = []) {
   const ctx = extractWorldContext(entities);
-  const prompts = getOrderedPrompts();
-  const items = prompts.map((p) => {
-    const status = p.readState(ctx);
-    return { prompt: p, ...status };
-  });
-  const answeredCount = items.filter((i) => i.isAnswered).length;
-  const nextUnansweredIndex = items.findIndex((i) => !i.isAnswered);
+  const round1Prompts = getOrderedPrompts(1);
+  const round2Prompts = getOrderedPrompts(2);
+
+  const round1Items = round1Prompts.map((p) => ({ prompt: p, ...p.readState(ctx) }));
+  const round2Items = round2Prompts.map((p) => ({ prompt: p, ...p.readState(ctx) }));
+
+  const round1Answered = round1Items.filter((i) => i.isAnswered).length;
+  const round2Answered = round2Items.filter((i) => i.isAnswered).length;
+
+  const isRound1Complete = round1Items.length > 0 && round1Answered >= round1Items.length;
+  const isRound2Complete = round2Items.length > 0 && round2Answered >= round2Items.length;
+
+  const nextR1Idx = round1Items.findIndex((i) => !i.isAnswered);
+  const nextR2Idx = round2Items.findIndex((i) => !i.isAnswered);
+
+  // Recommend Round 2 automatically once Round 1 is complete (until Round 2 also finishes)
+  const recommendedRound = isRound1Complete && !isRound2Complete ? 2 : 1;
+  const recommendedItems = recommendedRound === 2 ? round2Items : round1Items;
+  const recommendedNextIdx =
+    recommendedRound === 2
+      ? nextR2Idx >= 0
+        ? nextR2Idx
+        : 0
+      : nextR1Idx >= 0
+      ? nextR1Idx
+      : 0;
+
   return {
-    items,
-    answeredCount,
-    totalCount: items.length,
-    nextUnansweredIndex: nextUnansweredIndex >= 0 ? nextUnansweredIndex : 0,
-    nextPromptItem: items[nextUnansweredIndex >= 0 ? nextUnansweredIndex : 0] || items[0]
+    round1Items,
+    round2Items,
+    round1Answered,
+    round1Total: round1Items.length,
+    round2Answered,
+    round2Total: round2Items.length,
+    isRound1Complete,
+    isRound2Complete,
+    answeredCount: round1Answered + round2Answered,
+    totalCount: round1Items.length + round2Items.length,
+    recommendedRound,
+    items: recommendedItems,
+    nextUnansweredIndex: recommendedNextIdx,
+    nextPromptItem: recommendedItems[recommendedNextIdx] || recommendedItems[0]
   };
 }
 
@@ -1525,6 +2463,10 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
   }
 
   const questionPreview = nextItem.prompt.getQuestion(persona.id, ctx, dndMode, dhMode);
+  const isRound2Banner = progress.recommendedRound === 2;
+  const roundBadgeText = isRound2Banner
+    ? `Round 2 Deep Dive • ${progress.round2Answered}/${progress.round2Total}`
+    : `Round 1 Foundations • ${progress.round1Answered}/${progress.round1Total}`;
 
   bannerSlot.innerHTML = `
     <div class="rpg-panel rounded-xl p-3.5 sm:p-4 mb-5">
@@ -1536,7 +2478,7 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap mb-1">
               <span class="rpg-slot-long text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
-                ${escapeHtml(persona.badge)} • ${progress.answeredCount}/${progress.totalCount} Answered
+                ${escapeHtml(persona.badge)} • ${roundBadgeText}
               </span>
               <span class="text-[11px] text-slate-400 truncate">${escapeHtml(nextItem.prompt.stage)}</span>
             </div>
@@ -1550,7 +2492,7 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
           <button type="button" id="banner-answer-prompt-btn"
             class="rpg-btn-primary text-xs px-3.5 py-2 rounded-lg font-semibold flex items-center gap-1.5">
             <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
-            <span>Answer Prompt</span>
+            <span>${isRound2Banner ? "Answer Deep Dive" : "Answer Prompt"}</span>
           </button>
           <button type="button" id="banner-guide-settings-btn" title="Change Guide Personality"
             class="rpg-btn-secondary text-xs px-2.5 py-2 rounded-lg">
@@ -1566,7 +2508,7 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
   `;
 
   bannerSlot.querySelector("#banner-answer-prompt-btn")?.addEventListener("click", () => {
-    openPromptInterviewModal(state, progress.nextUnansweredIndex, onJumpToChapter);
+    openPromptInterviewModal(state, progress.nextUnansweredIndex, onJumpToChapter, progress.recommendedRound);
   });
 
   bannerSlot.querySelector("#banner-guide-settings-btn")?.addEventListener("click", () => {
@@ -1579,12 +2521,22 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
   });
 }
 
-export function openPromptInterviewModal(state, startIndex = null, onJumpToChapter = null) {
+export function openPromptInterviewModal(state, startIndex = null, onJumpToChapter = null, forceRound = null) {
   const progress = getPromptProgress(state.entities);
-  if (typeof startIndex === "number" && startIndex >= 0 && startIndex < progress.items.length) {
+  if (forceRound === 1 || forceRound === 2) {
+    activeRound = forceRound;
+  } else if (progress.isRound1Complete && !progress.isRound2Complete) {
+    activeRound = 2;
+  } else {
+    activeRound = 1;
+  }
+
+  const initialRoundItems = activeRound === 2 ? progress.round2Items : progress.round1Items;
+  if (typeof startIndex === "number" && startIndex >= 0 && startIndex < initialRoundItems.length) {
     activePromptIndex = startIndex;
-  } else if (activePromptIndex >= progress.items.length) {
-    activePromptIndex = progress.nextUnansweredIndex;
+  } else {
+    const firstUnanswered = initialRoundItems.findIndex((i) => !i.isAnswered);
+    activePromptIndex = firstUnanswered >= 0 ? firstUnanswered : 0;
   }
 
   activeSparkIndex = -1;
@@ -1601,9 +2553,14 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
     const dndMode = isDnd5e(appState);
     const dhMode = isDaggerheart(appState);
     const freshProgress = getPromptProgress(appState.entities);
+    const roundItems = activeRound === 2 ? freshProgress.round2Items : freshProgress.round1Items;
+    if (activePromptIndex >= roundItems.length) {
+      activePromptIndex = 0;
+    }
+
     const ctx = extractWorldContext(appState.entities);
     const persona = GUIDE_PERSONALITIES[guideSettings.personality] || GUIDE_PERSONALITIES.fan;
-    const currentItem = freshProgress.items[activePromptIndex] || freshProgress.items[0];
+    const currentItem = roundItems[activePromptIndex] || roundItems[0];
     const promptObj = currentItem.prompt;
     const questionText = promptObj.getQuestion(persona.id, ctx, dndMode, dhMode);
 
@@ -1627,7 +2584,7 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
                     ${escapeHtml(persona.name)}
                   </h2>
                   <span class="rpg-slot-long text-[10px] font-semibold px-2.5 py-0.5 rounded-full">
-                    ${freshProgress.answeredCount} of ${freshProgress.totalCount} Explored
+                    ${freshProgress.answeredCount} of ${freshProgress.totalCount} Total Explored
                   </span>
                 </div>
                 <p class="text-[11px] text-slate-400 truncate mt-0.5">
@@ -1650,6 +2607,34 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
             </div>
           </div>
 
+          <!-- Round 1 vs. Round 2 Switcher -->
+          <div class="flex items-center gap-2 flex-wrap mt-2.5">
+            <button type="button" data-switch-round="1"
+              class="switch-prompt-round-btn px-3 py-1 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 ${
+                activeRound === 1
+                  ? "bg-amber-500/25 border-amber-400 text-amber-100"
+                  : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
+              }">
+              <span>Round 1: Foundations (${freshProgress.round1Answered}/${freshProgress.round1Total})</span>
+              ${freshProgress.isRound1Complete ? `<span class="text-emerald-400">✓</span>` : ""}
+            </button>
+
+            <button type="button" data-switch-round="2"
+              class="switch-prompt-round-btn px-3 py-1 rounded-lg text-xs font-semibold border transition flex items-center gap-1.5 ${
+                activeRound === 2
+                  ? "bg-amber-500/25 border-amber-400 text-amber-100"
+                  : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
+              }">
+              <i data-lucide="sparkles" class="w-3 h-3 text-amber-300"></i>
+              <span>Round 2: Deep Dive (${freshProgress.round2Answered}/${freshProgress.round2Total})</span>
+              ${
+                freshProgress.isRound1Complete && !freshProgress.isRound2Complete
+                  ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950/90 text-emerald-300 border border-emerald-700/60">Unlocked</span>`
+                  : ""
+              }
+            </button>
+          </div>
+
           <div class="rpg-divider my-3"></div>
         </div>
 
@@ -1667,7 +2652,7 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
           <div class="flex items-center justify-between gap-2 mb-3 text-xs">
             <span class="font-semibold text-amber-300">${escapeHtml(promptObj.stage)}</span>
             <div class="flex items-center gap-1.5">
-              <span class="text-slate-400">Prompt ${activePromptIndex + 1} / ${freshProgress.totalCount}</span>
+              <span class="text-slate-400">Question ${activePromptIndex + 1} / ${roundItems.length}</span>
               ${
                 currentItem.isAnswered
                   ? `<span class="px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/50 text-[10px] font-semibold">Answered ✓</span>`
@@ -1780,6 +2765,19 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
       openSettingsModal(() => renderModalContent());
     });
 
+    modal.querySelectorAll(".switch-prompt-round-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextR = Number(btn.getAttribute("data-switch-round")) === 2 ? 2 : 1;
+        if (nextR === activeRound) return;
+        activeRound = nextR;
+        activeSparkIndex = -1;
+        const targetList = activeRound === 2 ? freshProgress.round2Items : freshProgress.round1Items;
+        const nextUnans = targetList.findIndex((i) => !i.isAnswered);
+        activePromptIndex = nextUnans >= 0 ? nextUnans : 0;
+        renderModalContent();
+      });
+    });
+
     modal.querySelector("#spark-idea-btn")?.addEventListener("click", () => {
       const ideas = promptObj.sparkIdeas || [];
       if (ideas.length === 0) return;
@@ -1796,13 +2794,13 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
 
     modal.querySelector("#prev-prompt-btn")?.addEventListener("click", () => {
       activeSparkIndex = -1;
-      activePromptIndex = (activePromptIndex - 1 + freshProgress.totalCount) % freshProgress.totalCount;
+      activePromptIndex = (activePromptIndex - 1 + roundItems.length) % roundItems.length;
       renderModalContent();
     });
 
     modal.querySelector("#skip-prompt-btn")?.addEventListener("click", () => {
       activeSparkIndex = -1;
-      activePromptIndex = (activePromptIndex + 1) % freshProgress.totalCount;
+      activePromptIndex = (activePromptIndex + 1) % roundItems.length;
       renderModalContent();
     });
 
@@ -1820,7 +2818,7 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
 
       if (!nameVal && !answerVal) {
         activeSparkIndex = -1;
-        activePromptIndex = (activePromptIndex + 1) % freshProgress.totalCount;
+        activePromptIndex = (activePromptIndex + 1) % roundItems.length;
         renderModalContent();
         return;
       }
@@ -1831,22 +2829,40 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
       }
 
       try {
+        const wasRound1CompleteBefore = freshProgress.isRound1Complete;
         await promptObj.saveAnswer(appState.entities, nameVal, answerVal);
         activeSparkIndex = -1;
 
         const updatedProgress = getPromptProgress(appState.entities);
-        const nextIdx = updatedProgress.items.findIndex(
+
+        // If Round 1 just finished, celebrate & auto-advance into Round 2 Deep Dive!
+        if (activeRound === 1 && !wasRound1CompleteBefore && updatedProgress.isRound1Complete) {
+          activeRound = 2;
+          const nextR2 = updatedProgress.round2Items.findIndex((i) => !i.isAnswered);
+          activePromptIndex = nextR2 >= 0 ? nextR2 : 0;
+          const unlockMsg =
+            guideSettings.personality === "scholar"
+              ? "Round 1 Foundations complete! Unlocking Round 2: Deep Dive & Particulars to chronicle the finer details of your realm."
+              : guideSettings.personality === "bard"
+              ? "Bravo! Round 1 is in the books—now let's dive deeper into the juiciest particulars in Round 2!"
+              : "WOOHOO!! You finished Round 1 Foundations!! Now I have a whole second round of follow-up questions about all the awesome stuff you just created!";
+          renderModalContent(unlockMsg);
+          return;
+        }
+
+        const currentRoundList =
+          activeRound === 2 ? updatedProgress.round2Items : updatedProgress.round1Items;
+        const nextIdx = currentRoundList.findIndex(
           (item, idx) => idx > activePromptIndex && !item.isAnswered
         );
+        const firstUnansInRound = currentRoundList.findIndex((item) => !item.isAnswered);
+
         if (nextIdx >= 0) {
           activePromptIndex = nextIdx;
-        } else if (
-          updatedProgress.nextUnansweredIndex >= 0 &&
-          !updatedProgress.items[updatedProgress.nextUnansweredIndex].isAnswered
-        ) {
-          activePromptIndex = updatedProgress.nextUnansweredIndex;
+        } else if (firstUnansInRound >= 0) {
+          activePromptIndex = firstUnansInRound;
         } else {
-          activePromptIndex = (activePromptIndex + 1) % updatedProgress.totalCount;
+          activePromptIndex = (activePromptIndex + 1) % currentRoundList.length;
         }
 
         renderModalContent(persona.savedToast);
