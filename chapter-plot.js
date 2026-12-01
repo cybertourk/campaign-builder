@@ -3,12 +3,18 @@
 // Renders the active section selected from the vertical nested sidebar in ui-campaign.js.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
+import { isDaggerheart, DAGGERHEART_CAMPAIGN_FRAMES } from "./system-rulesets.js";
 
 export const PLOT_TABS = [
-  { id: "central-tension", label: "Central Tension", icon: "flame" },
-  { id: "synopsis", label: "Central Tension Synopsis", icon: "file-text" },
-  { id: "adventures", label: "Adventures & Battle Maps", icon: "swords" },
-  { id: "misc-notes", label: "Misc Notes", icon: "sticky-note" }
+  { id: "central-tension", label: "The Core Conflict", icon: "flame" },
+  { id: "synopsis", label: "Story Arc Overview", icon: "file-text" },
+  { id: "adventures", label: "Quests & Encounter Maps", icon: "swords" },
+  { id: "misc-notes", label: "Story Scratchpad", icon: "sticky-note" }
+];
+
+export const DAGGERHEART_PLOT_TABS = [
+  { id: "campaign-frame", label: "Campaign Frame", icon: "sparkles" },
+  ...PLOT_TABS
 ];
 
 let activePlotTab = "central-tension";
@@ -16,42 +22,86 @@ let selectedAdventureIndex = 0;
 
 function getDefaultPlotData() {
   return {
-    // Page 45: Central Tension of the World
+    // Daggerheart Campaign Frame (Custom or Scaffolded)
+    framePresetId: "custom",
+    frameName: "",
+    frameComplexity: 1,
+    framePitch: "",
+    frameToneFeel: "",
+    frameThemes: "",
+    frameTouchstones: "",
+    framePlayerPrinciples: "",
+    frameGmPrinciples: "",
+    frameHeritageGuidance: "",
+    frameDistinctions: "",
+    frameIncitingIncident: "",
+    frameCustomMechanics: "",
+    frameClocks: [],
+    frameSessionZero: [
+      { question: "What tie binds your character to our starting location or patron?", heroName: "", answer: "" },
+      { question: "What rumor have you heard about the encroaching threat?", heroName: "", answer: "" }
+    ],
+    frameMapUrl: "",
+    frameMapLandmarks: "",
+
+    // Central Tension of the World
     apocalypticEvent: "",
     eventCause: "",
     eventMotivation: "",
     howToStop: "",
     escalationPlotPoints: "",
 
-    // Page 46: Central Tension Synopsis
+    // Central Tension Synopsis
     centralTensionSynopsis: "",
 
-    // Pages 47–49: Repeatable Adventure Sheets + Dungeon Battle Maps
+    // Repeatable Adventure Sheets + Dungeon Battle Maps
     adventures: [],
 
-    // Chapter 2 Misc Notes
+    // Misc Notes
     miscNotes: ""
   };
 }
 
 export function renderPlotChapter(paneContainer, state, options = {}) {
+  const dhMode = isDaggerheart(state);
+  const tabList = dhMode ? DAGGERHEART_PLOT_TABS : PLOT_TABS;
+
   if (options.activeSectionId) {
     activePlotTab = options.activeSectionId;
+  } else if (!tabList.some((t) => t.id === activePlotTab)) {
+    activePlotTab = tabList[0].id;
   }
 
   const existingDoc = state.entities.find((e) => e.type === "plot-adventures");
+  const settingData = state.entities.find((e) => e.type === "campaign-setting")?.systemData || {};
   const data = {
     ...getDefaultPlotData(),
     ...(existingDoc?.systemData || {})
   };
+
+  // Backwards-compatible hydration from legacy campaign-setting dhFrame* fields if blank
+  if (!data.framePitch && settingData.dhFramePitch) data.framePitch = settingData.dhFramePitch;
+  if (!data.frameToneFeel && settingData.dhFrameToneFeel) data.frameToneFeel = settingData.dhFrameToneFeel;
+  if (!data.frameThemes && settingData.dhFrameThemes) data.frameThemes = settingData.dhFrameThemes;
+  if (!data.frameTouchstones && settingData.dhFrameTouchstones) data.frameTouchstones = settingData.dhFrameTouchstones;
+  if (!data.frameDistinctions && settingData.dhFrameDistinctions) data.frameDistinctions = settingData.dhFrameDistinctions;
+  if (!data.frameIncitingIncident && settingData.dhFrameIncitingIncident) {
+    data.frameIncitingIncident = settingData.dhFrameIncitingIncident;
+  }
+  if (!data.frameCustomMechanics && settingData.dhFrameMechanics) {
+    data.frameCustomMechanics = settingData.dhFrameMechanics;
+  }
+
   if (!Array.isArray(data.adventures)) data.adventures = [];
+  if (!Array.isArray(data.frameClocks)) data.frameClocks = [];
+  if (!Array.isArray(data.frameSessionZero)) data.frameSessionZero = [];
 
   if (selectedAdventureIndex >= data.adventures.length) {
     selectedAdventureIndex = Math.max(0, data.adventures.length - 1);
   }
 
   const currentSection =
-    PLOT_TABS.find((t) => t.id === activePlotTab) || PLOT_TABS[0];
+    tabList.find((t) => t.id === activePlotTab) || tabList[0];
 
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
@@ -64,11 +114,15 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(currentSection.label)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Chapter 2: Plot & Adventures
+              Phase I • Premise & Story Arcs${dhMode ? " • Daggerheart" : ""}
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
-            Define the overarching central tension, escalation milestones, individual adventures, and dungeon battle maps.
+            ${
+              activePlotTab === "campaign-frame"
+                ? "Build your own custom Daggerheart Campaign Frame—or start from a Core Rulebook scaffold and tailor every principle, clock, and Session Zero question."
+                : "Start with what makes your campaign exciting right now: the central conflict, key turning points, and first quests."
+            }
           </p>
         </div>
       </div>
@@ -78,14 +132,14 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
           ${existingDoc ? "All changes saved" : "Not saved yet"}
         </span>
         <button id="save-plot-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
-          <i data-lucide="save" class="w-4 h-4"></i> Save Plot
+          <i data-lucide="save" class="w-4 h-4"></i> Save Story
         </button>
       </div>
     </div>
 
     <!-- Active Section Body -->
     <div id="plot-tab-body" class="space-y-6 flex-1">
-      ${renderPlotTabContent(activePlotTab, data)}
+      ${renderPlotTabContent(activePlotTab, data, state)}
     </div>
   `;
 
@@ -106,14 +160,17 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
 
   // Unsaved indicator
   const statusEl = paneContainer.querySelector("#plot-save-status");
-  paneContainer.querySelectorAll("input, textarea").forEach((el) => {
-    el.addEventListener("input", () => {
+  paneContainer.querySelectorAll("input, textarea, select").forEach((el) => {
+    const ev = el.tagName === "SELECT" ? "change" : "input";
+    el.addEventListener(ev, () => {
       statusEl.textContent = "Unsaved changes";
       statusEl.className = "text-xs text-amber-400";
     });
   });
 
-  if (activePlotTab === "adventures") {
+  if (activePlotTab === "campaign-frame") {
+    wireCampaignFrameControls(paneContainer, state, existingDoc, data);
+  } else if (activePlotTab === "adventures") {
     wireAdventureControls(paneContainer, state, existingDoc, data);
   }
 
@@ -124,8 +181,9 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
     statusEl.className = "text-xs text-amber-400";
 
     const summary = [
-      data.apocalypticEvent && `Central Tension: ${data.apocalypticEvent}`,
-      data.adventures.length > 0 && `Adventures: ${data.adventures.map((a) => a.title || "Untitled").join(", ")}`
+      data.frameName && `Frame: ${data.frameName}`,
+      data.apocalypticEvent && `Conflict: ${data.apocalypticEvent}`,
+      data.adventures.length > 0 && `Quests: ${data.adventures.map((a) => a.title || "Untitled").join(", ")}`
     ]
       .filter(Boolean)
       .join(" | ");
@@ -154,20 +212,23 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderPlotTabContent(tabId, data) {
+function renderPlotTabContent(tabId, data, state) {
   switch (tabId) {
+    case "campaign-frame":
+      return renderCampaignFrameTab(data, state);
+
     case "central-tension":
       return `
         <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-5">
           <div class="border-b border-slate-800 pb-3">
-            <h3 class="text-sm font-bold text-white">Central Tension of the World</h3>
-            <p class="text-xs text-slate-400 mt-0.5">Define the main overarching threat or dramatic conflict driving your campaign.</p>
+            <h3 class="text-sm font-bold text-white">The Core Conflict</h3>
+            <p class="text-xs text-slate-400 mt-0.5">Don't worry about the whole world yet—just define the main threat or tension pulling the heroes into action.</p>
           </div>
 
           ${renderField(
             "apocalypticEvent",
-            "What Apocalyptic, World-Changing Event is Occurring?",
-            "e.g., Invasion, genocide, pandemic, planar convergence, natural disaster, succession crisis...",
+            "What Major Crisis or Upheaval Is Threatening the Realm?",
+            "e.g., A spreading arcane blight, a looming border war, a vanished monarch, or an awakening ancient power...",
             data.apocalypticEvent,
             3
           )}
@@ -175,15 +236,15 @@ function renderPlotTabContent(tabId, data) {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${renderField(
               "eventCause",
-              "Who or What is Causing This Event?",
-              "Villain, faction, ancient curse, celestial cycle, corrupt empire...",
+              "Who or What Is Driving This Crisis?",
+              "A ruthless warlord, a secret cabal, a broken ancient seal, or a desperate faction...",
               data.eventCause,
               3
             )}
             ${renderField(
               "eventMotivation",
-              "What Do They Have to Gain? Why is it Happening?",
-              "Motives, grievances, ideological goals, hunger for power or survival...",
+              "What Do They Want, and Why Now?",
+              "Vengeance, survival, ideological zeal, stolen magic, or reclaiming a lost homeland...",
               data.eventMotivation,
               3
             )}
@@ -191,21 +252,21 @@ function renderPlotTabContent(tabId, data) {
 
           ${renderField(
             "howToStop",
-            "How Can the Event Be Stopped?",
-            "Required artifacts, alliances, rituals, weak points, or sacrifices...",
+            "How Can the Party Turn the Tide?",
+            "Forging fragile alliances, recovering lost relics, exposing a conspiracy, or interrupting a ritual...",
             data.howToStop,
             3
           )}
 
           <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-2">
             <label class="block text-xs font-semibold text-white">
-              What Events Happen in Order for the Main Event to Occur?
+              Escalation Beats (If the Heroes Don't Intervene)
             </label>
             <p class="text-[11px] text-slate-400">
-              Every major event is a further plot point leading to the eventual main event (Ex: Artifacts collected → Artifacts taken to sacred place → Ritual → Ancient Evil Awakened).
+              Jot down 3–4 escalating milestones showing how the threat grows if left unchecked.
             </p>
             <textarea data-plot-field="escalationPlotPoints" rows="6"
-              placeholder="1. First sign / catalyst...&#10;2. Escalation milestone...&#10;3. Point of no return...&#10;4. Climax / Main Event..."
+              placeholder="1. First warning sign / rumor...&#10;2. Escalation milestone...&#10;3. Point of no return...&#10;4. Climax / Final confrontation..."
               class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.escalationPlotPoints)}</textarea>
           </div>
         </div>
@@ -214,12 +275,12 @@ function renderPlotTabContent(tabId, data) {
     case "synopsis":
       return `
         <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-          <h3 class="text-sm font-bold text-white">Central Tension Synopsis</h3>
-          <p class="text-xs text-slate-400">Write out the full narrative overview of the main campaign plot, act structure, and major twists.</p>
+          <h3 class="text-sm font-bold text-white">Story Arc Overview</h3>
+          <p class="text-xs text-slate-400">Sketch the broad acts, potential twists, and overarching narrative of your campaign.</p>
           ${renderField(
             "centralTensionSynopsis",
-            "Full Plot Synopsis",
-            "Summarize the overarching story from Act I through the finale...",
+            "Campaign Narrative Overview",
+            "Outline Act I, Act II, and the endgame climax—leaving plenty of room for player choices...",
             data.centralTensionSynopsis,
             16
           )}
@@ -233,13 +294,13 @@ function renderPlotTabContent(tabId, data) {
       return `
         <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
           <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Plot & Adventures — Misc Notes
+            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Story Scratchpad
           </h3>
-          <p class="text-xs text-slate-400">Store side-quest ideas, unused plot hooks, pacing reminders, or campaign clues.</p>
+          <p class="text-xs text-slate-400">Save side-quest sparks, alternate plot twists, pacing reminders, or clues for future sessions.</p>
           ${renderField(
             "miscNotes",
-            "Miscellaneous Plot Notes",
-            "Write any extra plot ideas, rumors, or adventure brainstorms here...",
+            "Miscellaneous Story & Quest Notes",
+            "Write any extra plot hooks, rumors, or adventure ideas here...",
             data.miscNotes,
             12
           )}
@@ -249,6 +310,487 @@ function renderPlotTabContent(tabId, data) {
     default:
       return "";
   }
+}
+
+function renderCampaignFrameTab(data, state) {
+  const complexity = Math.max(1, Math.min(4, Number(data.frameComplexity) || 1));
+  const clocks = Array.isArray(data.frameClocks) ? data.frameClocks : [];
+  const sessionZero = Array.isArray(data.frameSessionZero) ? data.frameSessionZero : [];
+  const partyHeroes =
+    state.entities.find((e) => e.type === "character-sheets")?.systemData?.characters || [];
+
+  const complexityLabels = {
+    1: "◆ Low Complexity — Light custom flavor over standard Daggerheart rules",
+    2: "◆◆ Moderate — Adds 1–2 custom clocks, resource pools, or travel twists",
+    3: "◆◆◆ High — Significant new campaign mechanics & environmental pressures",
+    4: "◆◆◆◆ Extensive — Overhauls combat/rest structures or multi-part boss systems"
+  };
+
+  return `
+    <!-- Custom Frame Builder & Starter Scaffold Loader -->
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+            Custom Frame Designer &amp; Core Scaffolds
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Fill out your own custom Campaign Frame from scratch, or load a starter scaffold from Chapter 5 to customize.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="frame-scaffold-select"
+            class="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500">
+            ${DAGGERHEART_CAMPAIGN_FRAMES.map(
+              (f) =>
+                `<option value="${f.id}" ${(data.framePresetId || "custom") === f.id ? "selected" : ""}>${escapeHtml(
+                  f.id === "custom" ? "Custom Frame (Blank Slate)" : `${f.name} (${"◆".repeat(f.complexity)})`
+                )}</option>`
+            ).join("")}
+          </select>
+          <button type="button" id="apply-frame-scaffold-btn"
+            class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-semibold transition">
+            Load Selected
+          </button>
+          <button type="button" id="clear-custom-frame-btn"
+            class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+            New Blank Frame
+          </button>
+        </div>
+      </div>
+
+      <!-- Frame Title & Complexity Rating -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+        <div class="lg:col-span-7">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1.5">
+            Campaign Frame Title
+          </label>
+          <input type="text" data-plot-field="frameName" value="${escapeHtml(data.frameName || "")}"
+            placeholder="e.g., Ashes of the Sky-Vault, The Clockwork Reach, or your custom Frame title..."
+            class="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div class="lg:col-span-5">
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Frame Complexity Rating
+          </label>
+          <div class="flex items-center gap-2">
+            ${[1, 2, 3, 4]
+              .map(
+                (lvl) => `
+              <button type="button" data-frame-complexity="${lvl}"
+                class="frame-complexity-btn flex-1 py-2 px-2 rounded-lg text-xs font-bold border transition ${
+                  complexity === lvl
+                    ? "bg-amber-500/25 border-amber-400 text-amber-200"
+                    : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+                }">
+                ${"◆".repeat(lvl)}
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">${complexityLabels[complexity]}</p>
+        </div>
+      </div>
+
+      <!-- Pitch, Tone, Themes & Touchstones -->
+      ${renderField(
+        "framePitch",
+        "The Pitch (Read Aloud to Players Before Session Zero)",
+        "A punchy 2–3 sentence hook explaining what this world feels like, what threatens it, and why the heroes are drawn into the adventure...",
+        data.framePitch,
+        3
+      )}
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        ${renderField(
+          "frameToneFeel",
+          "Tone & Feel",
+          "e.g., Hopeful, Swashbuckling, Mythic, Grim, Cozy, Eerie, Kinetic...",
+          data.frameToneFeel,
+          3
+        )}
+        ${renderField(
+          "frameThemes",
+          "Core Themes",
+          "e.g., Found family, healing corrupted land, loyalty vs. conscience...",
+          data.frameThemes,
+          3
+        )}
+        ${renderField(
+          "frameTouchstones",
+          "Touchstones (Media Inspiration)",
+          "e.g., Princess Mononoke, The Witcher, Shadow of the Colossus, Arcane...",
+          data.frameTouchstones,
+          3
+        )}
+      </div>
+    </div>
+
+    <!-- Player & GM Principles + Heritage & Distinctions -->
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-5">
+      <div class="border-b border-slate-800 pb-3">
+        <h3 class="text-sm font-bold text-white">Table Principles, Heritage &amp; World Distinctions</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Define the shared expectations for players and GM, how Communities &amp; Ancestries fit, and what makes this setting unique.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${renderField(
+          "framePlayerPrinciples",
+          "Player Principles",
+          "How should players lean into this Frame? (e.g., Protect the frontier, celebrate meals together, take bold faction stances...)",
+          data.framePlayerPrinciples,
+          4
+        )}
+        ${renderField(
+          "frameGmPrinciples",
+          "GM Principles",
+          "How will you bring this Frame to life? (e.g., Make the wilds feel reactive, give every faction sympathetic leaders, advance clocks between sessions...)",
+          data.frameGmPrinciples,
+          4
+        )}
+        ${renderField(
+          "frameHeritageGuidance",
+          "Communities & Ancestries in This Frame",
+          "How do Daggerheart's Communities (Highborne, Wildborne, Underborne...) and Ancestries (Clank, Fungril, Drakona...) exist in this world?",
+          data.frameHeritageGuidance,
+          4
+        )}
+        ${renderField(
+          "frameDistinctions",
+          "World Distinctions & Truths",
+          "Unique rules of magic, gods, technology, geography, or daily survival in this Campaign Frame...",
+          data.frameDistinctions,
+          4
+        )}
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        ${renderField(
+          "frameIncitingIncident",
+          "The Inciting Incident (Session 1 Launch)",
+          "What dramatic event launches Session 1 and binds the party together right out of the gate?",
+          data.frameIncitingIncident,
+          3
+        )}
+        ${renderField(
+          "frameCustomMechanics",
+          "Custom Frame Mechanics & Special Rules",
+          "Write any custom Frame rules here—Corruption tracks, Cooking/Crafting bonuses, Soul-Pyres, or custom Hope/Fear spends...",
+          data.frameCustomMechanics,
+          3
+        )}
+      </div>
+    </div>
+
+    <!-- Live Campaign Frame Countdown Clocks -->
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+            Custom Frame Countdown Clocks &amp; Trackers
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Create 4-, 6-, 8-, or 12-segment clocks for Blight spread, Rival Factions, or Titan marches—also synced to your live Encounter Board!
+          </p>
+        </div>
+        <button type="button" id="add-frame-clock-btn"
+          class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0">
+          <i data-lucide="plus" class="w-4 h-4"></i> Add Countdown Clock
+        </button>
+      </div>
+
+      ${
+        clocks.length === 0
+          ? `<p class="text-xs text-slate-400">No countdown clocks yet. Click "+ Add Countdown Clock" to track creeping threats, rituals, or faction timers.</p>`
+          : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${clocks
+                .map((clk, cIdx) => {
+                  const segs = Math.max(4, Math.min(12, Number(clk.segments) || 6));
+                  const filled = Math.max(0, Math.min(segs, Number(clk.filled) || 0));
+                  return `
+                    <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <input type="text" data-clock-idx="${cIdx}" data-clock-field="name" value="${escapeHtml(clk.name || "")}"
+                          placeholder="Clock Name (e.g., Blight Encroachment)"
+                          class="flex-1 px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
+                        <select data-clock-idx="${cIdx}" data-clock-field="segments"
+                          class="clock-seg-select px-2 py-1 bg-slate-950 border border-slate-800 rounded text-[11px] text-amber-300 font-semibold">
+                          ${[4, 6, 8, 10, 12]
+                            .map((n) => `<option value="${n}" ${segs === n ? "selected" : ""}>${n} Segs</option>`)
+                            .join("")}
+                        </select>
+                        <button type="button" data-del-clock="${cIdx}" class="del-frame-clock-btn text-slate-500 hover:text-rose-400 p-1">
+                          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          ${Array.from({ length: segs }, (_, sIdx) => {
+                            const isFilled = sIdx < filled;
+                            const nextVal = isFilled && sIdx + 1 === filled ? sIdx : sIdx + 1;
+                            return `
+                              <button type="button" data-clock-idx="${cIdx}" data-clock-set="${nextVal}"
+                                class="clock-pip-btn w-6 h-6 rounded-md text-[11px] font-bold border transition ${
+                                  isFilled
+                                    ? "bg-amber-500 border-amber-300 text-slate-950"
+                                    : "bg-slate-950 border-slate-700 text-slate-400 hover:border-slate-500"
+                                }" title="Set Clock to ${nextVal}/${segs}">
+                                ${sIdx + 1}
+                              </button>
+                            `;
+                          }).join("")}
+                        </div>
+                        <span class="text-xs font-bold text-amber-300">${filled} / ${segs}</span>
+                      </div>
+
+                      <input type="text" data-clock-idx="${cIdx}" data-clock-field="notes" value="${escapeHtml(clk.notes || "")}"
+                        placeholder="What triggers this clock, and what happens when it fills?"
+                        class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-[11px] text-slate-200" />
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>`
+      }
+    </div>
+
+    <!-- Interactive Session Zero Q&A Board -->
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <i data-lucide="message-square-plus" class="w-4 h-4 text-indigo-400"></i>
+            Session Zero Questions &amp; Collaborative Worldbuilding
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Write custom Session Zero questions for your players, tag which Hero answered each one, and save the lore they create.
+          </p>
+        </div>
+        <button type="button" id="add-s0-question-btn"
+          class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0">
+          <i data-lucide="plus" class="w-4 h-4"></i> Add Question
+        </button>
+      </div>
+
+      ${
+        sessionZero.length === 0
+          ? `<p class="text-xs text-slate-400">No Session Zero questions yet. Click "+ Add Question" to create prompts for your players.</p>`
+          : `<div class="space-y-3">
+              ${sessionZero
+                .map(
+                  (item, qIdx) => `
+                <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="flex-1 grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                      <div class="md:col-span-8">
+                        <label class="block text-[10px] font-bold uppercase text-indigo-400 mb-1">Question #${qIdx + 1}</label>
+                        <input type="text" data-s0-idx="${qIdx}" data-s0-field="question" value="${escapeHtml(item.question || "")}"
+                          placeholder="Ask a player a leading worldbuilding question..."
+                          class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-white" />
+                      </div>
+                      <div class="md:col-span-4">
+                        <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Answered By (Hero / Player)</label>
+                        <input type="text" list="frame-hero-list-${qIdx}" data-s0-idx="${qIdx}" data-s0-field="heroName"
+                          value="${escapeHtml(item.heroName || "")}" placeholder="Hero or Player name..."
+                          class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-amber-200" />
+                        <datalist id="frame-hero-list-${qIdx}">
+                          ${partyHeroes
+                            .map((h) => `<option value="${escapeHtml(h.characterName || "")}"></option>`)
+                            .join("")}
+                        </datalist>
+                      </div>
+                    </div>
+                    <button type="button" data-del-s0="${qIdx}" class="del-s0-btn text-slate-500 hover:text-rose-400 p-1 mt-4">
+                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                  <textarea data-s0-idx="${qIdx}" data-s0-field="answer" rows="2"
+                    placeholder="Record the player's answer and any new NPCs, factions, or locations they invented..."
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-slate-100">${escapeHtml(item.answer || "")}</textarea>
+                </div>
+              `
+                )
+                .join("")}
+            </div>`
+      }
+    </div>
+
+    <!-- Campaign Frame Map & Player-Discovered Landmarks -->
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+      <h3 class="text-sm font-bold text-white">Campaign Frame Map &amp; Discovered Landmarks</h3>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-6 space-y-2">
+          <label class="block text-xs font-semibold text-slate-300">Frame Map Image URL (Optional)</label>
+          <input type="url" data-plot-field="frameMapUrl" value="${escapeHtml(data.frameMapUrl || "")}"
+            placeholder="https://... (Paste your Campaign Frame map or blank fill-in map link)"
+            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white" />
+          <div id="frame-map-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
+            ${
+              data.frameMapUrl
+                ? `<img src="${escapeHtml(data.frameMapUrl)}" alt="Campaign Frame Map" class="max-h-72 mx-auto rounded-lg border border-slate-700 object-contain" />`
+                : `<p class="text-xs text-slate-500 py-5">Paste a Campaign Frame map URL above to preview it here.</p>`
+            }
+          </div>
+        </div>
+        <div class="lg:col-span-6">
+          ${renderField(
+            "frameMapLandmarks",
+            "Map Legend & Player-Named Landmarks",
+            "Record regions, beacons, ruins, and landmarks named collaboratively during Session Zero and play...",
+            data.frameMapLandmarks,
+            8
+          )}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function wireCampaignFrameControls(paneContainer, state, existingDoc, data) {
+  const rerenderWithLocalData = () => {
+    const tempEntity = existingDoc
+      ? { ...existingDoc, systemData: data }
+      : { type: "plot-adventures", title: "Plot and Adventures", systemData: data };
+    const otherEntities = state.entities.filter((e) => e.type !== "plot-adventures");
+    renderPlotChapter(paneContainer, {
+      ...state,
+      entities: [tempEntity, ...otherEntities]
+    });
+    if (window.lucide) window.lucide.createIcons();
+  };
+
+  // Load selected scaffold or reset to blank custom frame
+  paneContainer.querySelector("#apply-frame-scaffold-btn")?.addEventListener("click", () => {
+    const selId = paneContainer.querySelector("#frame-scaffold-select")?.value || "custom";
+    const preset = DAGGERHEART_CAMPAIGN_FRAMES.find((f) => f.id === selId);
+    if (!preset) return;
+
+    data.framePresetId = preset.id;
+    data.frameName = preset.id === "custom" ? "" : preset.name;
+    data.frameComplexity = preset.complexity;
+    data.framePitch = preset.pitch;
+    data.frameToneFeel = preset.toneFeel;
+    data.frameThemes = preset.themes;
+    data.frameTouchstones = preset.touchstones;
+    data.framePlayerPrinciples = preset.playerPrinciples;
+    data.frameGmPrinciples = preset.gmPrinciples;
+    data.frameHeritageGuidance = preset.heritageGuidance;
+    data.frameDistinctions = preset.distinctions;
+    data.frameIncitingIncident = preset.incitingIncident;
+    data.frameCustomMechanics = preset.customMechanics;
+    data.frameClocks = JSON.parse(JSON.stringify(preset.clocks || []));
+    data.frameSessionZero = JSON.parse(JSON.stringify(preset.sessionZeroQuestions || []));
+    rerenderWithLocalData();
+  });
+
+  paneContainer.querySelector("#clear-custom-frame-btn")?.addEventListener("click", () => {
+    data.framePresetId = "custom";
+    data.frameName = "";
+    data.frameComplexity = 1;
+    data.framePitch = "";
+    data.frameToneFeel = "";
+    data.frameThemes = "";
+    data.frameTouchstones = "";
+    data.framePlayerPrinciples = "";
+    data.frameGmPrinciples = "";
+    data.frameHeritageGuidance = "";
+    data.frameDistinctions = "";
+    data.frameIncitingIncident = "";
+    data.frameCustomMechanics = "";
+    data.frameClocks = [];
+    data.frameSessionZero = [
+      { question: "", heroName: "", answer: "" },
+      { question: "", heroName: "", answer: "" }
+    ];
+    rerenderWithLocalData();
+  });
+
+  // Complexity diamond buttons
+  paneContainer.querySelectorAll(".frame-complexity-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      collectPlotForm(paneContainer, data);
+      data.frameComplexity = Number(btn.getAttribute("data-frame-complexity")) || 1;
+      rerenderWithLocalData();
+    });
+  });
+
+  // Countdown Clocks
+  paneContainer.querySelector("#add-frame-clock-btn")?.addEventListener("click", () => {
+    collectPlotForm(paneContainer, data);
+    if (!Array.isArray(data.frameClocks)) data.frameClocks = [];
+    data.frameClocks.push({
+      name: `Countdown Clock #${data.frameClocks.length + 1}`,
+      segments: 6,
+      filled: 0,
+      notes: ""
+    });
+    rerenderWithLocalData();
+  });
+
+  paneContainer.querySelectorAll(".del-frame-clock-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-del-clock"));
+      collectPlotForm(paneContainer, data);
+      data.frameClocks.splice(idx, 1);
+      rerenderWithLocalData();
+    });
+  });
+
+  paneContainer.querySelectorAll(".clock-seg-select").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      collectPlotForm(paneContainer, data);
+      rerenderWithLocalData();
+    });
+  });
+
+  paneContainer.querySelectorAll(".clock-pip-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      collectPlotForm(paneContainer, data);
+      const idx = Number(btn.getAttribute("data-clock-idx"));
+      const nextVal = Number(btn.getAttribute("data-clock-set")) || 0;
+      if (data.frameClocks[idx]) {
+        data.frameClocks[idx].filled = nextVal;
+        rerenderWithLocalData();
+      }
+    });
+  });
+
+  // Session Zero Questions
+  paneContainer.querySelector("#add-s0-question-btn")?.addEventListener("click", () => {
+    collectPlotForm(paneContainer, data);
+    if (!Array.isArray(data.frameSessionZero)) data.frameSessionZero = [];
+    data.frameSessionZero.push({ question: "", heroName: "", answer: "" });
+    rerenderWithLocalData();
+  });
+
+  paneContainer.querySelectorAll(".del-s0-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-del-s0"));
+      collectPlotForm(paneContainer, data);
+      data.frameSessionZero.splice(idx, 1);
+      rerenderWithLocalData();
+    });
+  });
+
+  // Live Frame Map preview
+  const mapInput = paneContainer.querySelector('[data-plot-field="frameMapUrl"]');
+  const mapPreview = paneContainer.querySelector("#frame-map-preview");
+  mapInput?.addEventListener("input", () => {
+    const val = mapInput.value.trim();
+    if (mapPreview) {
+      if (val) {
+        mapPreview.innerHTML = `<img src="${escapeHtml(val)}" alt="Campaign Frame Map" class="max-h-72 mx-auto rounded-lg border border-slate-700 object-contain" onerror="this.outerHTML='<p class=\\'text-xs text-rose-400 py-4\\'>Could not load image from that URL.</p>'" />`;
+      } else {
+        mapPreview.innerHTML = `<p class="text-xs text-slate-500 py-5">Paste a Campaign Frame map URL above to preview it here.</p>`;
+      }
+    }
+  });
 }
 
 function renderAdventuresTab(data) {
@@ -465,6 +1007,24 @@ function collectPlotForm(container, data) {
     const key = el.getAttribute("data-plot-field");
     data[key] = el.value;
   });
+
+  if (activePlotTab === "campaign-frame") {
+    container.querySelectorAll("[data-clock-idx][data-clock-field]").forEach((el) => {
+      const idx = Number(el.getAttribute("data-clock-idx"));
+      const field = el.getAttribute("data-clock-field");
+      if (Array.isArray(data.frameClocks) && data.frameClocks[idx]) {
+        data.frameClocks[idx][field] = field === "segments" ? Number(el.value) || 6 : el.value;
+      }
+    });
+
+    container.querySelectorAll("[data-s0-idx][data-s0-field]").forEach((el) => {
+      const idx = Number(el.getAttribute("data-s0-idx"));
+      const field = el.getAttribute("data-s0-field");
+      if (Array.isArray(data.frameSessionZero) && data.frameSessionZero[idx]) {
+        data.frameSessionZero[idx][field] = el.value;
+      }
+    });
+  }
 
   if (activePlotTab === "adventures" && data.adventures[selectedAdventureIndex]) {
     container.querySelectorAll("[data-adv-field]").forEach((el) => {
