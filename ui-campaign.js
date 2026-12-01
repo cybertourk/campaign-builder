@@ -10,7 +10,7 @@ import {
 } from "./firebase-manager.js";
 import { setState } from "./state.js";
 import { renderCampaignSettingChapter, SETTING_TABS } from "./chapter-setting.js";
-import { renderPlotChapter, PLOT_TABS } from "./chapter-plot.js";
+import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
 import { renderEncountersChapter, ENCOUNTERS_TABS } from "./chapter-encounters.js";
 import { renderEnemiesChapter, ENEMIES_TABS } from "./chapter-enemies.js";
 import { renderDeitiesChapter, DEITIES_TABS } from "./chapter-deities.js";
@@ -26,6 +26,7 @@ import {
   renderWorkspacePromptBanner,
   openPromptInterviewModal
 } from "./prompt-guide.js";
+import { isDaggerheart } from "./system-rulesets.js";
 
 export const PREP_PHASES = [
   { id: "phase-1", label: "Phase I • The Spark & Story" },
@@ -171,6 +172,7 @@ export const CAMPAIGN_CHAPTERS = [
 
 let activeChapterId = "plot-adventures";
 let isMobileNavOpen = false;
+let lastDhCampaignId = null;
 let activeSectionMap = {
   "campaign-setting": "overview",
   "plot-adventures": "central-tension",
@@ -191,10 +193,24 @@ export function renderCampaignWorkspace(container, state) {
   const camp = state.activeCampaign;
   if (!sys || !camp) return;
 
-  const currentChapter =
-    CAMPAIGN_CHAPTERS.find((c) => c.id === activeChapterId) || CAMPAIGN_CHAPTERS[0];
+  const dhMode = isDaggerheart(state);
+  if (dhMode && lastDhCampaignId !== camp.id) {
+    lastDhCampaignId = camp.id;
+    activeSectionMap["plot-adventures"] = "campaign-frame";
+  } else if (!dhMode && activeSectionMap["plot-adventures"] === "campaign-frame") {
+    activeSectionMap["plot-adventures"] = "central-tension";
+  }
 
-  const currentChapterIndex = CAMPAIGN_CHAPTERS.findIndex((c) => c.id === currentChapter.id);
+  const resolvedChapters = CAMPAIGN_CHAPTERS.map((chap) =>
+    chap.id === "plot-adventures"
+      ? { ...chap, sections: dhMode ? DAGGERHEART_PLOT_TABS : PLOT_TABS }
+      : chap
+  );
+
+  const currentChapter =
+    resolvedChapters.find((c) => c.id === activeChapterId) || resolvedChapters[0];
+
+  const currentChapterIndex = resolvedChapters.findIndex((c) => c.id === currentChapter.id);
   const currentSecList = currentChapter.sections || [];
   const currentSecId = activeSectionMap[currentChapter.id] || currentSecList[0]?.id;
   const currentSecObj = currentSecList.find((s) => s.id === currentSecId) || currentSecList[0] || null;
@@ -277,7 +293,7 @@ export function renderCampaignWorkspace(container, state) {
             const sessionsDoc = state.entities.find((e) => e.type === "session-log")?.systemData || {};
 
             return PREP_PHASES.map((phase) => {
-              const phaseChapters = CAMPAIGN_CHAPTERS.filter((c) => c.phaseId === phase.id);
+              const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
               return `
                 <div class="space-y-1.5">
                   <div class="px-2 pt-1 text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
@@ -285,7 +301,7 @@ export function renderCampaignWorkspace(container, state) {
                   </div>
                   ${phaseChapters
                     .map((chap) => {
-                      const idx = CAMPAIGN_CHAPTERS.findIndex((c) => c.id === chap.id);
+                      const idx = resolvedChapters.findIndex((c) => c.id === chap.id);
                       const isSelected = chap.id === currentChapter.id;
                       const sections = chap.sections || [];
                       const activeSecId = activeSectionMap[chap.id] || sections[0]?.id;
@@ -335,6 +351,7 @@ export function renderCampaignWorkspace(container, state) {
                                       if (sec.id === "kingdoms") secCount = (settingDoc.kingdoms || []).length;
                                       if (sec.id === "towns") secCount = (settingDoc.towns || []).length;
                                       if (sec.id === "markets") secCount = (settingDoc.markets || []).length;
+                                      if (sec.id === "campaign-frame" && (plotDoc.frameName || plotDoc.framePitch)) secCount = 1;
                                       if (sec.id === "adventures") secCount = (plotDoc.adventures || []).length;
                                       if (sec.id === "encounter-tables") secCount = (encountersDoc.rows || []).length;
                                       if (sec.id === "bestiary") secCount = (enemiesDoc.enemies || []).length;
@@ -713,7 +730,7 @@ export function renderCampaignWorkspace(container, state) {
   container.querySelectorAll(".chapter-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const nextChapId = btn.getAttribute("data-chapter-id");
-      const nextChapObj = CAMPAIGN_CHAPTERS.find((c) => c.id === nextChapId);
+      const nextChapObj = resolvedChapters.find((c) => c.id === nextChapId);
       activeChapterId = nextChapId;
       if (window.innerWidth < 1024 && (!nextChapObj?.sections || nextChapObj.sections.length === 0)) {
         isMobileNavOpen = false;
