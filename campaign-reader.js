@@ -5,6 +5,7 @@
 
 import { isDnd5e, isDaggerheart, getRulesetLabel, parseAbilityScore } from "./system-rulesets.js";
 import { applyThemeToImages } from "./theme-manager.js";
+import { linkifyHtmlWithCodex } from "./codex-linker.js";
 
 let includeMediaInReader = true;
 
@@ -283,7 +284,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
                     </h2>
                   </div>
                   <div class="space-y-4">
-                    ${sec.html}
+                    ${linkifyHtmlWithCodex(sec.html, entities)}
                   </div>
                 </section>
               `
