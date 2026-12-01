@@ -27,6 +27,7 @@ import {
   openPromptInterviewModal
 } from "./prompt-guide.js";
 import { isDaggerheart } from "./system-rulesets.js";
+import { renderCampaignReaderView } from "./campaign-reader.js";
 
 export const PREP_PHASES = [
   { id: "phase-1", label: "Phase I • The Spark & Story" },
@@ -172,6 +173,7 @@ export const CAMPAIGN_CHAPTERS = [
 
 let activeChapterId = "plot-adventures";
 let isMobileNavOpen = false;
+let isReaderMode = false;
 let lastDhCampaignId = null;
 let activeSectionMap = {
   "campaign-setting": "overview",
@@ -192,6 +194,15 @@ export function renderCampaignWorkspace(container, state) {
   const sys = state.activeSystem;
   const camp = state.activeCampaign;
   if (!sys || !camp) return;
+
+  if (isReaderMode) {
+    renderCampaignReaderView(container, state, () => {
+      isReaderMode = false;
+      renderCampaignWorkspace(container, state);
+      if (window.lucide) window.lucide.createIcons();
+    });
+    return;
+  }
 
   const dhMode = isDaggerheart(state);
   if (dhMode && lastDhCampaignId !== camp.id) {
@@ -225,20 +236,28 @@ export function renderCampaignWorkspace(container, state) {
 
   container.innerHTML = `
     <!-- Breadcrumb Hierarchy: Game Systems > Active System > Active Campaign -->
-    <nav class="flex items-center gap-1.5 sm:gap-2.5 text-sm text-slate-300 mb-4 sm:mb-5 flex-wrap">
-      <button id="ws-nav-systems" class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5">
-        <img src="./GUI_Fantasy_RPG_Kit/back-btn.png" alt="Systems" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
-        <span>Game Systems</span>
+    <nav class="flex items-center justify-between gap-2 text-sm text-slate-300 mb-4 sm:mb-5 flex-wrap">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 flex-wrap min-w-0">
+        <button id="ws-nav-systems" class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5">
+          <img src="./GUI_Fantasy_RPG_Kit/back-btn.png" alt="Systems" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
+          <span>Game Systems</span>
+        </button>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+        <button id="ws-nav-campaigns" class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium max-w-[140px] sm:max-w-none truncate">
+          ${escapeHtml(sys.name)}
+        </button>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+        <span class="rpg-slot-long px-2.5 sm:px-3 py-1 rounded-full text-amber-200 font-semibold text-xs flex items-center gap-1.5 max-w-[180px] sm:max-w-none truncate">
+          <img src="./GUI_Fantasy_RPG_Kit/star-icon.png" alt="" class="w-3.5 h-3.5 object-contain shrink-0" onerror="this.style.display='none'" />
+          <span class="truncate">${escapeHtml(camp.title)}</span>
+        </span>
+      </div>
+
+      <button type="button" id="open-reader-mode-btn"
+        class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0">
+        <i data-lucide="book-open-check" class="w-3.5 h-3.5"></i>
+        <span>Read Tome / PDF</span>
       </button>
-      <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
-      <button id="ws-nav-campaigns" class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium max-w-[140px] sm:max-w-none truncate">
-        ${escapeHtml(sys.name)}
-      </button>
-      <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
-      <span class="rpg-slot-long px-2.5 sm:px-3 py-1 rounded-full text-amber-200 font-semibold text-xs flex items-center gap-1.5 max-w-[180px] sm:max-w-none truncate">
-        <img src="./GUI_Fantasy_RPG_Kit/star-icon.png" alt="" class="w-3.5 h-3.5 object-contain shrink-0" onerror="this.style.display='none'" />
-        <span class="truncate">${escapeHtml(camp.title)}</span>
-      </span>
     </nav>
 
     <!-- Campaign Muse Guided Prompt Banner -->
@@ -271,7 +290,7 @@ export function renderCampaignWorkspace(container, state) {
           </div>
 
           <!-- Launch Guided Worldbuilding Interview Button -->
-          <div class="mt-2.5">
+          <div class="mt-2.5 space-y-1.5">
             <button type="button" id="open-campaign-muse-btn"
               class="rpg-btn-primary w-full text-xs py-2 px-3 rounded-lg font-semibold flex items-center justify-between gap-2">
               <span class="flex items-center gap-1.5">
@@ -279,6 +298,11 @@ export function renderCampaignWorkspace(container, state) {
                 <span>Guide Me (Prompts)</span>
               </span>
               <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25">
+                ${promptProgress.answeredCount}/${promptProgress.totalCount}
+              </span>
+            </button>
+          </div>
+        </div>
         <nav id="campaign-tome-nav" class="${isMobileNavOpen ? "block" : "hidden"} lg:block p-2.5 space-y-3 max-h-[65vh] lg:max-h-[76vh] overflow-y-auto">
           ${(() => {
             const settingDoc = state.entities.find((e) => e.type === "campaign-setting")?.systemData || {};
@@ -539,6 +563,13 @@ export function renderCampaignWorkspace(container, state) {
 
   container.querySelector("#open-campaign-muse-btn")?.addEventListener("click", () => {
     openPromptInterviewModal(state, null, jumpToChapterSection);
+  });
+
+  container.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
+    isReaderMode = true;
+    renderCampaignWorkspace(container, state);
+    if (window.lucide) window.lucide.createIcons();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   const mainPane = container.querySelector("#chapter-main-pane");
