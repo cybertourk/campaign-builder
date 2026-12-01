@@ -28,6 +28,11 @@ import {
 } from "./prompt-guide.js";
 import { isDaggerheart } from "./system-rulesets.js";
 import { renderCampaignReaderView } from "./campaign-reader.js";
+import {
+  buildCodexRegistry,
+  openCodexDirectoryModal,
+  setCodexNavigationHandler
+} from "./codex-linker.js";
 
 export const PREP_PHASES = [
   { id: "phase-1", label: "Phase I • The Spark & Story" },
@@ -226,6 +231,7 @@ export function renderCampaignWorkspace(container, state) {
   const currentSecId = activeSectionMap[currentChapter.id] || currentSecList[0]?.id;
   const currentSecObj = currentSecList.find((s) => s.id === currentSecId) || currentSecList[0] || null;
   const promptProgress = getPromptProgress(state.entities);
+  const codexEntries = buildCodexRegistry(state.entities);
 
   const chapterEntries = state.entities.filter(
     (e) => e.type === currentChapter.id || e.type === currentChapter.label
@@ -278,18 +284,7 @@ export function renderCampaignWorkspace(container, state) {
               <h2 class="font-rpg-display font-bold text-amber-100 text-sm sm:text-base truncate" title="${escapeHtml(camp.title)}">
                 ${escapeHtml(camp.title)}
               </h2>
-            </div>
-
-            <!-- Mobile-Only Chapter Drawer Toggle -->
-            <button type="button" id="mobile-tome-toggle-btn"
-              class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shrink-0">
-              <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
-              <span>${isMobileNavOpen ? "Hide Chapters" : "Chapters"}</span>
-              <i data-lucide="${isMobileNavOpen ? "chevron-up" : "chevron-down"}" class="w-3.5 h-3.5"></i>
-            </button>
-          </div>
-
-          <!-- Launch Guided Worldbuilding Interview Button -->
+          <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
           <div class="mt-2.5 space-y-1.5">
             <button type="button" id="open-campaign-muse-btn"
               class="rpg-btn-primary w-full text-xs py-2 px-3 rounded-lg font-semibold flex items-center justify-between gap-2">
@@ -299,6 +294,17 @@ export function renderCampaignWorkspace(container, state) {
               </span>
               <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25">
                 ${promptProgress.answeredCount}/${promptProgress.totalCount}
+              </span>
+            </button>
+
+            <button type="button" id="open-campaign-codex-btn"
+              class="rpg-btn-secondary w-full text-xs py-1.5 px-3 rounded-lg font-semibold flex items-center justify-between gap-2">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="book-marked" class="w-3.5 h-3.5"></i>
+                <span>Campaign Codex</span>
+              </span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25">
+                ${codexEntries.length}
               </span>
             </button>
           </div>
@@ -558,11 +564,17 @@ export function renderCampaignWorkspace(container, state) {
     document.getElementById("chapter-main-pane")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  setCodexNavigationHandler(jumpToChapterSection);
+
   const bannerSlot = container.querySelector("#workspace-prompt-banner-slot");
   renderWorkspacePromptBanner(bannerSlot, state, jumpToChapterSection);
 
   container.querySelector("#open-campaign-muse-btn")?.addEventListener("click", () => {
     openPromptInterviewModal(state, null, jumpToChapterSection);
+  });
+
+  container.querySelector("#open-campaign-codex-btn")?.addEventListener("click", () => {
+    openCodexDirectoryModal();
   });
 
   container.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
