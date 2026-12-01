@@ -618,6 +618,8 @@ function renderDaggerheartSpotlightTracker(data, state) {
   const gmFear = Math.max(0, Math.min(12, Number(data.dhGmFear) ?? 2));
   const savedChars = state.entities.find((e) => e.type === "character-sheets")?.systemData?.characters || [];
   const savedAdversaries = state.entities.find((e) => e.type === "enemies")?.systemData?.enemies || [];
+  const plotDoc = state.entities.find((e) => e.type === "plot-adventures");
+  const frameClocks = Array.isArray(plotDoc?.systemData?.frameClocks) ? plotDoc.systemData.frameClocks : [];
   const bpCalc = calculateDaggerheartBattlePoints(data.dhPcCount || 4, data.enemies || []);
 
   const allRoster = [
@@ -696,6 +698,55 @@ function renderDaggerheartSpotlightTracker(data, state) {
         <p class="text-[10px] text-slate-400">Formula: (3 × PCs) + 2 • Minion/Social/Support: 1 • Standard/Horde/Skulk/Ranged: 2 • Leader: 3 • Bruiser: 4 • Solo: 5</p>
       </div>
     </div>
+
+    ${
+      frameClocks.length > 0
+        ? `
+          <!-- Live Campaign Frame Countdown Clocks -->
+          <div class="bg-slate-950/70 border border-amber-500/35 rounded-xl p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                Campaign Frame Countdown Clocks${plotDoc?.systemData?.frameName ? ` (${escapeHtml(plotDoc.systemData.frameName)})` : ""}
+              </span>
+              <span class="text-[11px] text-slate-400">Click segments to advance live</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${frameClocks
+                .map((clk, cIdx) => {
+                  const segs = Math.max(4, Math.min(12, Number(clk.segments) || 6));
+                  const filled = Math.max(0, Math.min(segs, Number(clk.filled) || 0));
+                  return `
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between gap-2 flex-wrap">
+                      <div class="min-w-0">
+                        <div class="text-xs font-bold text-white truncate">${escapeHtml(clk.name || `Clock #${cIdx + 1}`)}</div>
+                        ${clk.notes ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(clk.notes)}</div>` : ""}
+                      </div>
+                      <div class="flex items-center gap-1 flex-wrap shrink-0">
+                        ${Array.from({ length: segs }, (_, sIdx) => {
+                          const isFilled = sIdx < filled;
+                          const nextVal = isFilled && sIdx + 1 === filled ? sIdx : sIdx + 1;
+                          return `
+                            <button type="button" data-live-clock-idx="${cIdx}" data-live-clock-set="${nextVal}"
+                              class="live-frame-clock-pip w-5 h-5 rounded text-[10px] font-bold border transition ${
+                                isFilled
+                                  ? "bg-amber-500 border-amber-300 text-slate-950"
+                                  : "bg-slate-950 border-slate-700 text-slate-400"
+                              }">
+                              ${sIdx + 1}
+                            </button>
+                          `;
+                        }).join("")}
+                      </div>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `
+        : ""
+    }
 
     <!-- Roster Importer & Active Spotlight Bar -->
     <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -903,6 +954,22 @@ function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode
         collectInitiativeForm(paneContainer, data);
         data.dhGmFear = Number(btn.getAttribute("data-dh-set-fear")) || 0;
         rerenderWithLocalData();
+      });
+    });
+
+    paneContainer.querySelectorAll(".live-frame-clock-pip").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const plotEntity = state.entities.find((e) => e.type === "plot-adventures");
+        if (!plotEntity || !Array.isArray(plotEntity.systemData?.frameClocks)) return;
+        const idx = Number(btn.getAttribute("data-live-clock-idx"));
+        const nextVal = Number(btn.getAttribute("data-live-clock-set")) || 0;
+        if (plotEntity.systemData.frameClocks[idx]) {
+          plotEntity.systemData.frameClocks[idx].filled = nextVal;
+          rerenderWithLocalData();
+          if (plotEntity.id) {
+            await updateEntity(plotEntity.id, { systemData: plotEntity.systemData });
+          }
+        }
       });
     });
 
