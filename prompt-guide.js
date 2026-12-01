@@ -133,6 +133,9 @@ function extractWorldContext(entities = []) {
     worldName: (setting.worldName || "").trim(),
     timePeriod: (setting.timePeriod || "").trim(),
     magicSystem: (setting.magicSystem || "").trim(),
+    frameName: (plot.frameName || "").trim(),
+    framePitch: (plot.framePitch || setting.dhFramePitch || "").trim(),
+    frameCustomMechanics: (plot.frameCustomMechanics || setting.dhFrameMechanics || "").trim(),
     firstTown,
     firstMarket,
     apocalypticEvent: (plot.apocalypticEvent || "").trim(),
@@ -148,6 +151,108 @@ function extractWorldContext(entities = []) {
 // ============================================================================
 
 const PROMPT_TEMPLATES = [
+  {
+    id: "dh-campaign-frame-pitch",
+    daggerheartOnly: true,
+    stage: "Stage 1: Campaign Frame",
+    session1Order: 0,
+    bigPictureOrder: 0,
+    chapterId: "plot-adventures",
+    sectionId: "campaign-frame",
+    chapterLabel: "Premise & Story Arcs › Campaign Frame",
+    hasNameField: true,
+    nameLabel: "Custom Campaign Frame Title",
+    namePlaceholder: "e.g., Ashes of the Sky-Vault, The Witherwild, Salt & Lanterns",
+    answerLabel: "Your Campaign Frame Pitch (The Hook)",
+    answerPlaceholder: "Give a punchy 2–3 sentence pitch that sells the vibe, the danger, and why the party is drawn in...",
+    getQuestion: (persona) => {
+      if (persona === "scholar") {
+        return "Every Daggerheart chronicle is anchored by a Campaign Frame. What title have you given your custom Frame, and what opening pitch introduces players to its core premise?";
+      }
+      if (persona === "bard") {
+        return "Before we roll the Duality Dice, give me the trailer pitch! What's your Campaign Frame called, and what's the hook that gets everyone hyped at Session Zero?";
+      }
+      return "Ooh, we're building a Daggerheart Campaign Frame?! What's your Frame called, and what's the pitch you're going to read to your table to get everyone hyped?!";
+    },
+    sparkIdeas: [
+      "Sky-Skiffs of Aetherfall — rival island guilds race across storm-tossed clouds to salvage falling star-cores before a creeping void-mist swallows the archipelago.",
+      "The Glass Orchard — in a valley where memory-fruit grows on crystal trees, the party must protect a fragile truce between immortal orchard-keepers and desperate frontier settlers.",
+      "Cinder & Salt — monster-hunting mariners sail a boiling sea atop giant turtle-fortresses, harvesting leviathan scales to keep their floating cities afloat."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.frameName || ctx.framePitch),
+      nameValue: ctx.frameName,
+      answerValue: ctx.framePitch
+    }),
+    saveAnswer: async (entities, nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "plot-adventures");
+      const sysData = {
+        ...(existing?.systemData || {}),
+        frameName: nameVal || existing?.systemData?.frameName || "Custom Campaign Frame",
+        framePitch: answerVal
+      };
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "plot-adventures",
+          title: "Plot and Adventures",
+          content: `Frame: ${sysData.frameName}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
+  {
+    id: "dh-campaign-frame-mechanics",
+    daggerheartOnly: true,
+    stage: "Stage 1: Campaign Frame",
+    session1Order: 1.5,
+    bigPictureOrder: 1.5,
+    chapterId: "plot-adventures",
+    sectionId: "campaign-frame",
+    chapterLabel: "Premise & Story Arcs › Campaign Frame",
+    hasNameField: false,
+    answerLabel: "Custom Frame Mechanics & Table Principles",
+    answerPlaceholder: "Describe any special clocks, Corruption/Blight rules, crafting systems, or Player & GM Principles...",
+    getQuestion: (persona, ctx) => {
+      const frameRef = ctx.frameName ? ` in "${ctx.frameName}"` : "";
+      if (persona === "scholar") {
+        return `What unique mechanical twists, countdown clocks, or guiding principles set${frameRef} apart during play?`;
+      }
+      if (persona === "bard") {
+        return `Every great Campaign Frame has a signature twist at the table! What special mechanic, countdown clock, or table principle makes${frameRef} feel one-of-a-kind?`;
+      }
+      return `I love custom Campaign Frame rules! What cool special mechanic, countdown clock, or table principle are you adding${frameRef} to make Hope and Fear rolls feel extra spicy?!`;
+    },
+    sparkIdeas: [
+      "Blight Exposure Clock: Rolling with Fear inside corrupted ruins advances a 6-segment Blight Clock unless a hero marks 1 Stress to shield the party.",
+      "Campfire Feast Craft: During a Rest, spending harvested monster ingredients lets the party cook a dish that grants +1 Hope or temporary Armor Slots.",
+      "Renown & Rumor Clocks: Each major faction has a 6-segment Agenda Clock that ticks forward whenever the party ignores a regional crisis."
+    ],
+    readState: (ctx) => ({
+      isAnswered: Boolean(ctx.frameCustomMechanics),
+      nameValue: "",
+      answerValue: ctx.frameCustomMechanics
+    }),
+    saveAnswer: async (entities, _nameVal, answerVal) => {
+      const existing = entities.find((e) => e.type === "plot-adventures");
+      const sysData = {
+        ...(existing?.systemData || {}),
+        frameCustomMechanics: answerVal
+      };
+      if (existing) {
+        await updateEntity(existing.id, { systemData: sysData });
+      } else {
+        await createEntity({
+          type: "plot-adventures",
+          title: "Plot and Adventures",
+          content: `Frame Mechanics: ${answerVal}`,
+          systemData: sysData
+        });
+      }
+    }
+  },
   {
     id: "starting-town",
     stage: "Stage 1: Starting Sandbox",
@@ -1155,8 +1260,11 @@ const PROMPT_TEMPLATES = [
 ];
 
 export function getOrderedPrompts() {
+  const dhMode = isDaggerheart(appState);
   const orderKey = guideSettings.prepPath === "bigpicture" ? "bigPictureOrder" : "session1Order";
-  return [...PROMPT_TEMPLATES].sort((a, b) => a[orderKey] - b[orderKey]);
+  return PROMPT_TEMPLATES.filter((p) => !p.daggerheartOnly || dhMode).sort(
+    (a, b) => a[orderKey] - b[orderKey]
+  );
 }
 
 export function getPromptProgress(entities = []) {
