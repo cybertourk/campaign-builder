@@ -199,7 +199,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
 
         <button type="button" id="export-campaign-pdf-btn"
           class="rpg-btn-primary px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-          <i data-lucide="printer" class="w-4 h-4"></i>
+          <i data-lucide="file-down" class="w-4 h-4"></i>
           <span>Export as PDF</span>
         </button>
       </div>
@@ -307,31 +307,944 @@ export function renderCampaignReaderView(container, state, onExitReader) {
     renderCampaignReaderView(container, state, onExitReader);
   });
 
-  container.querySelector("#export-campaign-pdf-btn")?.addEventListener("click", () => {
-    triggerPdfPrintExport(camp.title);
+  container.querySelector("#export-campaign-pdf-btn")?.addEventListener("click", async () => {
+    const btn = container.querySelector("#export-campaign-pdf-btn");
+    await exportCampaignToDirectPdf(state, btn);
   });
 }
 
-function triggerPdfPrintExport(campaignTitle) {
-  const originalTitle = document.title;
-  if (campaignTitle) {
-    document.title = `${campaignTitle} — Campaign Tome`;
+// ============================================================================
+// DIRECT CLIENT-SIDE PDF GENERATOR (NO BROWSER PRINT / PRINTER SPOOLER)
+// ============================================================================
+
+async function ensureJsPdfLoaded() {
+  if (window.jspdf && typeof window.jspdf.jsPDF === "function") {
+    return window.jspdf.jsPDF;
   }
-  document.body.classList.add("printing-campaign-tome");
 
-  const cleanup = () => {
-    document.body.classList.remove("printing-campaign-tome");
-    document.title = originalTitle;
-    window.removeEventListener("afterprint", cleanup);
-  };
+  await new Promise((resolve, reject) => {
+    const existingScript = document.querySelector('script[data-realmforge-jspdf="true"]');
+    if (existingScript) {
+      existingScript.addEventListener("load", resolve, { once: true });
+      existingScript.addEventListener("error", () => reject(new Error("Could not load PDF generator library.")), { once: true });
+      return;
+    }
 
-  window.addEventListener("afterprint", cleanup);
-
-  // Give browser one frame to apply print classes before opening the Save as PDF dialog
-  requestAnimationFrame(() => {
-    window.print();
-    setTimeout(cleanup, 1500);
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+    script.dataset.realmforgeJspdf = "true";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Could not load PDF generator library. Check your internet connection."));
+    document.head.appendChild(script);
   });
+
+  if (!window.jspdf || typeof window.jspdf.jsPDF !== "function") {
+    throw new Error("PDF generator failed to initialize.");
+  }
+  return window.jspdf.jsPDF;
+}
+
+class CampaignPdfBuilder {
+  constructor(JsPDFCtor, campaignTitle, rulesetLabel) {
+    this.doc = new JsPDFCtor({ orientation: "portrait", unit: "pt", format: "letter" });
+    this.pageWidth = this.doc.internal.pageSize.getWidth(); // 612
+    this.pageHeight = this.doc.internal.pageSize.getHeight(); // 792
+    this.marginX = 46;
+    this.topY = 54;
+    this.bottomY = this.pageHeight - 50;
+    this.contentWidth = this.pageWidth - this.marginX * 2;
+    this.y = this.topY;
+    this.pageNumber = 1;
+    this.campaignTitle = campaignTitle || "Campaign Tome";
+    this.rulesetLabel = rulesetLabel || "";
+  }
+
+  drawRunningChrome() {
+    this.doc.setFont("helvetica", "normal");
+    this.doc.setFontSize(8.5);
+    this.doc.setTextColor(120, 113, 108);
+    if (this.pageNumber > 1) {
+      this.doc.text(`${this.campaignTitle}  •  ${this.rulesetLabel}`, this.marginX, 32);
+      this.doc.setDrawColor(214, 211, 209);
+      this.doc.setLineWidth(0.5);
+      this.doc.line(this.marginX, 38, this.pageWidth - this.marginX, 38);
+    }
+    this.doc.text(`Page ${this.pageNumber}`, this.pageWidth - this.marginX, this.pageHeight - 26, {
+      align: "right"
+    });
+    this.doc.text("Compiled with RealmForge", this.marginX, this.pageHeight - 26);
+  }
+
+  addNewPage() {
+    this.doc.addPage();
+    this.pageNumber += 1;
+    this.y = this.topY;
+    this.drawRunningChrome();
+  }
+
+  ensureSpace(heightNeeded) {
+    if (this.y + heightNeeded > this.bottomY) {
+      this.addNewPage();
+    }
+  }
+
+  writeTitleBanner(camp, sys, dateStr, sectionCount) {
+    this.drawRunningChrome();
+
+    // Top decorative rule
+    this.doc.setDrawColor(139, 38, 29);
+    this.doc.setLineWidth(2);
+    this.doc.line(this.marginX, this.y, this.pageWidth - this.marginX, this.y);
+    this.y += 18;
+
+    // System & Status kicker
+    this.doc.setFont("helvetica", "bold");
+    this.doc.setFontSize(9.5);
+    this.doc.setTextColor(139, 38, 29);
+    const kicker = [sys.name, getRulesetLabel(sys.templateType), camp.status].filter(Boolean).join("  •  ").toUpperCase();
+    this.doc.text(kicker, this.pageWidth / 2, this.y, { align: "center" });
+    this.y += 26;
+
+    // Campaign Title
+    this.doc.setFont("times", "bold");
+    this.doc.setFontSize(24);
+    this.doc.setTextColor(28, 25, 23);
+    const titleLines = this.doc.splitTextToSize(camp.title || "Campaign Tome", this.contentWidth);
+    titleLines.forEach((line) => {
+      this.doc.text(line, this.pageWidth / 2, this.y, { align: "center" });
+      this.y += 28;
+    });
+
+    // Premise / Summary
+    if (hasText(camp.summary)) {
+      this.doc.setFont("times", "italic");
+      this.doc.setFontSize(11);
+      this.doc.setTextColor(68, 64, 60);
+      const sumLines = this.doc.splitTextToSize(`"${camp.summary.trim()}"`, this.contentWidth - 36);
+      sumLines.forEach((line) => {
+        this.doc.text(line, this.pageWidth / 2, this.y, { align: "center" });
+        this.y += 15;
+      });
+      this.y += 4;
+    }
+
+    // Metadata subtitle
+    this.doc.setFont("helvetica", "normal");
+    this.doc.setFontSize(8.5);
+    this.doc.setTextColor(120, 113, 108);
+    this.doc.text(
+      `Compiled ${dateStr}  •  ${sectionCount} Populated Chapter${sectionCount === 1 ? "" : "s"}`,
+      this.pageWidth / 2,
+      this.y,
+      { align: "center" }
+    );
+    this.y += 14;
+
+    this.doc.setDrawColor(139, 38, 29);
+    this.doc.setLineWidth(1.2);
+    this.doc.line(this.marginX, this.y, this.pageWidth - this.marginX, this.y);
+    this.y += 22;
+  }
+
+  writeSectionHeader(indexNum, phase, title) {
+    this.ensureSpace(52);
+    this.y += 6;
+
+    this.doc.setFont("helvetica", "bold");
+    this.doc.setFontSize(8);
+    this.doc.setTextColor(139, 38, 29);
+    this.doc.text(phase.toUpperCase(), this.marginX, this.y);
+    this.y += 16;
+
+    this.doc.setFont("times", "bold");
+    this.doc.setFontSize(16);
+    this.doc.setTextColor(28, 25, 23);
+    const lines = this.doc.splitTextToSize(`${indexNum}. ${title}`, this.contentWidth);
+    lines.forEach((line) => {
+      this.doc.text(line, this.marginX, this.y);
+      this.y += 19;
+    });
+
+    this.doc.setDrawColor(214, 211, 209);
+    this.doc.setLineWidth(0.9);
+    this.doc.line(this.marginX, this.y - 4, this.pageWidth - this.marginX, this.y - 4);
+    this.y += 10;
+  }
+
+  writeEntryBanner(title, subtitle = "") {
+    this.ensureSpace(34);
+    const boxHeight = subtitle ? 30 : 21;
+    this.doc.setFillColor(245, 240, 230);
+    this.doc.setDrawColor(214, 203, 184);
+    this.doc.setLineWidth(0.6);
+    this.doc.roundedRect(this.marginX, this.y - 12, this.contentWidth, boxHeight, 3, 3, "FD");
+
+    this.doc.setFont("helvetica", "bold");
+    this.doc.setFontSize(11);
+    this.doc.setTextColor(38, 23, 12);
+    this.doc.text(String(title || ""), this.marginX + 8, this.y + 2);
+
+    if (subtitle) {
+      this.doc.setFont("helvetica", "normal");
+      this.doc.setFontSize(8.5);
+      this.doc.setTextColor(124, 34, 24);
+      const subLines = this.doc.splitTextToSize(String(subtitle), this.contentWidth - 16);
+      this.doc.text(subLines[0] || "", this.marginX + 8, this.y + 13);
+    }
+
+    this.y += boxHeight + 4;
+  }
+
+  writeField(label, value) {
+    if (!hasText(value)) return;
+    const cleanVal = String(value).trim();
+    this.ensureSpace(28);
+
+    this.doc.setFont("helvetica", "bold");
+    this.doc.setFontSize(8.5);
+    this.doc.setTextColor(124, 34, 24);
+    this.doc.text(String(label).toUpperCase(), this.marginX, this.y);
+    this.y += 12;
+
+    this.doc.setFont("helvetica", "normal");
+    this.doc.setFontSize(10);
+    this.doc.setTextColor(31, 41, 55);
+    const wrapped = this.doc.splitTextToSize(cleanVal, this.contentWidth);
+    wrapped.forEach((line) => {
+      this.ensureSpace(14);
+      this.doc.text(line, this.marginX, this.y);
+      this.y += 13.5;
+    });
+    this.y += 5;
+  }
+
+  writeStatBoxes(pairs) {
+    if (!Array.isArray(pairs) || pairs.length === 0) return;
+    this.ensureSpace(40);
+    const cols = pairs.length;
+    const gap = 6;
+    const boxW = (this.contentWidth - gap * (cols - 1)) / cols;
+    const boxH = 32;
+
+    pairs.forEach(([lbl, val], idx) => {
+      const x = this.marginX + idx * (boxW + gap);
+      this.doc.setFillColor(248, 250, 252);
+      this.doc.setDrawColor(203, 213, 225);
+      this.doc.setLineWidth(0.5);
+      this.doc.roundedRect(x, this.y - 10, boxW, boxH, 3, 3, "FD");
+
+      this.doc.setFont("helvetica", "bold");
+      this.doc.setFontSize(7.5);
+      this.doc.setTextColor(100, 116, 139);
+      this.doc.text(String(lbl).toUpperCase(), x + boxW / 2, this.y, { align: "center" });
+
+      this.doc.setFont("helvetica", "bold");
+      this.doc.setFontSize(10);
+      this.doc.setTextColor(15, 23, 42);
+      this.doc.text(String(val || "—"), x + boxW / 2, this.y + 14, { align: "center" });
+    });
+
+    this.y += boxH + 4;
+  }
+
+  writeBulletList(label, items) {
+    const valid = (items || []).filter((item) => hasText(item));
+    if (valid.length === 0) return;
+    this.ensureSpace(26);
+
+    if (label) {
+      this.doc.setFont("helvetica", "bold");
+      this.doc.setFontSize(8.5);
+      this.doc.setTextColor(124, 34, 24);
+      this.doc.text(String(label).toUpperCase(), this.marginX, this.y);
+      this.y += 12;
+    }
+
+    this.doc.setFont("helvetica", "normal");
+    this.doc.setFontSize(9.5);
+    this.doc.setTextColor(31, 41, 55);
+
+    valid.forEach((item) => {
+      const lines = this.doc.splitTextToSize(`•  ${String(item).trim()}`, this.contentWidth - 8);
+      lines.forEach((line, lIdx) => {
+        this.ensureSpace(13);
+        this.doc.text(line, this.marginX + (lIdx === 0 ? 4 : 14), this.y);
+        this.y += 13;
+      });
+    });
+    this.y += 5;
+  }
+
+  async tryEmbedImage(url) {
+    if (!includeMediaInReader || !hasText(url)) return;
+    try {
+      const dataUrl = await loadImageAsDataUrl(url.trim());
+      if (!dataUrl) return;
+      const imgProps = this.doc.getImageProperties(dataUrl);
+      const maxW = Math.min(this.contentWidth, 380);
+      const maxH = 210;
+      const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height, 1);
+      const drawW = imgProps.width * ratio;
+      const drawH = imgProps.height * ratio;
+
+      this.ensureSpace(drawH + 14);
+      const x = this.marginX + (this.contentWidth - drawW) / 2;
+      this.doc.addImage(dataUrl, "JPEG", x, this.y - 6, drawW, drawH);
+      this.y += drawH + 10;
+    } catch (_err) {
+      // Skip external images blocked by CORS without interrupting PDF download
+    }
+  }
+}
+
+function loadImageAsDataUrl(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "Anonymous";
+    const timer = setTimeout(() => resolve(null), 3500);
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      } catch (_e) {
+        resolve(null);
+      }
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+async function exportCampaignToDirectPdf(state, triggerBtn) {
+  const sys = state.activeSystem;
+  const camp = state.activeCampaign;
+  if (!sys || !camp) return;
+
+  const originalHtml = triggerBtn ? triggerBtn.innerHTML : "";
+  if (triggerBtn) {
+    triggerBtn.disabled = true;
+    triggerBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Building PDF...</span>`;
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  try {
+    const JsPDFCtor = await ensureJsPdfLoaded();
+    const dndMode = isDnd5e(state);
+    const dhMode = isDaggerheart(state);
+    const entities = Array.isArray(state.entities) ? state.entities : [];
+    const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
+
+    const setting = getData("campaign-setting");
+    const plot = getData("plot-adventures");
+    const chars = getData("character-sheets");
+    const npc = getData("npc");
+    const factions = getData("faction");
+    const enemies = getData("enemies");
+    const deities = getData("deities");
+    const items = getData("item-list");
+    const sessions = getData("session-log");
+    const initiative = getData("initiative-tracker");
+    const encounters = getData("random-encounters");
+    const travel = getData("overland-travel");
+    const miscNotesList = collectAllMiscNotes(entities);
+
+    const populatedCount = [
+      dhMode && hasCampaignFrameContent(plot, setting),
+      hasPlotContent(plot),
+      Array.isArray(chars.characters) && chars.characters.length > 0,
+      hasNpcContent(npc),
+      hasFactionContent(factions),
+      hasEnemiesContent(enemies),
+      hasSettingContent(setting),
+      hasDeitiesContent(deities),
+      hasItemsContent(items),
+      Array.isArray(sessions.sessions) && sessions.sessions.length > 0,
+      hasInitiativeContent(initiative),
+      hasEncountersContent(encounters),
+      hasTravelContent(travel),
+      miscNotesList.length > 0
+    ].filter(Boolean).length;
+
+    const todayFormatted = new Date().toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "long",
+      day: "numeric"
+    });
+
+    const pdf = new CampaignPdfBuilder(JsPDFCtor, camp.title, getRulesetLabel(sys.templateType));
+    pdf.writeTitleBanner(camp, sys, todayFormatted, populatedCount);
+
+    let chapterNum = 0;
+
+    // 1. Daggerheart Campaign Frame
+    if (dhMode && hasCampaignFrameContent(plot, setting)) {
+      chapterNum += 1;
+      const complexity = Math.max(1, Math.min(4, Number(plot.frameComplexity) || 1));
+      pdf.writeSectionHeader(
+        chapterNum,
+        "Phase I • The Spark & Story",
+        plot.frameName ? `Campaign Frame: ${plot.frameName}` : "Daggerheart Campaign Frame"
+      );
+      pdf.writeEntryBanner(
+        plot.frameName || "Custom Campaign Frame",
+        `Complexity Rating: ${complexity} / 4`
+      );
+      pdf.writeField("The Pitch", plot.framePitch || setting.dhFramePitch);
+      pdf.writeField("Tone & Feel", plot.frameToneFeel || setting.dhFrameToneFeel);
+      pdf.writeField("Core Themes", plot.frameThemes || setting.dhFrameThemes);
+      pdf.writeField("Touchstones", plot.frameTouchstones || setting.dhFrameTouchstones);
+      pdf.writeField("Player Principles", plot.framePlayerPrinciples);
+      pdf.writeField("GM Principles", plot.frameGmPrinciples);
+      pdf.writeField("Communities & Ancestries in This Frame", plot.frameHeritageGuidance);
+      pdf.writeField("World Distinctions & Truths", plot.frameDistinctions || setting.dhFrameDistinctions);
+      pdf.writeField("The Inciting Incident", plot.frameIncitingIncident || setting.dhFrameIncitingIncident);
+      pdf.writeField("Custom Frame Mechanics", plot.frameCustomMechanics || setting.dhFrameMechanics);
+
+      const clocks = Array.isArray(plot.frameClocks) ? plot.frameClocks : [];
+      if (clocks.length > 0) {
+        pdf.writeBulletList(
+          "Countdown Clocks",
+          clocks.map(
+            (c) => `${c.name || "Clock"} (${Number(c.filled) || 0}/${Number(c.segments) || 6})${c.notes ? ` — ${c.notes}` : ""}`
+          )
+        );
+      }
+
+      const s0 = Array.isArray(plot.frameSessionZero)
+        ? plot.frameSessionZero.filter((q) => hasText(q.question) || hasText(q.answer))
+        : [];
+      if (s0.length > 0) {
+        pdf.writeBulletList(
+          "Session Zero Q&A",
+          s0.map(
+            (q) => `Q: ${q.question}${q.heroName ? ` (${q.heroName})` : ""}${q.answer ? `  |  A: ${q.answer}` : ""}`
+          )
+        );
+      }
+
+      await pdf.tryEmbedImage(plot.frameMapUrl);
+      pdf.writeField("Map Legend & Discovered Landmarks", plot.frameMapLandmarks);
+    }
+
+    // 2. Premise, Core Conflict & Quests
+    if (hasPlotContent(plot)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase I • The Spark & Story", "Premise, Core Conflict & Quests");
+      pdf.writeField("Overarching Crisis / Threat", plot.apocalypticEvent);
+      pdf.writeField("Driving Force / Culprit", plot.eventCause);
+      pdf.writeField("Motivation & Endgame", plot.eventMotivation);
+      pdf.writeField("How the Party Can Turn the Tide", plot.howToStop);
+      pdf.writeField("Escalation Beats", plot.escalationPlotPoints);
+      pdf.writeField("Story Arc Overview", plot.centralTensionSynopsis);
+
+      for (let i = 0; i < (plot.adventures || []).length; i++) {
+        const adv = plot.adventures[i];
+        pdf.writeEntryBanner(
+          `Quest #${i + 1}: ${adv.title || "Untitled Adventure"}`,
+          [adv.startLocation && `Start: ${adv.startLocation}`, adv.playerLevel, adv.experiencePts].filter(Boolean).join(" • ")
+        );
+        pdf.writeField("Plot Hook", adv.plotHook);
+        pdf.writeField("Key NPCs", adv.keyNpcs);
+        pdf.writeField("Encounters & Adversaries", adv.battlesEnemiesXp);
+        pdf.writeField("Rewards & Loot", adv.loot);
+        pdf.writeField("Walkthrough & Scene Notes", adv.description);
+        await pdf.tryEmbedImage(adv.battleMapUrl);
+      }
+    }
+
+    // 3. Heroes & Party Roster
+    if (Array.isArray(chars.characters) && chars.characters.length > 0) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase I • The Spark & Story", "Heroes & Party Roster");
+      for (const ch of chars.characters) {
+        if (dhMode) {
+          const tr = ch.dhTraits || {};
+          pdf.writeEntryBanner(
+            ch.characterName || "Hero",
+            [
+              ch.dhLevel && `Level ${ch.dhLevel}`,
+              ch.dhClass,
+              ch.dhSubclass && `(${ch.dhSubclass})`,
+              [ch.dhCommunity, ch.dhAncestry].filter(Boolean).join(" "),
+              ch.dhPronouns
+            ]
+              .filter(Boolean)
+              .join(" • ")
+          );
+          await pdf.tryEmbedImage(ch.imageUrl);
+          pdf.writeStatBoxes([
+            ["Agility", tr.agility || "+0"],
+            ["Strength", tr.strength || "+0"],
+            ["Finesse", tr.finesse || "+0"],
+            ["Instinct", tr.instinct || "+0"],
+            ["Presence", tr.presence || "+0"],
+            ["Knowledge", tr.knowledge || "+0"]
+          ]);
+          pdf.writeStatBoxes([
+            ["Evasion", ch.dhEvasion || "10"],
+            ["Armor", ch.dhArmorScore || "0"],
+            ["Hit Points", ch.dhHpTotal || "6"],
+            ["Stress", ch.dhStressTotal || "6"],
+            ["Thresholds", `${ch.dhThresholdMajor || "5"} / ${ch.dhThresholdSevere || "10"}`],
+            ["Hope", `${Number(ch.dhHopeCount) ?? 2} / 6`]
+          ]);
+
+          const exps = (ch.dhExperiences || []).filter((e) => hasText(e.name));
+          if (exps.length > 0) {
+            pdf.writeField(
+              "Experiences",
+              exps.map((e) => `${e.name} (${e.modifier || "+2"})`).join("  •  ")
+            );
+          }
+
+          const gearLines = [
+            hasText(ch.dhPrimaryWeapon?.name) &&
+              `Primary Weapon: ${ch.dhPrimaryWeapon.name} (${[ch.dhPrimaryWeapon.traitRange, ch.dhPrimaryWeapon.damageDice, ch.dhPrimaryWeapon.feature].filter(Boolean).join(" • ")})`,
+            hasText(ch.dhSecondaryWeapon?.name) &&
+              `Secondary Weapon: ${ch.dhSecondaryWeapon.name} (${[ch.dhSecondaryWeapon.traitRange, ch.dhSecondaryWeapon.damageDice, ch.dhSecondaryWeapon.feature].filter(Boolean).join(" • ")})`,
+            hasText(ch.dhActiveArmor?.name) &&
+              `Active Armor: ${ch.dhActiveArmor.name} (${[ch.dhActiveArmor.baseThresholds && `Thresholds ${ch.dhActiveArmor.baseThresholds}`, ch.dhActiveArmor.baseScore && `Score ${ch.dhActiveArmor.baseScore}`, ch.dhActiveArmor.feature].filter(Boolean).join(" • ")})`,
+            `Gold: ${ch.dhGoldHandfuls || "0"} Handfuls, ${ch.dhGoldBags || "0"} Bags, ${ch.dhGoldChests || "0"} Chests`
+          ].filter(Boolean);
+          pdf.writeBulletList("Weapons, Armor & Gold", gearLines);
+
+          if (Array.isArray(ch.dhDomainCards) && ch.dhDomainCards.length > 0) {
+            pdf.writeBulletList(
+              "Domain Cards",
+              ch.dhDomainCards.map(
+                (card) => `${card.name || "Card"} (${[card.domain, card.level, card.zone || "Loadout"].filter(Boolean).join(" • ")})${card.effect ? `: ${card.effect}` : ""}`
+              )
+            );
+          }
+
+          pdf.writeField("Class & Hope Features", ch.dhClassHopeFeature);
+          pdf.writeField("Community & Ancestry Features", ch.dhHeritageFeatures);
+          pdf.writeField("Party Connections & Session Zero", ch.dhConnectionsNotes);
+          pdf.writeField("Inventory & Class Items", ch.equipment);
+        } else {
+          pdf.writeEntryBanner(
+            ch.characterName || "Hero",
+            [ch.classAndLevel, ch.race, ch.background, ch.alignment, ch.playerName && `Player: ${ch.playerName}`]
+              .filter(Boolean)
+              .join(" • ")
+          );
+          await pdf.tryEmbedImage(ch.imageUrl);
+          pdf.writeStatBoxes(
+            [
+              ["STR", ch.strength],
+              ["DEX", ch.dexterity],
+              ["CON", ch.constitution],
+              ["INT", ch.intelligence],
+              ["WIS", ch.wisdom],
+              ["CHA", ch.charisma]
+            ].map(([lbl, val]) => {
+              const p = parseAbilityScore(val);
+              return [lbl, p ? `${val} (${p.modStr})` : val || "10"];
+            })
+          );
+          pdf.writeStatBoxes([
+            ["Armor Class", ch.armorClass || "—"],
+            ["Hit Points", ch.hpMax ? `${ch.hpCurrent || ch.hpMax}/${ch.hpMax}` : "—"],
+            ["Speed", ch.speed || "—"],
+            ["Proficiency", ch.proficiencyBonus || "+2"],
+            ["Passive Perc.", ch.passiveWisdom || "—"]
+          ]);
+
+          const attacks = (ch.attacks || []).filter((a) => hasText(a.name));
+          if (attacks.length > 0) {
+            pdf.writeBulletList(
+              "Attacks & Cantrips",
+              attacks.map((a) => `${a.name} (${a.atkBonus || "+0"}, ${a.damageType || ""})`)
+            );
+          }
+          pdf.writeField("Class Features & Abilities", ch.classFeatures);
+          pdf.writeField("Racial Traits & Feats", ch.racialTraits);
+          pdf.writeField("Spellcasting Notes", ch.spellNotes);
+          pdf.writeField("Equipment & Treasure", ch.equipment);
+          pdf.writeField("Personality, Ideals, Bonds & Flaws", [ch.personalityTraits, ch.ideals, ch.bonds, ch.flaws].filter(Boolean).join("\n"));
+        }
+      }
+    }
+
+    // 4. Cast of Characters
+    if (hasNpcContent(npc)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Cast of Characters");
+      pdf.writeField("Main Plot Cast Notes", npc.mainPlotNpcsNeeded);
+      pdf.writeField("Town & Local Cast Notes", npc.townNpcsNeeded);
+      pdf.writeField("Key vs. Supporting Roles", npc.importantVsMinorNpcs);
+
+      const allNpcs = [
+        ...(npc.keyNpcs || []).map((k) => ({ ...k, _role: "Major Ally / Rival" })),
+        ...(npc.minorNpcs || []).map((m) => ({ ...m, _role: "Townsfolk / Contact" }))
+      ];
+      for (const person of allNpcs) {
+        pdf.writeEntryBanner(
+          person.name || person._role,
+          [
+            person._role,
+            dhMode ? [person.dhCommunity, person.dhAncestry || person.race].filter(Boolean).join(" ") : person.race,
+            person.profession,
+            person.location
+          ]
+            .filter(Boolean)
+            .join(" • ")
+        );
+        await pdf.tryEmbedImage(person.imageUrl);
+        pdf.writeField("Appearance", person.appearance);
+        pdf.writeField("Personality", person.personality);
+        pdf.writeField("Motivation", person.motivation);
+        pdf.writeField("Plot Hook", person.plotHook);
+        pdf.writeField(dhMode ? "Experiences & Tactics" : "Languages", dhMode ? person.dhExperiences : person.languages);
+        pdf.writeField("Equipment & Items", person.equipmentItems);
+        pdf.writeField("Backstory", person.backstory);
+      }
+    }
+
+    // 5. Factions & Rivalries
+    if (hasFactionContent(factions)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Factions & Rivalries");
+      pdf.writeField("Opposing Forces", factions.opposingFactionsCount);
+      pdf.writeField("Party Allegiances", factions.playersAlliedOrAgainst);
+      pdf.writeField("Power Hierarchy", factions.factionsHierarchy);
+      pdf.writeField("Main Plot Involvement", factions.mainQuestInteraction);
+      pdf.writeField("Factions Summary", factions.factionsSummaryList);
+
+      for (const f of factions.factions || []) {
+        pdf.writeEntryBanner(
+          f.factionName || "Faction",
+          [f.leader && `Leader: ${f.leader}`, f.location, f.alignment].filter(Boolean).join(" • ")
+        );
+        await pdf.tryEmbedImage(f.imageUrl);
+        pdf.writeField("Goal & Motivation", f.motivationGoal);
+        pdf.writeField("Description & Methods", f.description);
+        pdf.writeField("Allies", f.allies);
+        pdf.writeField("Enemies", f.enemies);
+        pdf.writeField("Characteristics & Symbols", f.characteristics);
+        pdf.writeField("Key Members & Roles", f.keyMembersRoles);
+      }
+    }
+
+    // 6. Villains & Threats
+    if (hasEnemiesContent(enemies)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Villains & Threats");
+      pdf.writeField("Primary Antagonist / Mastermind", enemies.mainVillain);
+      pdf.writeField("Motivation & Endgame", enemies.villainMotivation);
+      pdf.writeField("Chain of Command", enemies.enemyHierarchy);
+      pdf.writeField("Allied Threats", enemies.alliedEnemiesList);
+
+      for (const en of enemies.enemies || []) {
+        if (dhMode) {
+          pdf.writeEntryBanner(
+            en.name || "Adversary",
+            [en.tier, en.adversaryType, en.battlePoints && `${en.battlePoints} BP`].filter(Boolean).join(" • ")
+          );
+          await pdf.tryEmbedImage(en.imageUrl);
+          pdf.writeStatBoxes([
+            ["Difficulty", en.difficulty || "12"],
+            ["Thresholds", `${en.thresholdMajor || "6"} / ${en.thresholdSevere || "12"}`],
+            ["Hit Points", en.hitPoints || "5"],
+            ["Stress", en.stress || "3"],
+            ["Attack", `${en.attackMod || "+1"} (${en.rangeBand || "Melee"})`]
+          ]);
+          pdf.writeField("Weapon & Damage", [en.weaponName, en.damageDice].filter(Boolean).join(" — "));
+          pdf.writeField("Motives & Tactics", en.motivesTactics);
+          pdf.writeField("Experiences", en.experiences);
+          pdf.writeField("Features & Fear Moves", en.traitsDescription);
+          pdf.writeField("Loot & Salvage", en.droppedLoot);
+        } else {
+          pdf.writeEntryBanner(
+            en.name || "Threat",
+            [en.size, en.creatureType, en.alignment, en.challenge].filter(Boolean).join(" • ")
+          );
+          await pdf.tryEmbedImage(en.imageUrl);
+          pdf.writeStatBoxes([
+            ["Armor Class", en.armorClass || "—"],
+            ["Hit Points", en.hitPoints || "—"],
+            ["Speed", en.speed || "—"],
+            ["Challenge", en.challenge || "—"]
+          ]);
+          pdf.writeField("Saving Throws & Defenses", [en.savingThrows, en.damageResistances, en.damageImmunities, en.conditionImmunities].filter(Boolean).join(" | "));
+          pdf.writeField("Skills, Senses & Languages", [en.skills, en.senses, en.languages].filter(Boolean).join(" | "));
+          pdf.writeField("Traits & Passives", en.traitsDescription);
+          pdf.writeField("Actions", en.actions);
+          if (dndMode) {
+            pdf.writeField("Bonus Actions & Reactions", en.bonusReactions);
+            pdf.writeField("Legendary & Lair Actions", en.legendaryActions);
+          }
+          pdf.writeField("Dropped Loot", en.droppedLoot);
+        }
+      }
+    }
+
+    // 7. Atlas & Realms
+    if (hasSettingContent(setting)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(
+        chapterNum,
+        "Phase III • The Living World",
+        setting.worldName ? `Atlas & Realms: ${setting.worldName}` : "Atlas & Realms"
+      );
+      pdf.writeField("Time Period & Genre", setting.timePeriod);
+      pdf.writeField("Terrain & Geography", setting.terrain);
+      pdf.writeField("Governance & Politics", setting.governmentSystem);
+      pdf.writeField("Languages & Naming", setting.languageAndNaming);
+      pdf.writeField("General Culture", setting.generalCulture);
+      pdf.writeField("World Characteristics", setting.worldCharacteristics);
+      pdf.writeField("Current Events", setting.currentEvents);
+      pdf.writeField("Magic System", setting.magicSystem);
+      pdf.writeField("Technological Level", setting.technologicalLevel);
+      pdf.writeField("Peoples & Ancestries", setting.races);
+      pdf.writeField("Currency & Economy", setting.currencyEconomy);
+      pdf.writeField("Flora & Fauna", [setting.animalLife, setting.plantLife].filter(Boolean).join("\n"));
+      pdf.writeField("Environmental Phenomena & Disasters", [setting.environmentalBuffs, setting.naturalDisasters].filter(Boolean).join("\n"));
+      pdf.writeField("Social Hierarchy & Underworld", [setting.socialStatus, setting.gangsCrime].filter(Boolean).join("\n"));
+      await pdf.tryEmbedImage(setting.worldMapUrl);
+      pdf.writeField("Realm Map Notes", setting.worldMapNotes);
+
+      for (const k of setting.kingdoms || []) {
+        pdf.writeEntryBanner(`Province / Realm: ${k.name || "Unnamed Realm"}`);
+        await pdf.tryEmbedImage(k.kingdomMapUrl);
+        pdf.writeField("Characteristics", k.characteristics);
+        pdf.writeField("Government & Laws", [k.government, k.laws].filter(Boolean).join("\n"));
+        pdf.writeField("Key Leaders & NPCs", k.keyNpcs);
+        pdf.writeField("Major Settlements", k.settlements);
+        pdf.writeField("History", k.history);
+        pdf.writeField("Local Rumors", k.rumors);
+      }
+
+      for (const t of setting.towns || []) {
+        pdf.writeEntryBanner(`Settlement: ${t.name || "Unnamed Settlement"}`);
+        await pdf.tryEmbedImage(t.townMapUrl);
+        pdf.writeField("Notable Locations & Landmarks", t.notableLocations);
+        pdf.writeField("Key Locals", t.keyNpcs);
+        pdf.writeField("Leadership & Laws", [t.localGovernment, t.laws].filter(Boolean).join("\n"));
+        pdf.writeField("Economy & Demographics", [t.socialEconomic, t.racesLanguages].filter(Boolean).join("\n"));
+        pdf.writeField("Local History", t.localHistory);
+        pdf.writeField("Tavern Rumors", t.rumors);
+      }
+
+      if (Array.isArray(setting.markets) && setting.markets.length > 0) {
+        pdf.writeEntryBanner("Taverns, Shops & Bazaars");
+        pdf.writeBulletList(
+          "",
+          setting.markets.map(
+            (m) => `${m.marketName || "Shop"}${m.traderName || m.townLocation ? ` (${[m.traderName, m.townLocation].filter(Boolean).join(" • ")})` : ""}${m.itemsAndPrices ? ` — ${m.itemsAndPrices}` : ""}`
+          )
+        );
+      }
+    }
+
+    // 8. Pantheons & Mythos
+    if (hasDeitiesContent(deities)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase III • The Living World", "Pantheons & Mythos");
+      pdf.writeField("Role of Faith in the Story", deities.religionEssentialToPlot);
+      pdf.writeField("Pantheon Scope", deities.godsCountFocus);
+      pdf.writeField("Player Devotion", deities.playersNeedFollowers);
+      pdf.writeField("Pantheon Overview", deities.godsAndCharacteristicsOverview);
+
+      for (const d of deities.deities || []) {
+        pdf.writeEntryBanner(
+          d.name || "Deity",
+          [d.alignment, d.domain].filter(Boolean).join(" • ")
+        );
+        await pdf.tryEmbedImage(d.imageUrl);
+        pdf.writeField("Titles", d.titles);
+        pdf.writeField("Holy Symbol & Tenets", d.symbolTenets);
+        pdf.writeField("Characteristics & Dogma", d.characteristics);
+        pdf.writeField("Temples & Sacred Sites", d.templeLocations);
+        pdf.writeField("Sacred Symbols", d.alignedSymbols);
+      }
+    }
+
+    // 9. Vault of Treasures
+    if (hasItemsContent(items)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(
+        chapterNum,
+        "Phase III • The Living World",
+        dhMode ? "Vault of Treasures & Domain Cards" : "Vault of Treasures & Spells"
+      );
+      if (Array.isArray(items.items) && items.items.length > 0) {
+        pdf.writeEntryBanner("Relics & Curiosities");
+        pdf.writeBulletList(
+          "",
+          items.items.map(
+            (it) => `${it.name || "Item"}${dndMode && it.rarity ? ` (${it.rarity}${it.requiresAttunement ? ", Attunement" : ""})` : ""}${it.description ? `: ${it.description}` : ""}`
+          )
+        );
+      }
+      if (Array.isArray(items.armor) && items.armor.length > 0) {
+        pdf.writeEntryBanner("Armor & Wardings");
+        pdf.writeBulletList(
+          "",
+          items.armor.map(
+            (arm) => `${arm.nameLevel || "Armor"}${arm.ac || arm.cost ? ` (${[arm.ac && (dhMode ? `Score ${arm.ac}` : `AC ${arm.ac}`), arm.cost].filter(Boolean).join(" • ")})` : ""}${arm.description ? `: ${arm.description}` : ""}`
+          )
+        );
+      }
+      if (Array.isArray(items.weapons) && items.weapons.length > 0) {
+        pdf.writeEntryBanner("Armory & Weapons");
+        pdf.writeBulletList(
+          "",
+          items.weapons.map(
+            (wpn) => `${wpn.nameLevel || "Weapon"}${wpn.damage || wpn.dhTrait ? ` (${[wpn.damage, dhMode && wpn.dhTrait, dhMode && wpn.dhRange].filter(Boolean).join(" • ")})` : ""}${wpn.description ? `: ${wpn.description}` : ""}`
+          )
+        );
+      }
+      if (Array.isArray(items.spells) && items.spells.length > 0) {
+        pdf.writeEntryBanner(dhMode ? "Domain Cards & Grimoires" : "Grimoire & Spells");
+        pdf.writeBulletList(
+          "",
+          items.spells.map(
+            (spl) => `${spl.nameLevel || "Spell"} (${dhMode ? [spl.dhDomain, spl.spellLevel, spl.dhCardType, spl.damage].filter(Boolean).join(" • ") : [spl.spellLevel, spl.school, spl.castingTime, spl.range].filter(Boolean).join(" • ")})${spl.description ? `: ${spl.description}` : ""}`
+          )
+        );
+      }
+    }
+
+    // 10. Chronicle & Session Recaps
+    if (Array.isArray(sessions.sessions) && sessions.sessions.length > 0) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Chronicle & Session Recaps");
+      for (const s of sessions.sessions) {
+        pdf.writeEntryBanner(
+          s.sessionTitle || "Session Recap",
+          [s.date, s.time, s.length].filter(Boolean).join(" • ")
+        );
+        await pdf.tryEmbedImage(s.imageUrl);
+        const events = (s.events || []).filter((e) => hasText(e.text));
+        if (events.length > 0) {
+          pdf.writeBulletList(
+            "Key Session Events",
+            events.map((ev) => `${ev.completed ? "[✓] " : ""}${ev.text.trim()}`)
+          );
+        }
+        pdf.writeField("Session Notes & Cliffhangers", s.notes);
+      }
+    }
+
+    // 11. Encounter & Spotlight Board
+    if (hasInitiativeContent(initiative)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(
+        chapterNum,
+        "Phase IV • At the Table",
+        dhMode ? "Encounter & Spotlight Board" : "Encounter & Initiative Roster"
+      );
+      const pcs = (initiative.pcNpcs || []).filter((p) => hasText(p.name));
+      const foes = (initiative.enemies || []).filter((e) => hasText(e.name));
+      if (pcs.length > 0) {
+        pdf.writeBulletList(
+          "Party & Allies",
+          pcs.map((p) => `${p.name} — ${dhMode ? `Evasion ${p.ac || "10"}, HP ${p.hp || "6"}` : `Init ${p.initiative || "0"}, AC ${p.ac || "—"}, HP ${p.hp || "—"}`}`)
+        );
+      }
+      if (foes.length > 0) {
+        pdf.writeBulletList(
+          dhMode ? "Adversaries" : "Enemies",
+          foes.map((e) => `${e.name} — ${dhMode ? `Diff ${e.ac || "12"}, HP ${e.hp || "5"}` : `Init ${e.initiative || "0"}, AC ${e.ac || "—"}, HP ${e.hp || "—"}`}`)
+        );
+      }
+      await pdf.tryEmbedImage(initiative.battleMapUrl);
+    }
+
+    // 12. Wilderness & Road Events
+    if (hasEncountersContent(encounters)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Wilderness & Road Events");
+      const rows = (encounters.rows || []).filter((r) => hasText(r.day) || hasText(r.night) || hasText(r.enemies));
+      pdf.writeBulletList(
+        "Day & Night Encounter Table",
+        rows.map((r) => `[Day: ${r.day || "—"} | Night: ${r.night || "—"}] ${r.enemies || ""}`)
+      );
+    }
+
+    // 13. Journeys & Exploration Tables
+    if (hasTravelContent(travel)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Journeys & Exploration Tables");
+      await pdf.tryEmbedImage(travel.travelMapUrl);
+      const groups = [
+        ["weatherSpringDay", "Mild Season — Day Weather"],
+        ["weatherSpringNight", "Mild Season — Night Weather"],
+        ["weatherWinterDay", "Winter — Day Weather"],
+        ["weatherWinterNight", "Winter — Night Weather"],
+        ["terrainForestPlains", "Forest / Plains / Hills"],
+        ["terrainMountains", "Mountains / High Passes"],
+        ["terrainUnderground", "Underground / Caverns"],
+        ["terrainTundraSnow", "Tundra / Snow"],
+        ["huntingSuccess", "Foraging & Hunt (Success)"],
+        ["huntingFailure", "Foraging & Hunt (Complication)"],
+        ["discoverySuccess", "Landmarks & Ruins (Success)"],
+        ["discoveryFailure", "Landmarks & Ruins (Complication)"],
+        ["campingSuccess", "Making Camp (Success)"],
+        ["campingFailure", "Making Camp (Complication)"],
+        ["explorationSuccess", "Wayfinding (Success)"],
+        ["explorationFailure", "Wayfinding (Complication)"],
+        ["npcSuccess", "Wayfarers (Friendly)"],
+        ["npcFailure", "Wayfarers (Complication)"],
+        ["bardSuccess", "Tavern Tales (Triumph)"],
+        ["bardFailure", "Tavern Tales (Tough Crowd)"]
+      ];
+      groups.forEach(([key, label]) => {
+        const filled = (travel[key] || []).filter((r) => hasText(r.condition) || hasText(r.event) || hasText(r.result));
+        if (filled.length > 0) {
+          pdf.writeBulletList(
+            label,
+            filled.map(
+              (r) => `Roll ${r.roll}: ${r.condition || r.event || ""}${r.check ? ` (${r.check})` : ""}${r.result ? ` → ${r.result}` : ""}`
+            )
+          );
+        }
+      });
+    }
+
+    // 14. Appendix: Misc Notes
+    if (miscNotesList.length > 0) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Appendix", "GM Scratchpads & Miscellaneous Notes");
+      miscNotesList.forEach((n) => {
+        pdf.writeField(n.chapter, n.text);
+      });
+    }
+
+    const safeSlug = String(camp.title || "Campaign_Tome")
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    pdf.doc.save(`${safeSlug || "Campaign"}_Campaign_Tome.pdf`);
+
+    if (triggerBtn) {
+      triggerBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>PDF Downloaded!</span>`;
+      if (window.lucide) window.lucide.createIcons();
+      setTimeout(() => {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.innerHTML = originalHtml;
+          if (window.lucide) window.lucide.createIcons();
+        }
+      }, 2200);
+    }
+  } catch (err) {
+    console.error("PDF export failed:", err);
+    if (triggerBtn) {
+      triggerBtn.disabled = false;
+      triggerBtn.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4"></i><span>Export Failed — Retry</span>`;
+      if (window.lucide) window.lucide.createIcons();
+    }
+  }
 }
 
 // ============================================================================
