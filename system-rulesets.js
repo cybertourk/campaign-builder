@@ -545,3 +545,170 @@ export function calculateDaggerheartBattlePoints(pcCount = 4, adversaries = []) 
     rating
   };
 }
+
+// ============================================================================
+// 6. DAGGERHEART CAMPAIGN FRAME SCAFFOLDS (CUSTOM + CORE RULEBOOK INSPIRATIONS)
+// ============================================================================
+
+export const DAGGERHEART_CAMPAIGN_FRAMES = [
+  {
+    id: "custom",
+    name: "Custom Campaign Frame (Blank Slate)",
+    complexity: 1,
+    tagline: "Design your own original Daggerheart world, principles, custom mechanics, clocks, and Session Zero questions.",
+    pitch: "",
+    toneFeel: "",
+    themes: "",
+    touchstones: "",
+    playerPrinciples: "",
+    gmPrinciples: "",
+    heritageGuidance: "",
+    distinctions: "",
+    incitingIncident: "",
+    customMechanics: "",
+    clocks: [],
+    sessionZeroQuestions: [
+      { question: "What tie binds your character to our starting location or patron?", heroName: "", answer: "" },
+      { question: "What rumor have you heard about the encroaching threat?", heroName: "", answer: "" }
+    ]
+  },
+  {
+    id: "witherwild",
+    name: "The Witherwild",
+    complexity: 1,
+    tagline: "Overgrown ancient forests, invasive fungal corruption, and desperate frontier communities.",
+    pitch: "An unchecked surge of primal growth called the Witherwild is swallowing roads, twisting beasts, and mutating ancient ruins. Armed with warded lanterns and fragile alliances, the party must venture into the encroaching canopy to find the source of the bloom before civilization is overgrown.",
+    toneFeel: "Mythic, Eerie, Hopeful, Verdant",
+    themes: "Nature vs. civilization, healing corrupted land, found family on the frontier",
+    touchstones: "Princess Mononoke, Nausicaä, Annihilation, Symbaroum",
+    playerPrinciples: "Respect the wilds even when fighting them; protect those who cannot outrun the bloom; seek the root cause rather than burning everything down.",
+    gmPrinciples: "Make the forest feel alive and reactive; blend beauty with unsettling mutation; reward creative use of terrain and herbal lore.",
+    heritageGuidance: "Fungril, Firbolg, Wildborne, and Ribbet communities have deep ancestral ties to the canopy; Clanks and Highborne face unique corrosion and supply challenges.",
+    distinctions: "Iron rusts rapidly in deep Witherwild spores; safe settlements rely on salt-warded perimeters and Wither-lanterns.",
+    incitingIncident: "A neighboring logging outpost goes silent overnight, and a single survivor stumbles into town covered in luminous moss carrying an unhatched amber seed.",
+    customMechanics: "Wither Corruption Clock: When failing a roll with Fear inside deep Blight zones, advance the Corruption Clock or mark 1 Stress to resist spore-sickness.",
+    clocks: [
+      { name: "Witherwild Canopy Encroachment", segments: 6, filled: 1, notes: "Advances when Blight nodes are left unchecked." }
+    ],
+    sessionZeroQuestions: [
+      { question: "Which settlement or grove in the Witherwild do you call home, and what did the bloom take from it?", heroName: "", answer: "" },
+      { question: "What keepsake or charm do you carry to ward off the forest's spores?", heroName: "", answer: "" }
+    ]
+  },
+  {
+    id: "five-banners",
+    name: "Five Banners Burning",
+    complexity: 2,
+    tagline: "Five rival nations teetering on the edge of continental war, espionage, and shifting allegiances.",
+    pitch: "A fragile ten-year armistice between five rival realms is unraveling. Caught between royal spymasters, mercenary companies, and desperate border towns, the party must navigate courtly intrigue and battlefield flashpoints to decide who holds the crown—or burn the old order down.",
+    toneFeel: "Swashbuckling, Political, Dramatic, Tense",
+    themes: "Loyalty vs. conscience, the human cost of war, diplomacy under fire",
+    touchstones: "The Witcher, Game of Thrones, Fire Emblem: Three Houses, Suikoden",
+    playerPrinciples: "Take bold stances on faction conflicts; keep personal bonds alive across enemy lines; weigh the political fallout of every sword drawn.",
+    gmPrinciples: "Give every banner sympathetic leaders and ruthless extremists; make alliances costly; advance rival faction clocks between sessions.",
+    heritageGuidance: "Orderborne, Highborne, Loreborne, and Slyborne backgrounds thrive in border courts; mixed-ancestry families often bridge rival nations.",
+    distinctions: "Magic war-machines and sky-couriers link the five capitals, while border provinces bear the brunt of tariffs and conscription.",
+    incitingIncident: "During a neutral peace summit, the mediator's flagship explodes—and forged evidence points to each of the five banners simultaneously.",
+    customMechanics: "Banner Renown & War Escalation Clock: Track party standing with each of the five nations; spending 1 Hope in diplomatic scenes lets you invoke a faction favor.",
+    clocks: [
+      { name: "Continental War Escalation", segments: 8, filled: 2, notes: "At 8 segments, full-scale border invasion begins." }
+    ],
+    sessionZeroQuestions: [
+      { question: "Which of the five banners did your family once serve—and why did you leave?", heroName: "", answer: "" },
+      { question: "Which rival hero in the party saved your life during the last border skirmish?", heroName: "", answer: "" }
+    ]
+  },
+  {
+    id: "beast-feast",
+    name: "Beast Feast",
+    complexity: 2,
+    tagline: "Hunt colossal subterranean monsters and cook magical feasts that fuel your party's powers.",
+    pitch: "Beneath the surface lies an endless culinary labyrinth teeming with strange apex beasts and rare bioluminescent flora. As elite dungeon-chefs and monster hunters, your party descends into the depths to harvest ingredients, cook miraculous meals, and save your surface town from famine.",
+    toneFeel: "Cozy, Adventurous, Whimsical, Scrappy",
+    themes: "Community sustenance, resourcefulness, camaraderie around the campfire",
+    touchstones: "Delicious in Dungeon (Dungeon Meshi), Monster Hunter, Toriko, Battle Chef Brigade",
+    playerPrinciples: "Celebrate every meal together; treat defeated monsters as precious ingredients; share discoveries with the surface guild.",
+    gmPrinciples: "Describe flavors, aromas, and bizarre monster anatomy vividly; make camp cooking a spotlight scene after tough fights.",
+    heritageGuidance: "Halfling, Galapa, Goblin, Underborne, and Ridgeborne hunters bring prized culinary traditions and subterranean survival tricks.",
+    distinctions: "Monster-forged cookware and preserved spice-kits are valued higher than gold coins inside the deep caverns.",
+    incitingIncident: "The town's Great Hearthstone dims for the first time in centuries, and only a dish cooked from a Tier-2 Abyssal Leviathan can rekindle it.",
+    customMechanics: "Feast Preparation: During a Short or Long Rest, combine harvested monster parts and herbs to cook a Feast granting bonus Hope, temporary Armor Slots, or Trait boosts.",
+    clocks: [
+      { name: "Surface Town Pantry Reserves", segments: 6, filled: 2, notes: "Tick down each expedition until fresh harvests return." }
+    ],
+    sessionZeroQuestions: [
+      { question: "What is your character's signature dish or favorite cooking utensil?", heroName: "", answer: "" },
+      { question: "What bizarre monster ingredient do you refuse to eat—and why?", heroName: "", answer: "" }
+    ]
+  },
+  {
+    id: "age-of-umbra",
+    name: "Age of Umbra",
+    complexity: 3,
+    tagline: "Grim dark-fantasy survival in a world shrouded after the gods fell silent.",
+    pitch: "The Pantheon fell in a cataclysm that bled shadow across the sky. Scattered bastions huddle around dying Soul-Pyres while Umbra-touched horrors prowl the dark. Your band of Soul-Wardens ventures beyond the beacon walls to escort survivors, recover divine embers, and defy the encroaching night.",
+    toneFeel: "Grim, Solemn, Heroic against the Dark, Atmospheric",
+    themes: "Hope flickering in despair, sacrifice, legacy of fallen gods",
+    touchstones: "Dark Souls, Elden Ring, Berserk, Blasphemous",
+    playerPrinciples: "Hold fast to Hope when Fear mounts; protect the light of your companions; face dreadful odds with resolve.",
+    gmPrinciples: "Use Fear moves to heighten dread and environmental shadow; make safe havens feel hard-won and deeply meaningful.",
+    heritageGuidance: "Infernis, Drakona, Dwarf, and Underborne survivors carry scars of the Umbra; sacred relics of the Forgotten Gods still hum in ruined cathedrals.",
+    distinctions: "Outside consecrated Soul-Pyres, natural healing is sluggish and shadows whisper temptations when characters mark Stress.",
+    incitingIncident: "A pilgrimage caravan arrives at the gate missing half its wagons—and the relic lantern they carried has cracked open.",
+    customMechanics: "Soul-Pyre & Umbra Dread: When the GM spends 2 Fear in darkness, shadows surge; spending 1 Hope ignites a Soul-Ember to illuminate Close range.",
+    clocks: [
+      { name: "Sanctuary Soul-Pyre Ember", segments: 6, filled: 4, notes: "Represents remaining sacred fuel protecting the home bastion." }
+    ],
+    sessionZeroQuestions: [
+      { question: "Which fallen god's ruined shrine did you last pray at, and what small miracle answered?", heroName: "", answer: "" },
+      { question: "Who inside the bastion walls is counting on your return?", heroName: "", answer: "" }
+    ]
+  },
+  {
+    id: "motherboard",
+    name: "Motherboard",
+    complexity: 3,
+    tagline: "Post-apocalyptic techno-fantasy where ancient machines, living code, and arcane circuits shape the world.",
+    pitch: "Millennia after a hyper-advanced civilization merged magic with living machinery, its colossal subterranean processors—known as the Motherboard—are awakening. Scrap-knights, code-weavers, and rogue constructs must traverse overgrown server-cathedrals before a corrupted Protocol rewrites reality.",
+    toneFeel: "Mythic Sci-Fantasy, Mysterious, High-Energy, Wonder-Filled",
+    themes: "Memory vs. erasure, symbiosis between nature and machine, rewriting destiny",
+    touchstones: "Horizon Zero Dawn, Nier: Automata, Numenera, Xenoblade Chronicles",
+    playerPrinciples: "Experiment with ancient tech; question old protocols; treat sentient constructs as peers.",
+    gmPrinciples: "Describe technology through a mythic fantasy lens; turn ancient terminals and drones into memorable puzzles and encounters.",
+    heritageGuidance: "Clanks are awakened children of the Motherboard; Seaborne and Wanderborne salvagers trade glowing memory-cores across wasteland routes.",
+    distinctions: "Spells and Domain abilities manifest as glowing geometric hard-light sigils and harmonic frequencies.",
+    incitingIncident: "A dormant Spire at the center of your valley projects a sky-wide glyph—marking your party's location as 'Sector Zero: Pending Purge.'",
+    customMechanics: "Overclock & System Glitch: Mark 1 Stress to Overclock a weapon or Domain card for +2; rolling with Fear on tech checks triggers a System Glitch.",
+    clocks: [
+      { name: "Sector Zero Purge Protocol", segments: 8, filled: 1, notes: "Advances whenever the party triggers ancient security nodes." }
+    ],
+    sessionZeroQuestions: [
+      { question: "What piece of pre-collapse technology does your character carry that nobody else knows how to operate?", heroName: "", answer: "" },
+      { question: "Which rogue construct or AI voice has spoken to you in your dreams?", heroName: "", answer: "" }
+    ]
+  },
+  {
+    id: "colossus-drylands",
+    name: "Colossus of the Drylands",
+    complexity: 4,
+    tagline: "Roam sun-baked canyon wastes to scale and topple towering stone-and-storm Colossi.",
+    pitch: "Across the glass-sand canyons of the Drylands stride the Colossi—mountain-sized titans of basalt, brass, and trapped lightning that crush settlements in their path. Riding sand-skiffs and armed with grappling rigs, your crew hunts these walking cataclysms to free the spirits bound inside them.",
+    toneFeel: "Epic, Mythic, Desperate, Kinetic",
+    themes: "David vs. Goliath, endurance in harsh lands, freeing trapped titans",
+    touchstones: "Shadow of the Colossus, Dune, Mad Max: Fury Road, Attack on Titan",
+    playerPrinciples: "Work together to scale impossible heights; conserve water and momentum; honor the fallen titans.",
+    gmPrinciples: "Treat each Colossus as a multi-zone moving battlefield with weak-point sigils, wind shear, and dramatic shifts.",
+    heritageGuidance: "Simiah, Katari, Giant, and Ridgeborne climbers excel on sheer stone hides; Seaborne navigators pilot sand-skiffs across dune seas.",
+    distinctions: "Water-crystals and grappling anchors are essential gear; every Colossus bears three glowing Astral Seals along its anatomy.",
+    incitingIncident: "Earthquakes rattle the canyon trade post as the 'Goliath of Ash' rises from a dried seabed, marching straight toward the Oasis of Wells.",
+    customMechanics: "Colossus Anatomy & Grip Clock: Climbing a Colossus uses a Grip & Stamina Clock; destroying each Astral Seal requires a targeted strike at Close/Melee range.",
+    clocks: [
+      { name: "Colossus March to the Oasis", segments: 6, filled: 1, notes: "Ticks forward each day the titan goes unchallenged." },
+      { name: "Active Colossus Astral Seals", segments: 4, filled: 0, notes: "Break all seals to topple the titan." }
+    ],
+    sessionZeroQuestions: [
+      { question: "Which oasis or canyon settlement was crushed by a Colossus in your past?", heroName: "", answer: "" },
+      { question: "What custom climbing rig, glider, or sand-skiff modification did you build for the crew?", heroName: "", answer: "" }
+    ]
+  }
+];
