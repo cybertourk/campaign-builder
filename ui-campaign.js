@@ -284,26 +284,34 @@ export function renderCampaignWorkspace(container, state) {
               <h2 class="font-rpg-display font-bold text-amber-100 text-sm sm:text-base truncate" title="${escapeHtml(camp.title)}">
                 ${escapeHtml(camp.title)}
               </h2>
+            </div>
+            <button type="button" id="mobile-tome-toggle-btn"
+              class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 shrink-0">
+              <i data-lucide="${isMobileNavOpen ? "chevron-up" : "list"}" class="w-3.5 h-3.5"></i>
+              <span>${isMobileNavOpen ? "Hide" : "Chapters"}</span>
+            </button>
+          </div>
+
           <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
           <div class="mt-2.5 space-y-1.5">
             <button type="button" id="open-campaign-muse-btn"
-              class="rpg-btn-primary w-full text-xs py-2 px-3 rounded-lg font-semibold flex items-center justify-between gap-2">
-              <span class="flex items-center gap-1.5">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                <span>Guide Me (Prompts)</span>
+              class="rpg-btn-primary w-full text-xs py-1.5 px-2.5 rounded-lg font-semibold flex items-center justify-between gap-1.5">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">Guide Me (Prompts)</span>
               </span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25">
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25 shrink-0 whitespace-nowrap">
                 ${promptProgress.answeredCount}/${promptProgress.totalCount}
               </span>
             </button>
 
             <button type="button" id="open-campaign-codex-btn"
-              class="rpg-btn-secondary w-full text-xs py-1.5 px-3 rounded-lg font-semibold flex items-center justify-between gap-2">
-              <span class="flex items-center gap-1.5">
-                <i data-lucide="book-marked" class="w-3.5 h-3.5"></i>
-                <span>Campaign Codex</span>
+              class="rpg-btn-secondary w-full text-xs py-1.5 px-2.5 rounded-lg font-semibold flex items-center justify-between gap-1.5">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <i data-lucide="book-marked" class="w-3.5 h-3.5 shrink-0"></i>
+                <span class="truncate">Campaign Codex</span>
               </span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25">
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25 shrink-0 whitespace-nowrap">
                 ${codexEntries.length}
               </span>
             </button>
