@@ -11,6 +11,7 @@ import { renderSystemsView, renderCampaignsView } from "./ui-systems.js";
 import { renderCampaignWorkspace } from "./ui-campaign.js";
 import { initTheme, renderThemeToggle, applyThemeToImages } from "./theme-manager.js";
 import { initGuideSettings, renderHeaderSettingsButton } from "./prompt-guide.js";
+import { initCodexLinker, enhanceCodexLinksInWorkspace } from "./codex-linker.js";
 
 const mainContainer = document.getElementById("app-main");
 const headerAuthContainer = document.getElementById("auth-status");
@@ -153,6 +154,7 @@ function renderApp(state) {
   }
 
   enhanceWorkspaceForms(mainContainer);
+  enhanceCodexLinksInWorkspace(mainContainer, state);
 
   if (window.lucide) {
     window.lucide.createIcons();
@@ -171,6 +173,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
       formObserver.disconnect();
       try {
         enhanceWorkspaceForms(mainContainer);
+        enhanceCodexLinksInWorkspace(mainContainer, appState);
         if (window.lucide && mainContainer.querySelector("[data-lucide]")) {
           window.lucide.createIcons();
         }
@@ -184,6 +187,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
 
 initTheme();
 initGuideSettings();
+initCodexLinker();
 subscribe(renderApp);
 renderApp(appState);
 initAuthListener();
