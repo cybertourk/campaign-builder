@@ -1,9 +1,9 @@
 /* ============================================================================
 RealmForge Dual-Theme Stylesheet: "Stone" (Dark) & "Parchment" (Light)
 Integrates GUI_Fantasy_RPG_Kit & Parchwood_UI_Kit with 9-slice frames,
-widescreen PC ergonomics, inner sheet sub-tabs, auto-grow inputs,
-mobile/tablet responsiveness, print/PDF styling, Smart Codex links,
-and Sectional Progression Cards.
+widescreen PC ergonomics, inner sheet sub-tabs, scannable sectional cards,
+step-by-step progression bars, DM section overrides, Smart Codex links,
+and Print / Export-to-PDF book styles.
 ============================================================================ */
 
 /* 1. Typography & Theme Tokens
@@ -943,12 +943,12 @@ border-image-width: 6px 11px;
 }
 }
 
-/* 14. Print & Export-to-PDF Stylesheet
+/* 14. Print & Export-to-PDF Book Stylesheet
 ---------------------------------------------------------------------------- */
 @media print {
 @page {
-margin: 0.6in;
-size: letter portrait;
+margin: 0.6in 0.65in;
+size: auto;
 }
 
 html,
@@ -956,14 +956,17 @@ body.rpg-stone-body {
 background: #ffffff !important;
 background-image: none !important;
 color: #111827 !important;
+max-width: 100% !important;
 overflow: visible !important;
-max-width: none !important;
 }
 
 .rpg-topbar,
 .no-print,
-.reader-toc,
-nav {
+#realmforge-prompt-modal,
+#realmforge-settings-modal,
+#realmforge-codex-modal,
+#realmforge-codex-context-menu,
+#realmforge-codex-selection-pill {
 display: none !important;
 }
 
@@ -992,112 +995,113 @@ display: none !important;
 #campaign-tome-printable h4 {
 color: #111827 !important;
 text-shadow: none !important;
+page-break-after: avoid;
 break-after: avoid;
 }
 
-#campaign-tome-printable .reader-card {
-background: #ffffff !important;
-border: 1px solid #d1d5db !important;
-color: #111827 !important;
-break-inside: avoid;
-page-break-inside: avoid;
-}
-
-#campaign-tome-printable [class*="bg-slate-9"],
-#campaign-tome-printable [class*="bg-slate-8"] {
-background: #f9fafb !important;
-border-color: #e5e7eb !important;
-color: #111827 !important;
+#campaign-tome-printable .text-amber-100,
+#campaign-tome-printable .text-amber-200,
+#campaign-tome-printable .text-amber-300,
+#campaign-tome-printable .text-amber-300/90,
+#campaign-tome-printable .text-sky-300,
+#campaign-tome-printable .text-rose-300,
+#campaign-tome-printable .text-emerald-300,
+#campaign-tome-printable .text-purple-300 {
+color: #7c2d12 !important;
 }
 
 #campaign-tome-printable .text-white,
 #campaign-tome-printable .text-slate-100,
 #campaign-tome-printable .text-slate-200,
 #campaign-tome-printable .text-slate-300,
-#campaign-tome-printable .text-slate-400,
-#campaign-tome-printable .text-amber-100,
-#campaign-tome-printable .text-amber-200,
-#campaign-tome-printable .text-amber-300,
-#campaign-tome-printable .text-sky-300,
-#campaign-tome-printable .text-emerald-300,
-#campaign-tome-printable .text-rose-300,
-#campaign-tome-printable .text-purple-300 {
+#campaign-tome-printable .text-slate-400 {
 color: #1f2937 !important;
 }
 
+#campaign-tome-printable .reader-card,
+#campaign-tome-printable .reader-toc,
+#campaign-tome-printable [class*="bg-slate-9"] {
+background-color: #f8fafc !important;
+background-image: none !important;
+border: 1px solid #cbd5e1 !important;
+box-shadow: none !important;
+break-inside: avoid;
+page-break-inside: avoid;
+}
+
 #campaign-tome-printable .rpg-slot-long {
-border: 1px solid #9ca3af !important;
+border: 1px solid #94a3b8 !important;
 border-image: none !important;
-background: #f3f4f6 !important;
-color: #111827 !important;
+background: #f1f5f9 !important;
+color: #1e293b !important;
 }
 
 #campaign-tome-printable img {
-max-height: 3.4in !important;
+max-height: 280px !important;
+border: 1px solid #cbd5e1 !important;
 break-inside: avoid;
 }
+}
 
+/* 15. Smart Codex Linker & Scannable Sectional Progression Styles
+---------------------------------------------------------------------------- */
 .codex-inline-link {
-border-bottom: none !important;
-background: transparent !important;
-color: inherit !important;
-padding: 0 !important;
-font-weight: 600 !important;
-}
-}
-
-/* 15. Smart Codex Inline Links & Floating Selection Pill
----------------------------------------------------------------------------- /
-button.codex-inline-link:not([class="px-"]) {
 display: inline;
-padding: 0 1px;
-border: none;
-border-bottom: 1.5px dotted #fbbf24;
-background: rgba(251, 191, 36, 0.1);
-color: #fde68a;
+padding: 0 0.25rem;
+margin: 0 0.05rem;
+border-radius: 0.3rem;
 font-weight: 600;
-border-radius: 3px;
+color: #fde68a;
+background: rgba(245, 158, 11, 0.16);
+border-bottom: 1px dashed rgba(251, 191, 36, 0.75);
 cursor: pointer;
 transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-button.codex-inline-link:not([class*="px-"]):hover {
-background: rgba(251, 191, 36, 0.25);
+.codex-inline-link:hover {
+background: rgba(245, 158, 11, 0.32);
 color: #ffffff;
 }
 
-html[data-theme="parchment"] button.codex-inline-link:not([class*="px-"]) {
-border-bottom-color: #8b261d;
-background: rgba(139, 38, 29, 0.08);
-color: #8b261d !important;
+.codex-mentions-bar .codex-inline-link {
+display: inline-flex;
+padding: 0.15rem 0.55rem;
+border-bottom: none;
 }
 
-html[data-theme="parchment"] button.codex-inline-link:not([class*="px-"]):hover {
-background: rgba(139, 38, 29, 0.18);
-color: #5c1610 !important;
+html[data-theme="parchment"] .codex-inline-link {
+color: #7c2218 !important;
+background: rgba(139, 38, 29, 0.12) !important;
+border-bottom: 1px dashed #8b261d !important;
 }
 
-/* 16. Sectional Progression Stepper & Scannable Formatted Cards
----------------------------------------------------------------------------- */
+html[data-theme="parchment"] .codex-inline-link:hover {
+background: rgba(139, 38, 29, 0.24) !important;
+}
+
+.codex-floating-pill {
+box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+}
+
+/* Chapter Step-by-Step Progression Trail */
 .rpg-progression-stepper {
 padding: 0.65rem 0.85rem;
 border-radius: 0.85rem;
-background: rgba(11, 17, 32, 0.72);
-border: 1px solid rgba(251, 191, 36, 0.24);
-box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+background: rgba(11, 17, 32, 0.68);
+border: 1px solid rgba(148, 163, 184, 0.2);
 }
 
 .rpg-step-pill {
 display: inline-flex;
 align-items: center;
-gap: 0.45rem;
-padding: 0.35rem 0.7rem;
+gap: 0.38rem;
+padding: 0.3rem 0.65rem;
 border-radius: 999px;
 font-size: 0.72rem;
 font-weight: 600;
 color: #94a3b8;
 background: rgba(15, 23, 42, 0.75);
-border: 1px solid rgba(148, 163, 184, 0.22);
+border: 1px solid rgba(148, 163, 184, 0.18);
 transition: all 0.15s ease;
 cursor: pointer;
 }
@@ -1109,14 +1113,14 @@ border-color: rgba(251, 191, 36, 0.45);
 
 .rpg-step-pill.is-done {
 color: #a7f3d0;
-background: rgba(6, 78, 59, 0.35);
-border-color: rgba(16, 185, 129, 0.45);
+background: rgba(6, 78, 59, 0.45);
+border-color: rgba(16, 185, 129, 0.4);
 }
 
 .rpg-step-pill.is-current {
 color: #fef3c7;
-background: linear-gradient(180deg, rgba(180, 120, 32, 0.45) 0%, rgba(120, 74, 16, 0.6) 100%);
-border-color: rgba(251, 191, 36, 0.85);
+background: linear-gradient(180deg, rgba(180, 120, 32, 0.48) 0%, rgba(120, 74, 16, 0.62) 100%);
+border-color: rgba(251, 191, 36, 0.8);
 box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
@@ -1124,18 +1128,17 @@ box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 display: inline-flex;
 align-items: center;
 justify-content: center;
-width: 1.15rem;
-height: 1.15rem;
+width: 1.05rem;
+height: 1.05rem;
 border-radius: 999px;
-font-size: 0.65rem;
-font-weight: 800;
-background: rgba(2, 6, 23, 0.7);
-color: inherit;
+font-size: 0.62rem;
+font-weight: 700;
+background: rgba(2, 6, 23, 0.65);
 }
 
 html[data-theme="parchment"] .rpg-progression-stepper {
 background: #ead5ae !important;
-border-color: rgba(133, 88, 46, 0.42) !important;
+border-color: rgba(133, 88, 46, 0.38) !important;
 }
 
 html[data-theme="parchment"] .rpg-step-pill {
@@ -1146,7 +1149,7 @@ color: #4a321e !important;
 
 html[data-theme="parchment"] .rpg-step-pill.is-done {
 background: #d7f2e3 !important;
-border-color: rgba(22, 101, 52, 0.45) !important;
+border-color: rgba(22, 101, 52, 0.4) !important;
 color: #14532d !important;
 }
 
@@ -1160,73 +1163,49 @@ html[data-theme="parchment"] .rpg-step-pill.is-current * {
 color: #ffffff !important;
 }
 
-/* Scannable Formatted Reading Cards (Replaces raw wall-of-text textareas) */
+/* Scannable Sectional Reading Cards (Replaces Dense Walls of Open Textareas) */
 .rpg-sectional-read-card {
 position: relative;
-padding: 0.85rem 1rem;
-padding-right: 4.25rem;
+padding: 0.75rem 2.75rem 0.75rem 0.9rem;
 border-radius: 0.65rem;
-background: rgba(11, 17, 32, 0.68);
+background: rgba(15, 23, 42, 0.68);
 border: 1px solid rgba(148, 163, 184, 0.24);
 border-left: 3px solid rgba(251, 191, 36, 0.65);
-cursor: text;
+cursor: pointer;
 transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .rpg-sectional-read-card:hover {
-background: rgba(15, 23, 42, 0.85);
-border-color: rgba(251, 191, 36, 0.55);
+border-color: rgba(251, 191, 36, 0.75);
+background: rgba(15, 23, 42, 0.9);
 }
 
 .rpg-sectional-edit-hint {
 position: absolute;
-top: 0.55rem;
-right: 0.65rem;
+top: 0.5rem;
+right: 0.5rem;
 display: inline-flex;
 align-items: center;
 gap: 0.25rem;
-padding: 0.18rem 0.5rem;
+padding: 0.15rem 0.45rem;
 border-radius: 0.4rem;
 font-size: 0.65rem;
-font-weight: 700;
-text-transform: uppercase;
-letter-spacing: 0.04em;
+font-weight: 600;
 color: #fde68a;
-background: rgba(30, 41, 59, 0.85);
+background: rgba(2, 6, 23, 0.85);
 border: 1px solid rgba(251, 191, 36, 0.35);
-opacity: 0.72;
+opacity: 0.75;
 transition: opacity 0.15s ease;
-pointer-events: none;
 }
 
 .rpg-sectional-read-card:hover .rpg-sectional-edit-hint {
 opacity: 1;
 }
 
-.rpg-sectional-done-btn {
-display: inline-flex;
-align-items: center;
-gap: 0.3rem;
-margin-top: 0.4rem;
-padding: 0.25rem 0.65rem;
-border-radius: 0.45rem;
-font-size: 0.7rem;
-font-weight: 700;
-color: #a7f3d0;
-background: rgba(6, 78, 59, 0.65);
-border: 1px solid rgba(16, 185, 129, 0.5);
-cursor: pointer;
-}
-
-.rpg-sectional-done-btn:hover {
-filter: brightness(1.15);
-}
-
 .rpg-sectional-read-body {
-font-size: 0.84rem;
+font-size: 0.85rem;
 line-height: 1.6;
 color: #f1f5f9;
-space-y: 0.45rem;
 }
 
 .rpg-scannable-para + .rpg-scannable-para,
@@ -1236,9 +1215,9 @@ margin-top: 0.55rem;
 }
 
 .rpg-scannable-list {
-margin: 0.35rem 0;
-padding-left: 1.25rem;
+padding-left: 1.15rem;
 list-style-type: disc;
+space-y: 0.3rem;
 }
 
 .rpg-scannable-list.is-ordered {
@@ -1262,8 +1241,27 @@ border-radius: 999px;
 font-size: 0.73rem;
 font-weight: 600;
 color: #fde68a;
-background: rgba(30, 41, 59, 0.85);
-border: 1px solid rgba(251, 191, 36, 0.35);
+background: rgba(180, 120, 32, 0.22);
+border: 1px solid rgba(251, 191, 36, 0.4);
+}
+
+.rpg-sectional-done-btn {
+margin-top: 0.35rem;
+display: inline-flex;
+align-items: center;
+gap: 0.3rem;
+padding: 0.22rem 0.6rem;
+border-radius: 0.45rem;
+font-size: 0.7rem;
+font-weight: 600;
+color: #a7f3d0;
+background: rgba(6, 78, 59, 0.75);
+border: 1px solid rgba(16, 185, 129, 0.55);
+cursor: pointer;
+}
+
+.rpg-sectional-done-btn:hover {
+filter: brightness(1.15);
 }
 
 html[data-theme="parchment"] .rpg-sectional-read-card {
@@ -1272,22 +1270,17 @@ border-color: rgba(133, 88, 46, 0.38) !important;
 border-left: 3px solid #8b261d !important;
 }
 
-html[data-theme="parchment"] .rpg-sectional-read-card:hover {
-background: #faf3e3 !important;
-border-color: #8b261d !important;
-}
-
 html[data-theme="parchment"] .rpg-sectional-read-body {
-color: #231409 !important;
+color: #26170c !important;
 }
 
 html[data-theme="parchment"] .rpg-lead-in {
-color: #8b261d !important;
+color: #7c2218 !important;
 }
 
 html[data-theme="parchment"] .rpg-formatted-chip {
-background: #f3e4c6 !important;
-border-color: rgba(139, 38, 29, 0.4) !important;
+background: #f6e2b6 !important;
+border-color: rgba(139, 38, 29, 0.38) !important;
 color: #7c2218 !important;
 }
 
@@ -1296,3 +1289,55 @@ background: #f3e4c6 !important;
 border-color: rgba(133, 88, 46, 0.45) !important;
 color: #7c2218 !important;
 }
+
+/* DM Section Readiness & Override Strip */
+.rpg-override-pill {
+display: inline-flex;
+align-items: center;
+gap: 0.3rem;
+padding: 0.22rem 0.6rem;
+border-radius: 999px;
+font-size: 0.7rem;
+font-weight: 700;
+border: 1px solid rgba(148, 163, 184, 0.28);
+background: rgba(15, 23, 42, 0.8);
+color: #cbd5e1;
+}
+
+.rpg-override-pill.is-ready {
+background: rgba(6, 78, 59, 0.55);
+border-color: rgba(16, 185, 129, 0.55);
+color: #a7f3d0;
+}
+
+.rpg-override-pill.is-incomplete {
+background: rgba(120, 53, 15, 0.6);
+border-color: rgba(251, 191, 36, 0.65);
+color: #fde68a;
+}
+
+.rpg-step-pill.is-incomplete {
+color: #fde68a;
+background: rgba(120, 53, 15, 0.45);
+border-color: rgba(251, 191, 36, 0.55);
+}
+
+html[data-theme="parchment"] .rpg-override-pill {
+background: #fbf4e4 !important;
+border-color: rgba(133, 88, 46, 0.4) !important;
+color: #4a321e !important;
+}
+
+html[data-theme="parchment"] .rpg-override-pill.is-ready {
+background: #d7f2e3 !important;
+border-color: rgba(22, 101, 52, 0.45) !important;
+color: #14532d !important;
+}
+
+html[data-theme="parchment"] .rpg-override-pill.is-incomplete,
+html[data-theme="parchment"] .rpg-step-pill.is-incomplete {
+background: #fef3c7 !important;
+border-color: rgba(180, 83, 9, 0.5) !important;
+color: #92400e !important;
+}
+
