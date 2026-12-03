@@ -826,235 +826,235 @@ export function renderCampaignWorkspace(container, state) {
     });
   } else if (currentChapter.id === "npc") {
     renderNpcChapter(mainPane, state, {
-      activeSectionId: activeSectionMap["npc"],
-      onSectionChange: (secId) => {
-        activeSectionMap["npc"] = secId;
-        renderCampaignWorkspace(container, state);
-        if (window.lucide) window.lucide.createIcons();
-      }
-    });
-  } else if (currentChapter.id === "item-list") {
-    renderItemsChapter(mainPane, state, {
-      activeSectionId: activeSectionMap["item-list"],
-      onSectionChange: (secId) => {
-        activeSectionMap["item-list"] = secId;
-        renderCampaignWorkspace(container, state);
-        if (window.lucide) window.lucide.createIcons();
-      }
-    });
-  } else if (currentChapter.id === "character-sheets") {
-    renderCharactersChapter(mainPane, state, {
-      activeSectionId: activeSectionMap["character-sheets"],
-      onSectionChange: (secId) => {
-        activeSectionMap["character-sheets"] = secId;
-        renderCampaignWorkspace(container, state);
-        if (window.lucide) window.lucide.createIcons();
-      }
-    });
-  } else if (currentChapter.id === "session-log") {
-    renderSessionLogChapter(mainPane, state, {
-      activeSectionId: activeSectionMap["session-log"],
-      onSectionChange: (secId) => {
-        activeSectionMap["session-log"] = secId;
-        renderCampaignWorkspace(container, state);
-        if (window.lucide) window.lucide.createIcons();
-      }
-    });
-  } else if (currentChapter.id === "initiative-tracker") {
-    renderInitiativeChapter(mainPane, state, {
-      activeSectionId: activeSectionMap["initiative-tracker"],
-      onSectionChange: (secId) => {
-        activeSectionMap["initiative-tracker"] = secId;
-        renderCampaignWorkspace(container, state);
-        if (window.lucide) window.lucide.createIcons();
-      }
-    });
-  } else if (currentChapter.id === "overland-travel") {
-    renderTravelChapter(mainPane, state, {
-      activeSectionId: activeSectionMap["overland-travel"],
-      onSectionChange: (secId) => {
-        activeSectionMap["overland-travel"] = secId;
-        renderCampaignWorkspace(container, state);
-        if (window.lucide) window.lucide.createIcons();
-      }
-    });
-  }
+  // Inject Step-by-Step Sectional Progression Trail + DM Section Readiness Override Bar
+  const activeStepIdx = Math.max(
+    0,
+    currentSecList.findIndex((s) => s.id === currentSecId)
+  );
+  const nextStepObj = currentSecList[activeStepIdx + 1] || null;
+  const nextChapterObj = resolvedChapters[currentChapterIndex + 1] || null;
+  const activeSecFullKey = `${currentChapter.id}:${currentSecId}`;
+  const activeSecMeta = progressionStats.sectionMetaMap[activeSecFullKey] || {
+    autoDone: false,
+    overrideStatus: "auto",
+    overrideNote: "",
+    effectiveDone: false,
+    isInfinite: false,
+    count: 0
+  };
 
-  // Inject Step-by-Step Sectional Progression Trail at the top of the active chapter pane
-  if (currentSecList.length > 1) {
-    const activeStepIdx = Math.max(
-      0,
-      currentSecList.findIndex((s) => s.id === currentSecId)
-    );
-    const nextStepObj = currentSecList[activeStepIdx + 1] || null;
-    const nextChapterObj = resolvedChapters[currentChapterIndex + 1] || null;
+  const statusPillHtml =
+    activeSecMeta.overrideStatus === "complete"
+      ? `<span class="rpg-override-pill is-ready">✓ Ready (DM Override)</span>`
+      : activeSecMeta.overrideStatus === "incomplete"
+      ? `<span class="rpg-override-pill is-incomplete">✎ Needs Prep (DM Override)</span>`
+      : activeSecMeta.autoDone
+      ? `<span class="rpg-override-pill is-ready">✓ ${activeSecMeta.isInfinite ? `Populated (${activeSecMeta.count})` : "Ready (Auto)"}</span>`
+      : `<span class="rpg-override-pill is-auto">○ Not Started Yet</span>`;
 
-    const stepperBar = document.createElement("div");
-    stepperBar.className = "rpg-progression-stepper mb-5";
-    stepperBar.innerHTML = `
-      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          ${currentSecList
-            .map((sec, sIdx) => {
-              const isCur = sec.id === currentSecId;
-              const isDone = Boolean(progressionStats.sectionDoneMap[`${currentChapter.id}:${sec.id}`]);
-              return `
-                <button type="button" data-step-sec-id="${sec.id}"
-                  class="workspace-step-pill rpg-step-pill ${isCur ? "is-current" : isDone ? "is-done" : ""}">
-                  <span class="rpg-step-num">${isDone ? "✓" : sIdx + 1}</span>
-                  <span>${escapeHtml(sec.label)}</span>
-                </button>
-                ${
-                  sIdx < currentSecList.length - 1
-                    ? `<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600 shrink-0"></i>`
-                    : ""
-                }
-              `;
-            })
-            .join("")}
-        </div>
+  const stepperBar = document.createElement("div");
+  stepperBar.className = "rpg-progression-stepper mb-5 space-y-3";
+  stepperBar.innerHTML = `
+    ${
+      currentSecList.length > 1
+        ? `
+          <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${currentSecList
+                .map((sec, sIdx) => {
+                  const isCur = sec.id === currentSecId;
+                  const sMeta = progressionStats.sectionMetaMap[`${currentChapter.id}:${sec.id}`] || {};
+                  const isDone = Boolean(sMeta.effectiveDone);
+                  const isIncOv = sMeta.overrideStatus === "incomplete";
+                  return `
+                    <button type="button" data-step-sec-id="${sec.id}"
+                      title="${escapeHtml(sMeta.overrideNote || "")}"
+                      class="workspace-step-pill rpg-step-pill ${
+                        isCur ? "is-current" : isIncOv ? "is-incomplete" : isDone ? "is-done" : ""
+                      }">
+                      <span class="rpg-step-num">${isIncOv ? "✎" : isDone ? "✓" : sIdx + 1}</span>
+                      <span>${escapeHtml(sec.label)}</span>
+                      ${sMeta.count > 0 ? `<span class="opacity-80 text-[10px]">(${sMeta.count})</span>` : ""}
+                    </button>
+                    ${
+                      sIdx < currentSecList.length - 1
+                        ? `<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600 shrink-0"></i>`
+                        : ""
+                    }
+                  `;
+                })
+                .join("")}
+            </div>
 
-        <div class="flex items-center gap-2 shrink-0 self-end xl:self-auto">
+            <div class="flex items-center gap-2 shrink-0 self-end xl:self-auto">
+              ${
+                nextStepObj
+                  ? `<button type="button" id="workspace-next-step-btn"
+                      class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
+                      <span>Next: ${escapeHtml(nextStepObj.label)}</span>
+                      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </button>`
+                  : nextChapterObj
+                  ? `<button type="button" id="workspace-next-chapter-btn"
+                      class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
+                      <span>Next Chapter: ${escapeHtml(nextChapterObj.label)}</span>
+                      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </button>`
+                  : ""
+              }
+            </div>
+          </div>
+        `
+        : ""
+    }
+
+    <!-- DM Section Readiness Override & Reminder Note Strip -->
+    <div class="rpg-dm-override-bar ${currentSecList.length > 1 ? "pt-2.5 border-t border-slate-800/70" : ""} flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2 flex-wrap shrink-0">
+        ${statusPillHtml}
+        <div class="flex items-center gap-1">
+          <button type="button" id="dm-override-complete-btn"
+            title="Mark this section Ready for play"
+            class="px-2.5 py-1 rounded-md text-[11px] font-semibold border transition ${
+              activeSecMeta.overrideStatus === "complete"
+                ? "bg-emerald-700/80 border-emerald-400 text-white"
+                : "bg-slate-900/80 border-slate-700 text-slate-300 hover:border-emerald-500/60 hover:text-emerald-200"
+            }">
+            ✓ Mark Ready
+          </button>
+          <button type="button" id="dm-override-incomplete-btn"
+            title="Override as Incomplete / Needs More Prep"
+            class="px-2.5 py-1 rounded-md text-[11px] font-semibold border transition ${
+              activeSecMeta.overrideStatus === "incomplete"
+                ? "bg-amber-600/85 border-amber-300 text-white"
+                : "bg-slate-900/80 border-slate-700 text-slate-300 hover:border-amber-500/60 hover:text-amber-200"
+            }">
+            ✎ Needs Prep
+          </button>
           ${
-            nextStepObj
-              ? `<button type="button" id="workspace-next-step-btn"
-                  class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
-                  <span>Next: ${escapeHtml(nextStepObj.label)}</span>
-                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                </button>`
-              : nextChapterObj
-              ? `<button type="button" id="workspace-next-chapter-btn"
-                  class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
-                  <span>Next Chapter: ${escapeHtml(nextChapterObj.label)}</span>
-                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            activeSecMeta.overrideStatus !== "auto"
+              ? `<button type="button" id="dm-override-auto-btn"
+                  title="Return to automatic status detection"
+                  class="px-2 py-1 rounded-md text-[11px] text-slate-400 hover:text-white underline">
+                  Reset Auto
                 </button>`
               : ""
           }
         </div>
       </div>
-    `;
 
-    const firstHeaderBlock = mainPane.firstElementChild;
-    if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
-      mainPane.insertBefore(stepperBar, firstHeaderBlock.nextSibling);
+      <div class="flex items-center gap-1.5 flex-1 min-w-0 max-w-2xl">
+        <i data-lucide="message-square-warning" class="w-3.5 h-3.5 text-amber-400/80 shrink-0"></i>
+        <input type="text" id="dm-override-note-input"
+          value="${escapeHtml(activeSecMeta.overrideNote || "")}"
+          placeholder="Optional prep reminder (e.g., &quot;A cool shop with flying cats maybe&quot;)..."
+          class="flex-1 min-w-0 px-2.5 py-1 rounded-md text-xs focus:outline-none" />
+        <button type="button" id="dm-override-note-save-btn"
+          class="rpg-btn-secondary px-2.5 py-1 rounded-md text-[11px] font-semibold shrink-0">
+          Save Note
+        </button>
+      </div>
+    </div>
+  `;
+
+  const firstHeaderBlock = mainPane.firstElementChild;
+  if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
+    mainPane.insertBefore(stepperBar, firstHeaderBlock.nextSibling);
+  } else {
+    mainPane.prepend(stepperBar);
+  }
+
+  // Persist DM Section Override & Reminder Note in Firestore (`type: "section-status"`)
+  const persistSectionOverride = async (nextStatus, nextNote) => {
+    const existingStatusDoc = state.entities.find((e) => e.type === "section-status");
+    const sysData = JSON.parse(JSON.stringify(existingStatusDoc?.systemData || {}));
+    if (!sysData.overrides || typeof sysData.overrides !== "object") {
+      sysData.overrides = {};
+    }
+
+    const cleanNote = String(nextNote || "").trim();
+    if (nextStatus === "auto" && !cleanNote) {
+      delete sysData.overrides[activeSecFullKey];
     } else {
-      mainPane.prepend(stepperBar);
+      sysData.overrides[activeSecFullKey] = {
+        status: nextStatus,
+        note: cleanNote
+      };
     }
 
-    stepperBar.querySelectorAll(".workspace-step-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const targetSec = btn.getAttribute("data-step-sec-id");
-        if (targetSec && targetSec !== currentSecId) {
-          jumpToChapterSection(currentChapter.id, targetSec);
-        }
+    if (existingStatusDoc && existingStatusDoc.id) {
+      await updateEntity(existingStatusDoc.id, { systemData: sysData });
+    } else {
+      await createEntity({
+        type: "section-status",
+        title: "DM Section Readiness Overrides",
+        content: "Section readiness statuses and prep reminders",
+        systemData: sysData
       });
-    });
-
-    stepperBar.querySelector("#workspace-next-step-btn")?.addEventListener("click", () => {
-      if (nextStepObj) {
-        jumpToChapterSection(currentChapter.id, nextStepObj.id);
-      }
-    });
-
-    stepperBar.querySelector("#workspace-next-chapter-btn")?.addEventListener("click", () => {
-      if (nextChapterObj) {
-        const firstNextSec = nextChapterObj.sections?.[0]?.id || null;
-        jumpToChapterSection(nextChapterObj.id, firstNextSec);
-      }
-    });
-  }
-
-  mainPane.querySelectorAll('button[id^="save-"]').forEach((btn) => {
-    btn.classList.remove("bg-indigo-600", "hover:bg-indigo-500", "shadow-indigo-600/20");
-    btn.classList.add("rpg-btn-primary");
-  });
-  mainPane.querySelectorAll("h1").forEach((h1) => {
-    h1.classList.remove("text-white");
-    h1.classList.add("text-amber-100");
-  });
-  mainPane.querySelectorAll(".w-10.h-10.rounded-xl").forEach((iconBox) => {
-    iconBox.classList.remove("rounded-xl", "bg-indigo-600/20", "border", "border-indigo-500/30");
-    iconBox.classList.add("rpg-slot-small");
-    const svg = iconBox.querySelector("svg, i");
-    if (svg) {
-      svg.classList.remove("text-indigo-400");
-      svg.classList.add("text-amber-300");
     }
+  };
+
+  stepperBar.querySelector("#dm-override-complete-btn")?.addEventListener("click", async () => {
+    const noteVal = stepperBar.querySelector("#dm-override-note-input")?.value || "";
+    const nextStatus = activeSecMeta.overrideStatus === "complete" ? "auto" : "complete";
+    await persistSectionOverride(nextStatus, noteVal);
   });
-  mainPane.querySelectorAll("span.rounded-full").forEach((pill) => {
-    if (pill.textContent.includes("Phase ") || pill.textContent.includes("Chapter ")) {
-      pill.classList.remove("bg-indigo-950/80", "text-indigo-300", "border", "border-indigo-800/50");
-      pill.classList.add("rpg-slot-long", "text-amber-200");
+
+  stepperBar.querySelector("#dm-override-incomplete-btn")?.addEventListener("click", async () => {
+    const noteVal = stepperBar.querySelector("#dm-override-note-input")?.value || "";
+    const nextStatus = activeSecMeta.overrideStatus === "incomplete" ? "auto" : "incomplete";
+    await persistSectionOverride(nextStatus, noteVal);
+  });
+
+  stepperBar.querySelector("#dm-override-auto-btn")?.addEventListener("click", async () => {
+    const noteVal = stepperBar.querySelector("#dm-override-note-input")?.value || "";
+    await persistSectionOverride("auto", noteVal);
+  });
+
+  const noteInputEl = stepperBar.querySelector("#dm-override-note-input");
+  const noteSaveBtn = stepperBar.querySelector("#dm-override-note-save-btn");
+  const handleSaveOverrideNote = async () => {
+    const noteVal = noteInputEl?.value || "";
+    if (noteSaveBtn) noteSaveBtn.textContent = "Saving...";
+    await persistSectionOverride(activeSecMeta.overrideStatus, noteVal);
+  };
+  noteSaveBtn?.addEventListener("click", handleSaveOverrideNote);
+  noteInputEl?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleSaveOverrideNote();
     }
   });
 
-  const miscBtn = container.querySelector("#save-misc-notes-btn");
-  if (miscBtn) {
-    const miscInput = container.querySelector("#chapter-misc-notes-input");
-    const miscStatus = container.querySelector("#misc-notes-status");
-    const miscType = `${currentChapter.id}-misc`;
-    const existingMisc = state.entities.find((e) => e.type === miscType);
-
-    miscInput?.addEventListener("input", () => {
-      miscStatus.textContent = "Unsaved";
-      miscStatus.className = "text-[11px] text-amber-400";
-    });
-
-    miscBtn.addEventListener("click", async () => {
-      miscStatus.textContent = "Saving...";
-      miscStatus.className = "text-[11px] text-amber-400";
-      try {
-        if (existingMisc) {
-          await updateEntity(existingMisc.id, {
-            title: `${currentChapter.label} Misc Notes`,
-            content: miscInput.value
-          });
-        } else {
-          await createEntity({
-            type: miscType,
-            title: `${currentChapter.label} Misc Notes`,
-            content: miscInput.value
-          });
-        }
-        miscStatus.textContent = "Saved";
-        miscStatus.className = "text-[11px] text-emerald-400";
-      } catch (err) {
-        miscStatus.textContent = "Save failed";
-        miscStatus.className = "text-[11px] text-rose-400";
-      }
-    });
-  }
-
-  container.querySelector("#ws-nav-systems")?.addEventListener("click", () => {
-    setState({ activeSystem: null, activeCampaign: null, currentView: "systems" });
-  });
-
-  container.querySelector("#ws-nav-campaigns")?.addEventListener("click", () => {
-    setState({ activeCampaign: null, currentView: "campaigns" });
-  });
-
-  container.querySelector("#mobile-tome-toggle-btn")?.addEventListener("click", () => {
-    isMobileNavOpen = !isMobileNavOpen;
-    renderCampaignWorkspace(container, state);
-    if (window.lucide) window.lucide.createIcons();
-  });
-
-  container.querySelectorAll(".chapter-nav-btn").forEach((btn) => {
+  stepperBar.querySelectorAll(".workspace-step-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const nextChapId = btn.getAttribute("data-chapter-id");
-      const nextChapObj = resolvedChapters.find((c) => c.id === nextChapId);
-      activeChapterId = nextChapId;
-      if (window.innerWidth < 1024 && (!nextChapObj?.sections || nextChapObj.sections.length === 0)) {
-        isMobileNavOpen = false;
-      } else if (window.innerWidth < 1024) {
-        isMobileNavOpen = true;
+      const targetSec = btn.getAttribute("data-step-sec-id");
+      if (targetSec && targetSec !== currentSecId) {
+        jumpToChapterSection(currentChapter.id, targetSec);
       }
-      const firstMatch = state.entities.find(
-        (e) => e.type === activeChapterId || e.type === btn.textContent.trim()
-      );
-      setState({ activeEntity: firstMatch || null });
-      if (!isMobileNavOpen && window.innerWidth < 1024) {
-        document.getElementById("chapter-main-pane")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  stepperBar.querySelector("#workspace-next-step-btn")?.addEventListener("click", () => {
+    if (nextStepObj) {
+      jumpToChapterSection(currentChapter.id, nextStepObj.id);
+    }
+  });
+
+  stepperBar.querySelector("#workspace-next-chapter-btn")?.addEventListener("click", () => {
+    if (nextChapterObj) {
+      const firstNextSec = nextChapterObj.sections?.[0]?.id || null;
+      jumpToChapterSection(nextChapterObj.id, firstNextSec);
+    }
+  });
+
+  // Wire Session 1 Readiness Milestone & World Tally buttons in the sidebar
+  container.querySelectorAll(".rpg-milestone-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetChap = btn.getAttribute("data-milestone-chap");
+      const targetSec = btn.getAttribute("data-milestone-sec");
+      if (targetChap) {
+        jumpToChapterSection(targetChap, targetSec || null);
       }
     });
   });
