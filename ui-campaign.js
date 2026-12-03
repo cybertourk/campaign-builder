@@ -179,6 +179,7 @@ export const CAMPAIGN_CHAPTERS = [
 let activeChapterId = "plot-adventures";
 let isMobileNavOpen = false;
 let isReaderMode = false;
+let isBulkEditMode = false;
 let lastDhCampaignId = null;
 let activeSectionMap = {
   "campaign-setting": "overview",
@@ -194,6 +195,140 @@ let activeSectionMap = {
   "initiative-tracker": "combat-tracker",
   "overland-travel": "examples"
 };
+
+/**
+ * Evaluates which chapters and subsections have populated content so the UI can
+ * display a clear visual progression path (completed checkmarks & overall progress).
+ */
+export function getCampaignProgressionStats(state, resolvedChapters) {
+  const entities = Array.isArray(state.entities) ? state.entities : [];
+  const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
+
+  const settingDoc = getData("campaign-setting");
+  const plotDoc = getData("plot-adventures");
+  const encountersDoc = getData("random-encounters");
+  const enemiesDoc = getData("enemies");
+  const deitiesDoc = getData("deities");
+  const factionsDoc = getData("faction");
+  const npcDoc = getData("npc");
+  const itemsDoc = getData("item-list");
+  const charsDoc = getData("character-sheets");
+  const sessionsDoc = getData("session-log");
+  const initDoc = getData("initiative-tracker");
+  const travelDoc = getData("overland-travel");
+
+  const hasText = (v) => typeof v === "string" ? v.trim().length > 0 : Boolean(v);
+
+  const sectionDoneMap = {
+    "plot-adventures:campaign-frame": hasText(plotDoc.frameName) || hasText(plotDoc.framePitch),
+    "plot-adventures:central-tension":
+      hasText(plotDoc.apocalypticEvent) || hasText(plotDoc.howToStop) || hasText(plotDoc.escalationPlotPoints),
+    "plot-adventures:synopsis": hasText(plotDoc.centralTensionSynopsis),
+    "plot-adventures:adventures": (plotDoc.adventures || []).length > 0,
+    "plot-adventures:misc-notes": hasText(plotDoc.miscNotes),
+
+    "character-sheets:party-roster": (charsDoc.characters || []).length > 0,
+    "character-sheets:misc-notes": hasText(charsDoc.miscNotes),
+
+    "npc:npc-overview":
+      hasText(npcDoc.mainPlotNpcsNeeded) || hasText(npcDoc.townNpcsNeeded) || hasText(npcDoc.importantVsMinorNpcs),
+    "npc:key-npcs": (npcDoc.keyNpcs || []).length > 0,
+    "npc:minor-npcs": (npcDoc.minorNpcs || []).length > 0,
+    "npc:misc-notes": hasText(npcDoc.miscNotes),
+
+    "faction:factions-overview":
+      hasText(factionsDoc.opposingFactionsCount) ||
+      hasText(factionsDoc.factionsSummaryList) ||
+      hasText(factionsDoc.mainQuestInteraction),
+    "faction:faction-profiles": (factionsDoc.factions || []).length > 0,
+    "faction:misc-notes": hasText(factionsDoc.miscNotes),
+
+    "enemies:bbg-hierarchy":
+      hasText(enemiesDoc.mainVillain) || hasText(enemiesDoc.villainMotivation) || hasText(enemiesDoc.enemyHierarchy),
+    "enemies:bestiary": (enemiesDoc.enemies || []).length > 0,
+    "enemies:misc-notes": hasText(enemiesDoc.miscNotes),
+
+    "campaign-setting:overview":
+      hasText(settingDoc.timePeriod) ||
+      hasText(settingDoc.terrain) ||
+      hasText(settingDoc.generalCulture) ||
+      hasText(settingDoc.dhFramePitch),
+    "campaign-setting:world-profile":
+      hasText(settingDoc.worldName) || hasText(settingDoc.worldCharacteristics) || hasText(settingDoc.currentEvents),
+    "campaign-setting:world-details":
+      hasText(settingDoc.magicSystem) ||
+      hasText(settingDoc.races) ||
+      hasText(settingDoc.currencyEconomy) ||
+      hasText(settingDoc.animalLife),
+    "campaign-setting:world-map": hasText(settingDoc.worldMapUrl) || hasText(settingDoc.worldMapNotes),
+    "campaign-setting:kingdoms": (settingDoc.kingdoms || []).length > 0,
+    "campaign-setting:towns": (settingDoc.towns || []).length > 0,
+    "campaign-setting:markets": (settingDoc.markets || []).length > 0,
+    "campaign-setting:misc-notes": hasText(settingDoc.miscNotes),
+
+    "deities:religion-overview":
+      hasText(deitiesDoc.religionEssentialToPlot) || hasText(deitiesDoc.godsAndCharacteristicsOverview),
+    "deities:deity-profiles": (deitiesDoc.deities || []).length > 0,
+    "deities:misc-notes": hasText(deitiesDoc.miscNotes),
+
+    "item-list:general-items": (itemsDoc.items || []).length > 0,
+    "item-list:armor-list": (itemsDoc.armor || []).length > 0,
+    "item-list:weapon-list": (itemsDoc.weapons || []).length > 0,
+    "item-list:spell-list": (itemsDoc.spells || []).length > 0,
+    "item-list:misc-notes": hasText(itemsDoc.miscNotes),
+
+    "session-log:session-entries": (sessionsDoc.sessions || []).length > 0,
+    "session-log:misc-notes": hasText(sessionsDoc.miscNotes),
+
+    "initiative-tracker:combat-tracker":
+      (initDoc.pcNpcs || []).some((r) => hasText(r.name)) || (initDoc.enemies || []).some((r) => hasText(r.name)),
+    "initiative-tracker:misc-notes": hasText(initDoc.miscNotes),
+
+    "random-encounters:encounter-tables": (encountersDoc.rows || []).some(
+      (r) => hasText(r.enemies) || hasText(r.day) || hasText(r.night)
+    ),
+    "random-encounters:misc-notes": hasText(encountersDoc.miscNotes),
+
+    "overland-travel:examples": true,
+    "overland-travel:weather": (travelDoc.weatherSpringDay || []).some((r) => hasText(r.condition)),
+    "overland-travel:terrain":
+      (travelDoc.terrainForestPlains || []).some((r) => hasText(r.condition)) || hasText(travelDoc.travelMapUrl),
+    "overland-travel:hunting": (travelDoc.huntingSuccess || []).some((r) => hasText(r.event)),
+    "overland-travel:discovery": (travelDoc.discoverySuccess || []).some((r) => hasText(r.event)),
+    "overland-travel:camping": (travelDoc.campingSuccess || []).some((r) => hasText(r.event)),
+    "overland-travel:exploration": (travelDoc.explorationSuccess || []).some((r) => hasText(r.event)),
+    "overland-travel:travel-npc": (travelDoc.npcSuccess || []).some((r) => hasText(r.event)),
+    "overland-travel:bard-performance": (travelDoc.bardSuccess || []).some((r) => hasText(r.event)),
+    "overland-travel:misc-notes": hasText(travelDoc.miscNotes)
+  };
+
+  let coreTotal = 0;
+  let coreCompleted = 0;
+  const chapterCompleteMap = {};
+
+  resolvedChapters.forEach((chap) => {
+    const coreSecs = (chap.sections || []).filter((s) => s.id !== "misc-notes" && s.id !== "examples");
+    let chapHasAny = false;
+    coreSecs.forEach((sec) => {
+      coreTotal += 1;
+      if (sectionDoneMap[`${chap.id}:${sec.id}`]) {
+        coreCompleted += 1;
+        chapHasAny = true;
+      }
+    });
+    chapterCompleteMap[chap.id] = chapHasAny;
+  });
+
+  const percent = coreTotal > 0 ? Math.round((coreCompleted / coreTotal) * 100) : 0;
+
+  return {
+    sectionDoneMap,
+    chapterCompleteMap,
+    coreCompleted,
+    coreTotal,
+    percent
+  };
+}
 
 export function renderCampaignWorkspace(container, state) {
   const sys = state.activeSystem;
@@ -232,6 +367,7 @@ export function renderCampaignWorkspace(container, state) {
   const currentSecObj = currentSecList.find((s) => s.id === currentSecId) || currentSecList[0] || null;
   const promptProgress = getPromptProgress(state.entities);
   const codexEntries = buildCodexRegistry(state.entities);
+  const progressionStats = getCampaignProgressionStats(state, resolvedChapters);
 
   const chapterEntries = state.entities.filter(
     (e) => e.type === currentChapter.id || e.type === currentChapter.label
@@ -250,20 +386,20 @@ export function renderCampaignWorkspace(container, state) {
         </button>
         <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
         <button id="ws-nav-campaigns" class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium max-w-[140px] sm:max-w-none truncate">
-          ${escapeHtml(sys.name)}
+      <div class="flex items-center gap-2 flex-wrap shrink-0">
+        <button type="button" id="toggle-bulk-edit-mode-btn"
+          title="Switch between scannable formatted cards and open text boxes"
+          class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="${isBulkEditMode ? "eye" : "edit-3"}" class="w-3.5 h-3.5"></i>
+          <span>${isBulkEditMode ? "Formatted View" : "Edit All Boxes"}</span>
         </button>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
-        <span class="rpg-slot-long px-2.5 sm:px-3 py-1 rounded-full text-amber-200 font-semibold text-xs flex items-center gap-1.5 max-w-[180px] sm:max-w-none truncate">
-          <img src="./GUI_Fantasy_RPG_Kit/star-icon.png" alt="" class="w-3.5 h-3.5 object-contain shrink-0" onerror="this.style.display='none'" />
-          <span class="truncate">${escapeHtml(camp.title)}</span>
-        </span>
-      </div>
 
-      <button type="button" id="open-reader-mode-btn"
-        class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0">
-        <i data-lucide="book-open-check" class="w-3.5 h-3.5"></i>
-        <span>Read Tome / PDF</span>
-      </button>
+        <button type="button" id="open-reader-mode-btn"
+          class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0">
+          <i data-lucide="book-open-check" class="w-3.5 h-3.5"></i>
+          <span>Read Tome / PDF</span>
+        </button>
+      </div>
     </nav>
 
     <!-- Campaign Muse Guided Prompt Banner -->
@@ -281,19 +417,19 @@ export function renderCampaignWorkspace(container, state) {
               <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90 mb-0.5">
                 Campaign Tome
               </div>
-              <h2 class="font-rpg-display font-bold text-amber-100 text-sm sm:text-base truncate" title="${escapeHtml(camp.title)}">
-                ${escapeHtml(camp.title)}
-              </h2>
+          <!-- Overall Campaign Build Progress Bar -->
+          <div class="mt-2.5 p-2 rounded-lg bg-slate-950/65 border border-slate-800/80 space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+              <span class="text-slate-300">Tome Progress</span>
+              <span class="text-amber-300">${progressionStats.coreCompleted}/${progressionStats.coreTotal} Parts (${progressionStats.percent}%)</span>
             </div>
-            <button type="button" id="mobile-tome-toggle-btn"
-              class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 shrink-0">
-              <i data-lucide="${isMobileNavOpen ? "chevron-up" : "list"}" class="w-3.5 h-3.5"></i>
-              <span>${isMobileNavOpen ? "Hide" : "Chapters"}</span>
-            </button>
+            <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+              <div class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: ${progressionStats.percent}%"></div>
+            </div>
           </div>
 
           <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
-          <div class="mt-2.5 space-y-1.5">
+          <div class="mt-2 space-y-1.5">
             <button type="button" id="open-campaign-muse-btn"
               class="rpg-btn-primary w-full text-xs py-1.5 px-2.5 rounded-lg font-semibold flex items-center justify-between gap-1.5">
               <span class="flex items-center gap-1.5 min-w-0">
@@ -341,6 +477,7 @@ export function renderCampaignWorkspace(container, state) {
                     .map((chap) => {
                       const idx = resolvedChapters.findIndex((c) => c.id === chap.id);
                       const isSelected = chap.id === currentChapter.id;
+                      const isChapStarted = Boolean(progressionStats.chapterCompleteMap[chap.id]);
                       const sections = chap.sections || [];
                       const activeSecId = activeSectionMap[chap.id] || sections[0]?.id;
                       const count = state.entities.filter(
@@ -361,6 +498,11 @@ export function renderCampaignWorkspace(container, state) {
                               <span class="truncate">${idx + 1}. ${escapeHtml(chap.label)}</span>
                             </span>
                             <span class="flex items-center gap-1 shrink-0">
+                              ${
+                                isChapStarted && !isSelected
+                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 font-bold" title="Chapter started">✓</span>`
+                                  : ""
+                              }
                               ${
                                 count > 0 && sections.length === 0
                                   ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${
@@ -385,6 +527,9 @@ export function renderCampaignWorkspace(container, state) {
                                   ${sections
                                     .map((sec) => {
                                       const isSecActive = sec.id === activeSecId;
+                                      const isSecDone = Boolean(
+                                        progressionStats.sectionDoneMap[`${chap.id}:${sec.id}`]
+                                      );
                                       let secCount = 0;
                                       if (sec.id === "kingdoms") secCount = (settingDoc.kingdoms || []).length;
                                       if (sec.id === "towns") secCount = (settingDoc.towns || []).length;
@@ -412,9 +557,13 @@ export function renderCampaignWorkspace(container, state) {
                                               : "text-slate-400 hover:text-amber-100 hover:bg-slate-900/70"
                                           }">
                                           <span class="flex items-center gap-1.5 min-w-0">
-                                            <i data-lucide="${sec.icon}" class="w-3.5 h-3.5 shrink-0 ${
-                                              isSecActive ? "text-amber-300" : "text-slate-500"
-                                            }"></i>
+                                            ${
+                                              isSecDone
+                                                ? `<span class="text-emerald-400 font-bold text-[10px] shrink-0">✓</span>`
+                                                : `<i data-lucide="${sec.icon}" class="w-3.5 h-3.5 shrink-0 ${
+                                                    isSecActive ? "text-amber-300" : "text-slate-500"
+                                                  }"></i>`
+                                            }
                                             <span class="truncate">${escapeHtml(sec.label)}</span>
                                           </span>
                                           ${
@@ -592,6 +741,14 @@ export function renderCampaignWorkspace(container, state) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
+  container.querySelector("#toggle-bulk-edit-mode-btn")?.addEventListener("click", () => {
+    isBulkEditMode = !isBulkEditMode;
+    document.body.dataset.bulkEditMode = isBulkEditMode ? "true" : "false";
+    renderCampaignWorkspace(container, state);
+    if (window.lucide) window.lucide.createIcons();
+  });
+  document.body.dataset.bulkEditMode = isBulkEditMode ? "true" : "false";
+
   const mainPane = container.querySelector("#chapter-main-pane");
   if (currentChapter.id === "campaign-setting") {
     renderCampaignSettingChapter(mainPane, state, {
@@ -699,6 +856,90 @@ export function renderCampaignWorkspace(container, state) {
         activeSectionMap["overland-travel"] = secId;
         renderCampaignWorkspace(container, state);
         if (window.lucide) window.lucide.createIcons();
+      }
+    });
+  }
+
+  // Inject Step-by-Step Sectional Progression Trail at the top of the active chapter pane
+  if (currentSecList.length > 1) {
+    const activeStepIdx = Math.max(
+      0,
+      currentSecList.findIndex((s) => s.id === currentSecId)
+    );
+    const nextStepObj = currentSecList[activeStepIdx + 1] || null;
+    const nextChapterObj = resolvedChapters[currentChapterIndex + 1] || null;
+
+    const stepperBar = document.createElement("div");
+    stepperBar.className = "rpg-progression-stepper mb-5";
+    stepperBar.innerHTML = `
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${currentSecList
+            .map((sec, sIdx) => {
+              const isCur = sec.id === currentSecId;
+              const isDone = Boolean(progressionStats.sectionDoneMap[`${currentChapter.id}:${sec.id}`]);
+              return `
+                <button type="button" data-step-sec-id="${sec.id}"
+                  class="workspace-step-pill rpg-step-pill ${isCur ? "is-current" : isDone ? "is-done" : ""}">
+                  <span class="rpg-step-num">${isDone ? "✓" : sIdx + 1}</span>
+                  <span>${escapeHtml(sec.label)}</span>
+                </button>
+                ${
+                  sIdx < currentSecList.length - 1
+                    ? `<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600 shrink-0"></i>`
+                    : ""
+                }
+              `;
+            })
+            .join("")}
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0 self-end xl:self-auto">
+          ${
+            nextStepObj
+              ? `<button type="button" id="workspace-next-step-btn"
+                  class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
+                  <span>Next: ${escapeHtml(nextStepObj.label)}</span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                </button>`
+              : nextChapterObj
+              ? `<button type="button" id="workspace-next-chapter-btn"
+                  class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
+                  <span>Next Chapter: ${escapeHtml(nextChapterObj.label)}</span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                </button>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+
+    const firstHeaderBlock = mainPane.firstElementChild;
+    if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
+      mainPane.insertBefore(stepperBar, firstHeaderBlock.nextSibling);
+    } else {
+      mainPane.prepend(stepperBar);
+    }
+
+    stepperBar.querySelectorAll(".workspace-step-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetSec = btn.getAttribute("data-step-sec-id");
+        if (targetSec && targetSec !== currentSecId) {
+          jumpToChapterSection(currentChapter.id, targetSec);
+        }
+      });
+    });
+
+    stepperBar.querySelector("#workspace-next-step-btn")?.addEventListener("click", () => {
+      if (nextStepObj) {
+        jumpToChapterSection(currentChapter.id, nextStepObj.id);
+      }
+    });
+
+    stepperBar.querySelector("#workspace-next-chapter-btn")?.addEventListener("click", () => {
+      if (nextChapterObj) {
+        const firstNextSec = nextChapterObj.sections?.[0]?.id || null;
+        jumpToChapterSection(nextChapterObj.id, firstNextSec);
       }
     });
   }
