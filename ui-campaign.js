@@ -386,6 +386,14 @@ export function renderCampaignWorkspace(container, state) {
         </button>
         <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
         <button id="ws-nav-campaigns" class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium max-w-[140px] sm:max-w-none truncate">
+          ${escapeHtml(sys.name)}
+        </button>
+        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500"></i>
+        <span class="rpg-slot-long px-2.5 sm:px-3 py-1 rounded-full text-amber-200 font-medium text-xs max-w-[180px] sm:max-w-none truncate">
+          ${escapeHtml(camp.title)}
+        </span>
+      </div>
+
       <div class="flex items-center gap-2 flex-wrap shrink-0">
         <button type="button" id="toggle-bulk-edit-mode-btn"
           title="Switch between scannable formatted cards and open text boxes"
@@ -417,6 +425,18 @@ export function renderCampaignWorkspace(container, state) {
               <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90 mb-0.5">
                 Campaign Tome
               </div>
+              <h2 class="font-rpg-display text-sm sm:text-base font-bold text-amber-50 truncate">
+                ${escapeHtml(camp.title)}
+              </h2>
+            </div>
+
+            <button type="button" id="mobile-tome-toggle-btn"
+              class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shrink-0">
+              <i data-lucide="${isMobileNavOpen ? "chevron-up" : "menu"}" class="w-3.5 h-3.5"></i>
+              <span>${isMobileNavOpen ? "Hide" : "Chapters"}</span>
+            </button>
+          </div>
+
           <!-- Overall Campaign Build Progress Bar -->
           <div class="mt-2.5 p-2 rounded-lg bg-slate-950/65 border border-slate-800/80 space-y-1.5">
             <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
@@ -1085,26 +1105,34 @@ export function renderCampaignWorkspace(container, state) {
     const titleInput = container.querySelector("#edit-entity-title");
     const contentArea = container.querySelector("#edit-entity-content");
 
-    saveBtn.addEventListener("click", async () => {
-      saveIndicator.textContent = "Saving...";
-      saveIndicator.className = "text-xs text-amber-400";
-      await updateEntity(activeEntry.id, {
-        title: titleInput.value.trim() || "Untitled Entry",
-        content: contentArea.value
+    if (saveBtn && titleInput && contentArea) {
+      saveBtn.addEventListener("click", async () => {
+        if (saveIndicator) {
+          saveIndicator.textContent = "Saving...";
+          saveIndicator.className = "text-xs text-amber-400";
+        }
+        await updateEntity(activeEntry.id, {
+          title: titleInput.value.trim() || "Untitled Entry",
+          content: contentArea.value
+        });
+        if (saveIndicator) {
+          saveIndicator.textContent = "Saved";
+          saveIndicator.className = "text-xs text-emerald-400";
+        }
       });
-      saveIndicator.textContent = "Saved";
-      saveIndicator.className = "text-xs text-emerald-400";
-    });
 
-    [titleInput, contentArea].forEach((el) => {
-      el.addEventListener("input", () => {
-        saveIndicator.textContent = "Unsaved changes";
-        saveIndicator.className = "text-xs text-amber-400";
+      [titleInput, contentArea].forEach((el) => {
+        el.addEventListener("input", () => {
+          if (saveIndicator) {
+            saveIndicator.textContent = "Unsaved changes";
+            saveIndicator.className = "text-xs text-amber-400";
+          }
+        });
       });
-    });
+    }
 
     const delBtn = container.querySelector("#delete-entity-btn");
-    delBtn.addEventListener("click", async () => {
+    delBtn?.addEventListener("click", async () => {
       if (delBtn.dataset.armed !== "true") {
         delBtn.dataset.armed = "true";
         delBtn.innerHTML = `<span class="text-xs font-semibold text-rose-400">Confirm?</span>`;
