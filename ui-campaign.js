@@ -544,7 +544,7 @@ export function renderCampaignWorkspace(container, state) {
           </div>
 
           <!-- Session 1 Readiness Milestone Guide (Switches to Living Tome Counts once Ready!) -->
-          <div class="mt-2.5 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 space-y-2">
+          <div id="session1-readiness-box" class="mt-2.5 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 space-y-2">
             ${
               progressionStats.isSession1Ready
                 ? `
