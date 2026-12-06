@@ -1,8 +1,8 @@
 // ui-tutorial.js
 // Renders a top-bar "i" (Info) button that illuminates each explained UI area
-// with a pulsing attention glow and corner "i" beacon pin. Hovering or clicking
-// any glowing area reveals its explanation popup, capped at 2 open popups on
-// desktop (1 on mobile) so callouts never stack or overlap.
+// with a pulsing attention glow and a clickable corner "i" circle button.
+// Popups ONLY open when you click/tap a glowing box's "i" circle (never on mouseover),
+// and remain capped at 2 open popups on desktop (1 on mobile) so callouts never overlap.
 
 import { appState } from "./state.js";
 import { applyThemeToImages } from "./theme-manager.js";
@@ -26,7 +26,7 @@ export function renderHeaderInfoButton(container) {
   container.innerHTML = `
     <button type="button" id="toggle-info-tour-btn"
       aria-pressed="${isTutorialActive ? "true" : "false"}"
-      title="${isTutorialActive ? "Turn Off Section Info Glow" : "Highlight Sections & Show Info Tips"}"
+      title="${isTutorialActive ? "Turn Off Section Info Glow" : "Highlight Sections & Show Info Circles"}"
       class="rpg-btn-secondary text-xs px-2.5 sm:px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 ${
         isTutorialActive ? "rpg-info-btn-active" : ""
       }">
@@ -70,11 +70,6 @@ export function closeTutorialOverlays() {
 function activateCalloutKey(key) {
   if (!isTutorialActive || !key) return;
   const maxPopups = getMaxOpenPopups();
-
-  // If already the newest open popup, no need to re-render
-  if (openCalloutKeys[openCalloutKeys.length - 1] === key) {
-    return;
-  }
 
   const nextKeys = openCalloutKeys.filter((k) => k !== key);
   nextKeys.push(key);
@@ -253,47 +248,11 @@ function wireGlobalTutorialListeners() {
       closeTutorialOverlays();
     }
   });
-
-  // Hovering over any glowing target area opens its popup
-  document.addEventListener(
-    "mouseover",
-    (e) => {
-      if (!isTutorialActive) return;
-      if (e.target.closest("#realmforge-info-tutorial-layer") || e.target.closest("#realmforge-info-tutorial-bar")) {
-        return;
-      }
-      const glowTarget = e.target.closest(".rpg-info-glow-target");
-      if (glowTarget && glowTarget.dataset.infoTargetKey) {
-        activateCalloutKey(glowTarget.dataset.infoTargetKey);
-      }
-    },
-    true
-  );
-
-  // Clicking/tapping any glowing target area opens its popup
-  document.addEventListener(
-    "click",
-    (e) => {
-      if (!isTutorialActive) return;
-      if (
-        e.target.closest("#toggle-info-tour-btn") ||
-        e.target.closest("#realmforge-info-tutorial-layer") ||
-        e.target.closest("#realmforge-info-tutorial-bar")
-      ) {
-        return;
-      }
-      const glowTarget = e.target.closest(".rpg-info-glow-target");
-      if (glowTarget && glowTarget.dataset.infoTargetKey) {
-        activateCalloutKey(glowTarget.dataset.infoTargetKey);
-      }
-    },
-    true
-  );
 }
 
 /**
- * Synchronizes the attention glow on target sections and renders the active
- * beacons and open popups (strictly capped at 2 on desktop, 1 on mobile).
+ * Synchronizes the attention glow on target sections and renders the clickable
+ * "i" circle buttons and any explicitly clicked open popups.
  */
 export function syncTutorialOverlays(state = appState) {
   wireGlobalTutorialListeners();
@@ -361,14 +320,14 @@ function renderOpenPopupsAndBeacons(state) {
   layer.className = "fixed inset-0 z-40 pointer-events-none";
   document.body.appendChild(layer);
 
-  // 1. Place small clickable/hoverable "i" beacon pins on each glowing area
+  // 1. Place clickable "i" circle buttons on each glowing area (click/tap only)
   activeTargets.forEach(({ def, rect, isSelected }) => {
     const beacon = document.createElement("button");
     beacon.type = "button";
     beacon.className = `rpg-info-beacon-pin pointer-events-auto ${isSelected ? "is-open" : ""}`;
     beacon.dataset.beaconKey = def.key;
-    beacon.title = `Show info: ${def.title}`;
-    beacon.setAttribute("aria-label", `Show info: ${def.title}`);
+    beacon.title = isSelected ? `Hide info: ${def.title}` : `Click for info: ${def.title}`;
+    beacon.setAttribute("aria-label", `Toggle info: ${def.title}`);
     beacon.textContent = "i";
 
     const pinLeft = Math.max(10, Math.min(window.innerWidth - 30, rect.right - 12));
@@ -376,8 +335,8 @@ function renderOpenPopupsAndBeacons(state) {
     beacon.style.left = `${Math.round(pinLeft)}px`;
     beacon.style.top = `${Math.round(pinTop)}px`;
 
-    beacon.addEventListener("mouseenter", () => activateCalloutKey(def.key));
     beacon.addEventListener("click", (e) => {
+      e.preventDefault();
       e.stopPropagation();
       if (openCalloutKeys.includes(def.key)) {
         dismissCalloutKey(def.key);
@@ -389,7 +348,7 @@ function renderOpenPopupsAndBeacons(state) {
     layer.appendChild(beacon);
   });
 
-  // 2. Render only the currently selected popups (max 2 on desktop, 1 on mobile)
+  // 2. Render only the popups whose "i" circle was clicked (max 2 on desktop, 1 on mobile)
   const placedRects = [];
   const topSafeEdge = 68;
   const bottomSafeEdge = window.innerHeight - 62;
@@ -488,7 +447,7 @@ function renderOpenPopupsAndBeacons(state) {
   bar.innerHTML = `
     <span class="flex items-center gap-1.5 font-semibold text-amber-200 truncate">
       <span class="rpg-info-letter-badge is-mini" aria-hidden="true">i</span>
-      <span class="truncate">Hover or click any glowing area (${visibleOpenCount}/${maxPopups} open)</span>
+      <span class="truncate">Click any glowing "i" circle for info (${visibleOpenCount}/${maxPopups} open)</span>
     </span>
     <button type="button" id="close-all-info-tips-btn"
       class="rpg-btn-primary text-[11px] px-3 py-1 rounded-full font-semibold shrink-0">
