@@ -1,17 +1,24 @@
 // ui-tutorial.js
-// Renders a top-bar "i" (Info) button that toggles compact, context-aware tutorial
-// callout boxes positioned directly above each visible section of the active screen.
+// Renders a top-bar "i" (Info) button that illuminates each explained UI area
+// with a pulsing attention glow and corner "i" beacon pin. Hovering or clicking
+// any glowing area reveals its explanation popup, capped at 2 open popups on
+// desktop (1 on mobile) so callouts never stack or overlap.
 
 import { appState } from "./state.js";
 import { applyThemeToImages } from "./theme-manager.js";
 
 let isTutorialActive = false;
-let dismissedTargetKeys = new Set();
-let listenersAttached = false;
+let openCalloutKeys = []; // Ordered list of currently open popup keys (oldest first)
+let globalListenersAttached = false;
 let repositionScheduled = false;
 
+function getMaxOpenPopups() {
+  if (typeof window === "undefined") return 2;
+  return window.innerWidth < 768 ? 1 : 2;
+}
+
 /**
- * Renders the circular/RPG "i" Info toggle button in the top navigation bar.
+ * Renders the top-bar "i" Info toggle button.
  */
 export function renderHeaderInfoButton(container) {
   if (!container) return;
@@ -19,7 +26,7 @@ export function renderHeaderInfoButton(container) {
   container.innerHTML = `
     <button type="button" id="toggle-info-tour-btn"
       aria-pressed="${isTutorialActive ? "true" : "false"}"
-      title="${isTutorialActive ? "Hide Section Info Callouts" : "Show Section Info Callouts"}"
+      title="${isTutorialActive ? "Turn Off Section Info Glow" : "Highlight Sections & Show Info Tips"}"
       class="rpg-btn-secondary text-xs px-2.5 sm:px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 ${
         isTutorialActive ? "rpg-info-btn-active" : ""
       }">
@@ -35,31 +42,61 @@ export function renderHeaderInfoButton(container) {
 }
 
 /**
- * Toggles the on-screen section tutorial callout boxes on or off.
+ * Toggles Info Glow mode on or off.
  */
 export function toggleTutorialOverlays() {
   isTutorialActive = !isTutorialActive;
-  if (isTutorialActive) {
-    dismissedTargetKeys.clear();
-  }
+  openCalloutKeys = [];
   const slot = document.getElementById("info-tour-btn-slot");
   if (slot) renderHeaderInfoButton(slot);
   syncTutorialOverlays(appState);
 }
 
 /**
- * Closes all tutorial callouts and resets the Info button state.
+ * Turns off Info Glow mode and cleans up all glows, beacons, and popups.
  */
 export function closeTutorialOverlays() {
   isTutorialActive = false;
-  dismissedTargetKeys.clear();
+  openCalloutKeys = [];
+  clearAllGlowTargets();
   removeOverlayLayer();
   const slot = document.getElementById("info-tour-btn-slot");
   if (slot) renderHeaderInfoButton(slot);
 }
 
 /**
- * Builds the list of section callouts relevant to the currently visible view.
+ * Opens a specific section's popup while enforcing the 2-popup (1 on mobile) cap.
+ */
+function activateCalloutKey(key) {
+  if (!isTutorialActive || !key) return;
+  const maxPopups = getMaxOpenPopups();
+
+  // If already the newest open popup, no need to re-render
+  if (openCalloutKeys[openCalloutKeys.length - 1] === key) {
+    return;
+  }
+
+  const nextKeys = openCalloutKeys.filter((k) => k !== key);
+  nextKeys.push(key);
+
+  while (nextKeys.length > maxPopups) {
+    nextKeys.shift();
+  }
+
+  openCalloutKeys = nextKeys;
+  renderOpenPopupsAndBeacons(appState);
+}
+
+/**
+ * Dismisses a single popup without turning off Info Glow mode.
+ */
+function dismissCalloutKey(key) {
+  openCalloutKeys = openCalloutKeys.filter((k) => k !== key);
+  renderOpenPopupsAndBeacons(appState);
+}
+
+/**
+ * Returns the target definitions for the currently active view.
  */
 function getCalloutDefinitionsForView(state) {
   const isReaderOpen = Boolean(document.getElementById("campaign-tome-printable"));
@@ -99,7 +136,7 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-guide",
         selector: "#open-guide-interview-btn",
         title: "Guide Me (Campaign Muse)",
-        text: "Answer one fun worldbuilding prompt at a time (with Round 1 Foundations and Round 2 Deep Dive) and your answers auto-save into the right chapter."
+        text: "Answer one worldbuilding prompt at a time (Round 1 Foundations & Round 2 Deep Dive) and your answers auto-save into the right chapter."
       },
       {
         key: "ws-codex",
@@ -123,13 +160,13 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-view-modes",
         selector: "#toggle-bulk-edit-btn",
         title: "Formatted Cards & Read Tome",
-        text: "Populated fields display as clean formatted cards (click any card to edit), or click Read Tome / PDF to view and export the whole campaign."
+        text: "Toggle between scannable formatted cards and raw edit boxes, or click Read Tome / PDF to view and export the whole campaign."
       },
       {
         key: "ws-main-sheet",
-        selector: "#chapter-main-pane",
-        title: "Active Chapter Workbook",
-        text: "Fill out the active section here and click Save in the top-right corner of the sheet to sync changes to your cloud campaign."
+        selector: "#chapter-main-pane > div:first-child",
+        title: "Active Chapter Workbook & Save",
+        text: "Fill out the active section below and click Save here in the top-right corner to sync your work to the cloud."
       }
     ];
   }
@@ -157,7 +194,6 @@ function getCalloutDefinitionsForView(state) {
     ];
   }
 
-  // Default: Game Systems view
   return [
     {
       key: "sys-new",
@@ -180,14 +216,23 @@ function getCalloutDefinitionsForView(state) {
   ];
 }
 
+function clearAllGlowTargets() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll(".rpg-info-glow-target").forEach((el) => {
+    el.classList.remove("rpg-info-glow-target", "is-info-selected");
+    delete el.dataset.infoTargetKey;
+  });
+}
+
 function removeOverlayLayer() {
+  if (typeof document === "undefined") return;
   document.getElementById("realmforge-info-tutorial-layer")?.remove();
   document.getElementById("realmforge-info-tutorial-bar")?.remove();
 }
 
-function wireGlobalRepositionListeners() {
-  if (listenersAttached || typeof window === "undefined") return;
-  listenersAttached = true;
+function wireGlobalTutorialListeners() {
+  if (globalListenersAttached || typeof window === "undefined") return;
+  globalListenersAttached = true;
 
   const scheduleReposition = () => {
     if (!isTutorialActive || repositionScheduled) return;
@@ -195,44 +240,118 @@ function wireGlobalRepositionListeners() {
     requestAnimationFrame(() => {
       repositionScheduled = false;
       if (isTutorialActive) {
-        syncTutorialOverlays(appState);
+        renderOpenPopupsAndBeacons(appState);
       }
     });
   };
 
   window.addEventListener("resize", scheduleReposition);
   window.addEventListener("scroll", scheduleReposition, { passive: true });
+
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && isTutorialActive) {
       closeTutorialOverlays();
     }
   });
+
+  // Hovering over any glowing target area opens its popup
+  document.addEventListener(
+    "mouseover",
+    (e) => {
+      if (!isTutorialActive) return;
+      if (e.target.closest("#realmforge-info-tutorial-layer") || e.target.closest("#realmforge-info-tutorial-bar")) {
+        return;
+      }
+      const glowTarget = e.target.closest(".rpg-info-glow-target");
+      if (glowTarget && glowTarget.dataset.infoTargetKey) {
+        activateCalloutKey(glowTarget.dataset.infoTargetKey);
+      }
+    },
+    true
+  );
+
+  // Clicking/tapping any glowing target area opens its popup
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!isTutorialActive) return;
+      if (
+        e.target.closest("#toggle-info-tour-btn") ||
+        e.target.closest("#realmforge-info-tutorial-layer") ||
+        e.target.closest("#realmforge-info-tutorial-bar")
+      ) {
+        return;
+      }
+      const glowTarget = e.target.closest(".rpg-info-glow-target");
+      if (glowTarget && glowTarget.dataset.infoTargetKey) {
+        activateCalloutKey(glowTarget.dataset.infoTargetKey);
+      }
+    },
+    true
+  );
 }
 
 /**
- * Synchronizes the little popup tutorial boxes above each visible section
- * whenever the UI renders, scrolls, or resizes.
+ * Synchronizes the attention glow on target sections and renders the active
+ * beacons and open popups (strictly capped at 2 on desktop, 1 on mobile).
  */
 export function syncTutorialOverlays(state = appState) {
-  wireGlobalRepositionListeners();
+  wireGlobalTutorialListeners();
 
   if (!isTutorialActive) {
+    clearAllGlowTargets();
     removeOverlayLayer();
     return;
   }
 
+  renderOpenPopupsAndBeacons(state);
+}
+
+function renderOpenPopupsAndBeacons(state) {
   const definitions = getCalloutDefinitionsForView(state);
-  const visibleTargets = [];
+  const maxPopups = getMaxOpenPopups();
+
+  // Trim openCalloutKeys if viewport narrowed
+  while (openCalloutKeys.length > maxPopups) {
+    openCalloutKeys.shift();
+  }
+
+  const activeTargets = [];
+  const validKeySet = new Set();
 
   definitions.forEach((def) => {
-    if (dismissedTargetKeys.has(def.key)) return;
     const el = document.querySelector(def.selector);
     if (!el) return;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    // Skip targets scrolled completely out of the vertical viewport
-    if (rect.bottom < 56 || rect.top > window.innerHeight - 24) return;
-    visibleTargets.push({ def, el, rect });
+
+    validKeySet.add(def.key);
+    const isSelected = openCalloutKeys.includes(def.key);
+
+    // Idempotent class updates so MutationObserver in main.js does not loop
+    if (!el.classList.contains("rpg-info-glow-target")) {
+      el.classList.add("rpg-info-glow-target");
+    }
+    if (el.dataset.infoTargetKey !== def.key) {
+      el.dataset.infoTargetKey = def.key;
+    }
+    if (isSelected && !el.classList.contains("is-info-selected")) {
+      el.classList.add("is-info-selected");
+    } else if (!isSelected && el.classList.contains("is-info-selected")) {
+      el.classList.remove("is-info-selected");
+    }
+
+    if (rect.bottom >= 54 && rect.top <= window.innerHeight - 20) {
+      activeTargets.push({ def, el, rect, isSelected });
+    }
+  });
+
+  // Remove glow from any stale elements no longer in definitions
+  document.querySelectorAll(".rpg-info-glow-target").forEach((el) => {
+    if (!validKeySet.has(el.dataset.infoTargetKey)) {
+      el.classList.remove("rpg-info-glow-target", "is-info-selected");
+      delete el.dataset.infoTargetKey;
+    }
   });
 
   removeOverlayLayer();
@@ -242,11 +361,44 @@ export function syncTutorialOverlays(state = appState) {
   layer.className = "fixed inset-0 z-40 pointer-events-none";
   document.body.appendChild(layer);
 
+  // 1. Place small clickable/hoverable "i" beacon pins on each glowing area
+  activeTargets.forEach(({ def, rect, isSelected }) => {
+    const beacon = document.createElement("button");
+    beacon.type = "button";
+    beacon.className = `rpg-info-beacon-pin pointer-events-auto ${isSelected ? "is-open" : ""}`;
+    beacon.dataset.beaconKey = def.key;
+    beacon.title = `Show info: ${def.title}`;
+    beacon.setAttribute("aria-label", `Show info: ${def.title}`);
+    beacon.textContent = "i";
+
+    const pinLeft = Math.max(10, Math.min(window.innerWidth - 30, rect.right - 12));
+    const pinTop = Math.max(62, Math.min(window.innerHeight - 54, rect.top - 8));
+    beacon.style.left = `${Math.round(pinLeft)}px`;
+    beacon.style.top = `${Math.round(pinTop)}px`;
+
+    beacon.addEventListener("mouseenter", () => activateCalloutKey(def.key));
+    beacon.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (openCalloutKeys.includes(def.key)) {
+        dismissCalloutKey(def.key);
+      } else {
+        activateCalloutKey(def.key);
+      }
+    });
+
+    layer.appendChild(beacon);
+  });
+
+  // 2. Render only the currently selected popups (max 2 on desktop, 1 on mobile)
   const placedRects = [];
   const topSafeEdge = 68;
-  const bottomSafeEdge = window.innerHeight - 58;
+  const bottomSafeEdge = window.innerHeight - 62;
 
-  visibleTargets.forEach(({ def, rect }) => {
+  openCalloutKeys.forEach((key) => {
+    const targetObj = activeTargets.find((t) => t.def.key === key);
+    if (!targetObj) return;
+    const { def, rect } = targetObj;
+
     const box = document.createElement("div");
     box.className = "rpg-info-callout pointer-events-auto";
     box.dataset.calloutKey = def.key;
@@ -256,7 +408,7 @@ export function syncTutorialOverlays(state = appState) {
           <span class="rpg-info-letter-badge is-mini" aria-hidden="true">i</span>
           <span class="font-rpg-display text-xs font-bold text-amber-200 truncate">${escapeHtml(def.title)}</span>
         </div>
-        <button type="button" data-dismiss-callout="${escapeHtml(def.key)}" title="Dismiss this tip"
+        <button type="button" data-dismiss-callout="${escapeHtml(def.key)}" title="Close tip"
           class="dismiss-info-callout-btn text-slate-400 hover:text-white text-xs leading-none px-1 py-0.5 rounded">
           ✕
         </button>
@@ -267,30 +419,29 @@ export function syncTutorialOverlays(state = appState) {
 
     layer.appendChild(box);
 
-    // Measure rendered dimensions so we can place it cleanly above the target area
     const boxRect = box.getBoundingClientRect();
-    const boxW = boxRect.width || 270;
-    const boxH = boxRect.height || 96;
+    const boxW = boxRect.width || 295;
+    const boxH = boxRect.height || 98;
 
-    const targetCenterX = rect.left + Math.min(rect.width, 320) * 0.45;
+    const targetCenterX = rect.left + Math.min(rect.width, 340) * 0.45;
     let left = Math.max(12, Math.min(window.innerWidth - boxW - 12, targetCenterX - boxW * 0.4));
 
-    // Prefer positioning directly ABOVE the target area; flip below if near top bar
     let placeAbove = rect.top - boxH - 12 >= topSafeEdge;
     let top = placeAbove ? rect.top - boxH - 10 : Math.min(bottomSafeEdge - boxH, rect.bottom + 10);
 
-    // Light collision avoidance so adjacent callouts don't stack on top of one another
+    // Prevent the 2 open popups from overlapping each other
     for (const prev of placedRects) {
-      const horizOverlap = left < prev.right + 8 && left + boxW > prev.left - 8;
-      const vertOverlap = top < prev.bottom + 8 && top + boxH > prev.top - 8;
+      const horizOverlap = left < prev.right + 10 && left + boxW > prev.left - 10;
+      const vertOverlap = top < prev.bottom + 10 && top + boxH > prev.top - 10;
       if (horizOverlap && vertOverlap) {
-        if (placeAbove && top - (boxH + 10) >= topSafeEdge) {
-          top = prev.top - boxH - 10;
-        } else if (prev.bottom + 10 + boxH <= bottomSafeEdge) {
-          top = prev.bottom + 10;
+        if (prev.bottom + 12 + boxH <= bottomSafeEdge) {
+          top = prev.bottom + 12;
           placeAbove = false;
-        } else if (prev.right + 12 + boxW <= window.innerWidth - 12) {
-          left = prev.right + 12;
+        } else if (prev.top - boxH - 12 >= topSafeEdge) {
+          top = prev.top - boxH - 12;
+          placeAbove = true;
+        } else if (prev.right + 14 + boxW <= window.innerWidth - 12) {
+          left = prev.right + 14;
         }
       }
     }
@@ -317,31 +468,31 @@ export function syncTutorialOverlays(state = appState) {
     });
   });
 
-  // Wire individual dismiss buttons
   layer.querySelectorAll(".dismiss-info-callout-btn").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const key = btn.getAttribute("data-dismiss-callout");
-      if (key) {
-        dismissedTargetKeys.add(key);
-        syncTutorialOverlays(state);
-      }
+      if (key) dismissCalloutKey(key);
     });
   });
 
-  // Floating bottom control bar to close all tips at once
+  // 3. Bottom instruction & close pill
+  const visibleOpenCount = openCalloutKeys.filter((k) =>
+    activeTargets.some((t) => t.def.key === k)
+  ).length;
+
   const bar = document.createElement("div");
   bar.id = "realmforge-info-tutorial-bar";
   bar.className =
-    "fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rpg-panel rounded-full px-4 py-2 flex items-center gap-3 shadow-2xl text-xs";
+    "fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rpg-panel rounded-full px-4 py-2 flex items-center gap-3 shadow-2xl text-xs max-w-[95vw]";
   bar.innerHTML = `
-    <span class="flex items-center gap-1.5 font-semibold text-amber-200">
+    <span class="flex items-center gap-1.5 font-semibold text-amber-200 truncate">
       <span class="rpg-info-letter-badge is-mini" aria-hidden="true">i</span>
-      <span>Section Info Active (${visibleTargets.length})</span>
+      <span class="truncate">Hover or click any glowing area (${visibleOpenCount}/${maxPopups} open)</span>
     </span>
     <button type="button" id="close-all-info-tips-btn"
-      class="rpg-btn-primary text-[11px] px-3 py-1 rounded-full font-semibold">
-      Close Tips
+      class="rpg-btn-primary text-[11px] px-3 py-1 rounded-full font-semibold shrink-0">
+      Done
     </button>
   `;
   document.body.appendChild(bar);
