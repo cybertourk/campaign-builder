@@ -11,6 +11,7 @@ import { renderSystemsView, renderCampaignsView } from "./ui-systems.js";
 import { renderCampaignWorkspace } from "./ui-campaign.js";
 import { initTheme, renderThemeToggle, applyThemeToImages } from "./theme-manager.js";
 import { initGuideSettings, renderHeaderSettingsButton } from "./prompt-guide.js";
+import { renderHeaderInfoButton, syncTutorialOverlays } from "./ui-tutorial.js";
 import {
   initCodexLinker,
   enhanceCodexLinksInWorkspace,
@@ -19,6 +20,7 @@ import {
 
 const mainContainer = document.getElementById("app-main");
 const headerAuthContainer = document.getElementById("auth-status");
+const infoTourBtnContainer = document.getElementById("info-tour-btn-slot");
 const themeToggleContainer = document.getElementById("theme-toggle-slot");
 const settingsBtnContainer = document.getElementById("settings-btn-slot");
 
@@ -324,6 +326,7 @@ export function enhanceWorkspaceForms(root = document.body) {
  * @param {Object} state - Current centralized application state.
  */
 function renderApp(state) {
+  renderHeaderInfoButton(infoTourBtnContainer);
   renderHeaderSettingsButton(settingsBtnContainer);
   renderThemeToggle(themeToggleContainer);
   renderHeaderAuth(headerAuthContainer, state);
@@ -369,6 +372,7 @@ function renderApp(state) {
     window.lucide.createIcons();
   }
   applyThemeToImages(document.body);
+  syncTutorialOverlays(state);
 }
 
 // Keep dynamically re-rendered chapter sub-tabs enhanced automatically (disconnected during self-updates)
