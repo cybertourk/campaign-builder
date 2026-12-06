@@ -3,7 +3,7 @@ RealmForge Dual-Theme Stylesheet: "Stone" (Dark) & "Parchment" (Light)
 Integrates GUI_Fantasy_RPG_Kit & Parchwood_UI_Kit with 9-slice frames,
 widescreen PC ergonomics, inner sheet sub-tabs, auto-grow inputs,
 mobile/tablet responsiveness, Print/PDF export, Smart Codex Linking,
-scannable sectional cards, and the Section Info ("i") tutorial callouts.
+scannable sectional cards, and the Section Info ("i") glow & tutorial callouts.
 ============================================================================ */
 
 /* 1. Typography & Theme Tokens
@@ -1237,7 +1237,6 @@ margin-top: 0.55rem;
 .rpg-scannable-list {
 padding-left: 1.2rem;
 list-style-type: disc;
-space-y: 0.3rem;
 }
 
 .rpg-scannable-list.is-ordered {
@@ -1357,7 +1356,7 @@ border-color: rgba(180, 83, 9, 0.5) !important;
 color: #92400e !important;
 }
 
-/* 16. Section Info ("i") Button & Floating Tutorial Callout Boxes
+/* 16. Section Info ("i") Button, Attention Glow & Floating Tutorial Callouts
 ---------------------------------------------------------------------------- */
 .rpg-info-letter-badge {
 display: inline-flex;
@@ -1384,7 +1383,7 @@ font-size: 0.7rem;
 }
 
 .rpg-info-btn-active {
-box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.7), 0 4px 14px rgba(251, 191, 36, 0.25);
+box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75), 0 4px 16px rgba(251, 191, 36, 0.32);
 }
 
 html[data-theme="parchment"] .rpg-info-letter-badge {
@@ -1393,16 +1392,107 @@ background: #8b261d !important;
 border-color: #5c1610 !important;
 }
 
+@keyframes rpgInfoTargetPulse {
+0%, 100% {
+box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65), 0 0 18px rgba(251, 191, 36, 0.26);
+}
+50% {
+box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.95), 0 0 28px rgba(251, 191, 36, 0.45);
+}
+}
+
+@keyframes rpgInfoTargetPulseParchment {
+0%, 100% {
+box-shadow: 0 0 0 2px rgba(139, 38, 29, 0.62), 0 0 16px rgba(180, 83, 9, 0.25);
+}
+50% {
+box-shadow: 0 0 0 3px rgba(139, 38, 29, 0.92), 0 0 26px rgba(180, 83, 9, 0.42);
+}
+}
+
+.rpg-info-glow-target {
+border-radius: 0.75rem;
+animation: rpgInfoTargetPulse 2.1s ease-in-out infinite;
+transition: box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.rpg-info-glow-target.is-info-selected {
+animation: none;
+box-shadow: 0 0 0 3px #fbbf24, 0 0 30px rgba(251, 191, 36, 0.55) !important;
+}
+
+html[data-theme="parchment"] .rpg-info-glow-target {
+animation: rpgInfoTargetPulseParchment 2.1s ease-in-out infinite;
+}
+
+html[data-theme="parchment"] .rpg-info-glow-target.is-info-selected {
+animation: none;
+box-shadow: 0 0 0 3px #8b261d, 0 0 26px rgba(139, 38, 29, 0.45) !important;
+}
+
+.rpg-info-beacon-pin {
+position: fixed;
+width: 1.35rem;
+height: 1.35rem;
+border-radius: 999px;
+font-family: Georgia, 'Times New Roman', serif;
+font-style: italic;
+font-weight: 800;
+font-size: 0.78rem;
+line-height: 1;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+color: #0b1120;
+background: #fbbf24;
+border: 2px solid #fef3c7;
+box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+cursor: pointer;
+transition: transform 0.15s ease, background-color 0.15s ease;
+z-index: 44;
+}
+
+.rpg-info-beacon-pin:hover,
+.rpg-info-beacon-pin.is-open {
+transform: scale(1.16);
+background: #fef3c7;
+color: #0b1120;
+}
+
+html[data-theme="parchment"] .rpg-info-beacon-pin {
+color: #ffffff !important;
+background: #8b261d !important;
+border-color: #fffdf8 !important;
+}
+
+html[data-theme="parchment"] .rpg-info-beacon-pin:hover,
+html[data-theme="parchment"] .rpg-info-beacon-pin.is-open {
+background: #5c1610 !important;
+color: #ffffff !important;
+}
+
+@keyframes rpgCalloutPopIn {
+from {
+opacity: 0;
+transform: translateY(4px) scale(0.98);
+}
+to {
+opacity: 1;
+transform: translateY(0) scale(1);
+}
+}
+
 .rpg-info-callout {
 position: fixed;
-width: min(295px, calc(100vw - 24px));
+width: min(300px, calc(100vw - 24px));
 padding: 0.65rem 0.8rem;
 border-radius: 0.75rem;
 background: linear-gradient(180deg, rgba(15, 23, 42, 0.97) 0%, rgba(11, 17, 32, 0.98) 100%);
-border: 1.5px solid rgba(251, 191, 36, 0.78);
-box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(251, 191, 36, 0.2);
+border: 1.5px solid rgba(251, 191, 36, 0.82);
+box-shadow: 0 14px 32px rgba(0, 0, 0, 0.74), 0 0 0 1px rgba(251, 191, 36, 0.22);
 color: #f8fafc;
-z-index: 45;
+animation: rpgCalloutPopIn 0.16s ease-out;
+z-index: 48;
 }
 
 .rpg-info-callout-arrow {
@@ -1411,8 +1501,8 @@ bottom: -6px;
 width: 10px;
 height: 10px;
 background: #0b1120;
-border-right: 1.5px solid rgba(251, 191, 36, 0.78);
-border-bottom: 1.5px solid rgba(251, 191, 36, 0.78);
+border-right: 1.5px solid rgba(251, 191, 36, 0.82);
+border-bottom: 1.5px solid rgba(251, 191, 36, 0.82);
 transform: rotate(45deg);
 }
 
@@ -1422,8 +1512,8 @@ top: -6px;
 background: #0f172a;
 border-right: none;
 border-bottom: none;
-border-left: 1.5px solid rgba(251, 191, 36, 0.78);
-border-top: 1.5px solid rgba(251, 191, 36, 0.78);
+border-left: 1.5px solid rgba(251, 191, 36, 0.82);
+border-top: 1.5px solid rgba(251, 191, 36, 0.82);
 }
 
 html[data-theme="parchment"] .rpg-info-callout {
