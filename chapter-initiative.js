@@ -1,17 +1,21 @@
 // chapter-initiative.js
-// Dedicated interactive workbook for Chapter 11: Initiative Tracker.
-// Supports Universal Core, D&D 5e Combat Upgrades, and Daggerheart Spotlight & Fear
-// Combat Tracker (GM Fear Pool 0–12, Battle Points Budget vs. Spent, Spotlight passing
-// without initiative rolls, HP/Stress/Thresholds tracking, and Hidden/Restrained/Vulnerable pills).
+// Dedicated interactive workbook for Phase IV: Encounter & Spotlight Board.
+// Supports Universal Core, D&D 5e Combat Upgrades, Pathfinder 1st Edition
+// (APL vs. Effective CR calculator, Normal/Touch/FF AC, CMD, Fort/Ref/Will,
+// Delay/Ready initiative adjustments & PF1e conditions), and Daggerheart Spotlight & Fear.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
   isDnd5e,
+  isPf1e,
   isDaggerheart,
   DND5E_CONDITIONS,
   parseEnemyXp,
   parseLevelFromClass,
   calculate5eEncounterDifficulty,
+  PF1E_CONDITIONS,
+  parsePf1eCrXp,
+  calculatePf1eEncounterDifficulty,
   DAGGERHEART_CONDITIONS,
   getDaggerheartBattlePointCost,
   calculateDaggerheartBattlePoints
@@ -32,6 +36,10 @@ function createBlankCombatant(role = "pc") {
     name: "",
     passive: "",
     ac: "",
+    pf1eTouchAc: "",
+    pf1eFlatFootedAc: "",
+    pf1eCmd: "",
+    pf1eSaves: "",
     hp: "",
     xp: "",
     conditions: [],
@@ -81,10 +89,13 @@ function getSortedCombatants(data) {
 function difficultyBadgeStyle(diff) {
   switch (diff) {
     case "Deadly":
+    case "Epic":
       return "bg-rose-950/90 text-rose-200 border-rose-700/70";
     case "Hard":
+    case "Challenging":
       return "bg-amber-950/90 text-amber-200 border-amber-700/70";
     case "Medium":
+    case "Average":
       return "bg-indigo-950/90 text-indigo-200 border-indigo-700/70";
     case "Easy":
     case "Trivial":
@@ -100,6 +111,7 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   }
 
   const dndMode = isDnd5e(state);
+  const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
   const existingDoc = state.entities.find((e) => e.type === "initiative-tracker");
   const defaults = getDefaultInitiativeData(state.activeCampaign?.title || "");
@@ -111,8 +123,8 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   if (!Array.isArray(data.pcNpcs)) data.pcNpcs = defaults.pcNpcs;
   if (!Array.isArray(data.enemies)) data.enemies = defaults.enemies;
 
-  // Auto-seed partyLevelsInput from Chapter 9 characters if blank in D&D 5e mode
-  if (dndMode && !data.partyLevelsInput) {
+  // Auto-seed partyLevelsInput from saved Heroes if blank in D&D 5e or Pathfinder 1e mode
+  if ((dndMode || pf1eMode) && !data.partyLevelsInput) {
     const savedChars = state.entities.find((e) => e.type === "character-sheets")?.systemData?.characters || [];
     const derivedLevels = savedChars
       .map((c) => parseLevelFromClass(c.classAndLevel))
@@ -125,6 +137,12 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   const currentSection =
     INITIATIVE_TABS.find((t) => t.id === activeInitiativeTab) || INITIATIVE_TABS[0];
 
+  const rulesetBadge = dhMode
+    ? "Encounter & Spotlight Board • Daggerheart"
+    : pf1eMode
+    ? "Encounter & Initiative Board • Pathfinder 1e"
+    : `Encounter & Spotlight Board${dndMode ? " • D&D 5e" : ""}`;
+
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-800">
@@ -136,16 +154,18 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(currentSection.label)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Phase IV • ${dhMode ? "Encounter & Spotlight Board • Daggerheart" : `Encounter & Spotlight Board${dndMode ? " • D&D 5e" : ""}`}
+              Phase IV • ${rulesetBadge}
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
             ${
               dhMode
                 ? "Manage the GM Fear Pool (0–12), pass the Spotlight dynamically, track HP/Stress/Thresholds, and balance encounters with Battle Points."
+                : pf1eMode
+                ? "Track Pathfinder 1e initiative with Delay/Ready tweaks, Normal/Touch/Flat-Footed AC, CMD, Fort/Ref/Will saves, PF1e conditions, and APL vs. CR Encounter Difficulty."
                 : dndMode
                 ? "Import saved Party PCs & Monsters, apply quick HP damage/healing, toggle 5e conditions, and gauge Encounter XP difficulty."
-                : "Track combat rounds (1–20), 30–1 initiative order, PC/NPC and Enemy AC, HP, passive scores, conditions, and battle maps."
+                : "Track combat rounds (1–20), initiative order, PC/NPC and Enemy AC, HP, passive scores, conditions, and battle maps."
             }
           </p>
         </div>
@@ -163,7 +183,7 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
 
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
-      ${renderInitiativeTabContent(activeInitiativeTab, data, state, dndMode, dhMode)}
+      ${renderInitiativeTabContent(activeInitiativeTab, data, state, dndMode, pf1eMode, dhMode)}
     </div>
   `;
 
@@ -193,7 +213,7 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   });
 
   if (activeInitiativeTab === "combat-tracker") {
-    wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, dhMode);
+    wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode);
   }
 
   // Save to Firestore
@@ -234,18 +254,18 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
+function renderInitiativeTabContent(tabId, data, state, dndMode, pf1eMode, dhMode) {
   if (tabId === "misc-notes") {
     return `
       <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
         <h3 class="text-sm font-bold text-white flex items-center gap-2">
           <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Initiative Tracker — Misc Notes
         </h3>
-        <p class="text-xs text-slate-400">Record lair action initiative counts, environmental hazards, or ongoing spell/countdown durations.</p>
+        <p class="text-xs text-slate-400">Record lair/hazard initiative counts, ongoing spell/buff rounds, or environmental effects.</p>
         <div>
           <label class="block text-xs font-semibold text-slate-300 mb-1.5">Miscellaneous Combat &amp; Condition Notes</label>
           <textarea data-init-misc="miscNotes" rows="12"
-            placeholder="Track concentration spells, countdown clocks, lair actions, reinforcements, etc..."
+            placeholder="Track spell durations (1 round/level), countdown clocks, environmental hazards, reinforcements, etc..."
             class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes)}</textarea>
         </div>
       </div>
@@ -268,10 +288,16 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
     .split(/[,\s]+/)
     .map((s) => parseInt(s, 10))
     .filter((n) => !isNaN(n) && n > 0);
-  const activeEnemyXps = (data.enemies || [])
-    .filter((e) => e.name && e.name.trim())
-    .map((e) => parseEnemyXp(e.xp));
-  const encCalc = dndMode ? calculate5eEncounterDifficulty(partyLevels, activeEnemyXps) : null;
+
+  const activeEnemyXps5e = dndMode
+    ? (data.enemies || []).filter((e) => e.name && e.name.trim()).map((e) => parseEnemyXp(e.xp))
+    : [];
+  const encCalc5e = dndMode ? calculate5eEncounterDifficulty(partyLevels, activeEnemyXps5e) : null;
+
+  const activeEnemyXpsPf1e = pf1eMode
+    ? (data.enemies || []).filter((e) => e.name && e.name.trim()).map((e) => parsePf1eCrXp(e.xp))
+    : [];
+  const encCalcPf1e = pf1eMode ? calculatePf1eEncounterDifficulty(partyLevels, activeEnemyXpsPf1e) : null;
 
   return `
     <!-- Top Metadata: DATE, CAMPAIGN NAME, SESSION -->
@@ -297,16 +323,16 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
     </div>
 
     ${
-      dndMode
+      dndMode || pf1eMode
         ? `
-          <!-- D&D 5e Combat Toolbar: Importer + Encounter XP / Difficulty Meter -->
+          <!-- d20 Combat Toolbar: Roster Importer + Encounter Difficulty Meter -->
           <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 flex-wrap">
                 <button type="button" id="toggle-5e-importer-btn"
                   class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-semibold transition inline-flex items-center gap-1.5">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                  <span>${showImporterDrawer ? "Hide Roster Importer" : "Import Party & Monsters"}</span>
+                  <span>${showImporterDrawer ? "Hide Roster Importer" : pf1eMode ? "Import PF1e Heroes & Creatures" : "Import Party & Monsters"}</span>
                 </button>
                 <div class="flex items-center gap-1.5">
                   <label class="text-[11px] font-semibold text-slate-400">Party Levels:</label>
@@ -316,14 +342,30 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
                 </div>
               </div>
 
-              <!-- 5e Encounter XP & Difficulty Summary -->
-              <div class="flex items-center gap-2.5 flex-wrap text-xs">
-                <span class="text-slate-400">Raw XP: <strong class="text-white">${encCalc.rawXp.toLocaleString()}</strong></span>
-                <span class="text-slate-400">Adjusted (×${encCalc.multiplier}): <strong class="text-amber-300">${encCalc.adjustedXp.toLocaleString()}</strong></span>
-                <span class="px-2.5 py-0.5 rounded-full font-bold border ${difficultyBadgeStyle(encCalc.difficulty)}">
-                  ${escapeHtml(encCalc.difficulty)}
-                </span>
-              </div>
+              ${
+                pf1eMode
+                  ? `
+                    <!-- Pathfinder 1e APL vs. Effective CR & Total XP Summary -->
+                    <div class="flex items-center gap-2.5 flex-wrap text-xs">
+                      <span class="text-slate-400">APL: <strong class="text-sky-300">${encCalcPf1e.apl || "—"}</strong></span>
+                      <span class="text-slate-400">Encounter CR: <strong class="text-amber-300">${escapeHtml(encCalcPf1e.effectiveCr)}</strong></span>
+                      <span class="text-slate-400">Total XP: <strong class="text-white">${encCalcPf1e.totalXp.toLocaleString()}</strong></span>
+                      <span class="px-2.5 py-0.5 rounded-full font-bold border ${difficultyBadgeStyle(encCalcPf1e.difficulty)}">
+                        ${escapeHtml(encCalcPf1e.difficulty)}
+                      </span>
+                    </div>
+                  `
+                  : `
+                    <!-- D&D 5e Encounter XP & Difficulty Summary -->
+                    <div class="flex items-center gap-2.5 flex-wrap text-xs">
+                      <span class="text-slate-400">Raw XP: <strong class="text-white">${encCalc5e.rawXp.toLocaleString()}</strong></span>
+                      <span class="text-slate-400">Adjusted (×${encCalc5e.multiplier}): <strong class="text-amber-300">${encCalc5e.adjustedXp.toLocaleString()}</strong></span>
+                      <span class="px-2.5 py-0.5 rounded-full font-bold border ${difficultyBadgeStyle(encCalc5e.difficulty)}">
+                        ${escapeHtml(encCalc5e.difficulty)}
+                      </span>
+                    </div>
+                  `
+              }
             </div>
 
             ${
@@ -332,7 +374,7 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
                   <div class="pt-3 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 space-y-2">
                       <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-emerald-400">Saved Party PCs (Chapter 9)</span>
+                        <span class="text-xs font-bold text-emerald-400">Saved Party Heroes (Heroes Chapter)</span>
                         ${
                           savedChars.length > 0
                             ? `<button type="button" id="import-all-pcs-btn" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-emerald-300 px-2 py-0.5 rounded border border-slate-700">
@@ -343,7 +385,7 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
                       </div>
                       ${
                         savedChars.length === 0
-                          ? `<p class="text-[11px] text-slate-400">No characters saved in Chapter 9 yet.</p>`
+                          ? `<p class="text-[11px] text-slate-400">No characters saved in Heroes &amp; Party Roster yet.</p>`
                           : `<div class="space-y-1">
                               ${savedChars
                                 .map(
@@ -351,7 +393,11 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
                                 <div class="flex items-center justify-between text-xs bg-slate-950/70 border border-slate-800 rounded px-2.5 py-1.5">
                                   <span class="truncate text-white font-medium">
                                     ${escapeHtml(c.characterName || "Unnamed")}
-                                    <span class="text-[10px] text-slate-400">(AC ${escapeHtml(c.armorClass || "—")}, HP ${escapeHtml(c.hpCurrent || c.hpMax || "—")})</span>
+                                    <span class="text-[10px] text-slate-400">(${
+                                      pf1eMode
+                                        ? `AC ${escapeHtml(c.armorClass || "—")}/${escapeHtml(c.pf1eTouchAc || "—")}/${escapeHtml(c.pf1eFlatFootedAc || "—")}, CMD ${escapeHtml(c.pf1eCmd || "—")}, HP ${escapeHtml(c.hpCurrent || c.hpMax || "—")}`
+                                        : `AC ${escapeHtml(c.armorClass || "—")}, HP ${escapeHtml(c.hpCurrent || c.hpMax || "—")}`
+                                    })</span>
                                   </span>
                                   <button type="button" data-import-pc-idx="${idx}"
                                     class="import-one-pc-btn text-[11px] text-emerald-300 hover:underline font-semibold shrink-0 ml-2">
@@ -366,10 +412,10 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
                     </div>
 
                     <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3 space-y-2">
-                      <span class="text-xs font-bold text-rose-400 block">Saved Bestiary Enemies (Chapter 4)</span>
+                      <span class="text-xs font-bold text-rose-400 block">Saved Creatures &amp; Enemies (Villains Chapter)</span>
                       ${
                         savedEnemies.length === 0
-                          ? `<p class="text-[11px] text-slate-400">No enemies saved in Chapter 4 yet.</p>`
+                          ? `<p class="text-[11px] text-slate-400">No creatures saved in Villains &amp; Threats yet.</p>`
                           : `<div class="space-y-1">
                               ${savedEnemies
                                 .map(
@@ -377,7 +423,11 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
                                 <div class="flex items-center justify-between text-xs bg-slate-950/70 border border-slate-800 rounded px-2.5 py-1.5">
                                   <span class="truncate text-white font-medium">
                                     ${escapeHtml(en.name || "Unnamed")}
-                                    <span class="text-[10px] text-slate-400">(AC ${escapeHtml(en.armorClass || "—")}, HP ${escapeHtml(en.hitPoints || "—")}, ${escapeHtml(en.challenge || "0 XP")})</span>
+                                    <span class="text-[10px] text-slate-400">(${
+                                      pf1eMode
+                                        ? `AC ${escapeHtml(en.armorClass || "—")}/${escapeHtml(en.pf1eTouchAc || "—")}/${escapeHtml(en.pf1eFlatFootedAc || "—")}, HP ${escapeHtml(en.hitPoints || "—")}, ${escapeHtml(en.challenge || "CR 1")}`
+                                        : `AC ${escapeHtml(en.armorClass || "—")}, HP ${escapeHtml(en.hitPoints || "—")}, ${escapeHtml(en.challenge || "0 XP")}`
+                                    })</span>
                                   </span>
                                   <button type="button" data-import-enemy-idx="${idx}"
                                     class="import-one-enemy-btn text-[11px] text-rose-300 hover:underline font-semibold shrink-0 ml-2">
@@ -491,7 +541,7 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
           <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400">PCs &amp; Allied NPCs</h3>
           <button type="button" id="add-pc-row-btn" class="text-xs bg-slate-800 text-slate-200 px-2.5 py-1 rounded border border-slate-700">+ Add Row</button>
         </div>
-        ${renderStandardCombatantList(data.pcNpcs, "pcNpcs", false, dndMode)}
+        ${renderStandardCombatantList(data.pcNpcs, "pcNpcs", false, dndMode, pf1eMode)}
       </div>
 
       <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
@@ -502,7 +552,7 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
             <button type="button" id="add-enemy-row-btn" class="text-xs bg-slate-800 text-slate-200 px-2.5 py-1 rounded border border-slate-700">+ Add Enemy</button>
           </div>
         </div>
-        ${renderStandardCombatantList(data.enemies, "enemies", true, dndMode)}
+        ${renderStandardCombatantList(data.enemies, "enemies", true, dndMode, pf1eMode)}
       </div>
     </div>
 
@@ -523,7 +573,9 @@ function renderInitiativeTabContent(tabId, data, state, dndMode, dhMode) {
   `;
 }
 
-function renderStandardCombatantList(list, listKey, isEnemy, dndMode) {
+function renderStandardCombatantList(list, listKey, isEnemy, dndMode, pf1eMode) {
+  const conditionCatalog = pf1eMode ? PF1E_CONDITIONS : DND5E_CONDITIONS;
+
   return `
     <div class="space-y-2.5">
       ${list
@@ -533,20 +585,20 @@ function renderStandardCombatantList(list, listKey, isEnemy, dndMode) {
             <div class="bg-slate-900/60 border border-slate-800 rounded-lg p-2.5 space-y-2">
               <div class="grid grid-cols-12 gap-1.5 items-center">
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="initiative"
-                  value="${escapeHtml(row.initiative || "")}" placeholder="Init" title="Initiative Roll"
+                  value="${escapeHtml(row.initiative || "")}" placeholder="Init" title="Initiative Count"
                   class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-300" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="name"
-                  value="${escapeHtml(row.name || "")}" placeholder="${isEnemy ? "Monster / Enemy" : "PC / Ally Name"}"
+                  value="${escapeHtml(row.name || "")}" placeholder="${isEnemy ? "Creature / Enemy" : "PC / Ally Name"}"
                   class="col-span-4 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="ac"
-                  value="${escapeHtml(row.ac || "")}" placeholder="AC" title="Armor Class"
+                  value="${escapeHtml(row.ac || "")}" placeholder="AC" title="Normal Armor Class"
                   class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-sky-300 font-semibold" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="hp"
                   value="${escapeHtml(row.hp || "")}" placeholder="HP" title="Current HP"
                   class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-rose-300 font-semibold" />
-                <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="${isEnemy && dndMode ? "xp" : "passive"}"
-                  value="${escapeHtml((isEnemy && dndMode ? row.xp : row.passive) || "")}"
-                  placeholder="${isEnemy && dndMode ? "CR/XP" : "Pass"}"
+                <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="${isEnemy && (dndMode || pf1eMode) ? "xp" : "passive"}"
+                  value="${escapeHtml((isEnemy && (dndMode || pf1eMode) ? row.xp : row.passive) || "")}"
+                  placeholder="${isEnemy && (dndMode || pf1eMode) ? "CR/XP" : "Pass"}"
                   class="col-span-1 px-1 py-1 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-slate-300" />
                 <button type="button" data-del-comb-list="${listKey}" data-del-comb-idx="${idx}"
                   class="del-comb-row-btn col-span-1 text-slate-500 hover:text-rose-400 flex justify-center">
@@ -555,7 +607,29 @@ function renderStandardCombatantList(list, listKey, isEnemy, dndMode) {
               </div>
 
               ${
-                dndMode
+                pf1eMode
+                  ? `
+                    <!-- Pathfinder 1e Tactical Defenses: Touch AC, Flat-Footed AC, CMD & Fort/Ref/Will -->
+                    <div class="grid grid-cols-12 gap-1.5 items-center">
+                      <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="pf1eTouchAc"
+                        value="${escapeHtml(row.pf1eTouchAc || "")}" placeholder="Touch" title="Touch AC"
+                        class="col-span-2 px-1.5 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-sky-200" />
+                      <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="pf1eFlatFootedAc"
+                        value="${escapeHtml(row.pf1eFlatFootedAc || "")}" placeholder="FF AC" title="Flat-Footed AC"
+                        class="col-span-2 px-1.5 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-sky-200" />
+                      <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="pf1eCmd"
+                        value="${escapeHtml(row.pf1eCmd || "")}" placeholder="CMD" title="Combat Maneuver Defense"
+                        class="col-span-2 px-1.5 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-amber-200 font-semibold" />
+                      <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="pf1eSaves"
+                        value="${escapeHtml(row.pf1eSaves || "")}" placeholder="Fort/Ref/Will (+6/+4/+2)" title="Fortitude / Reflex / Will Saves"
+                        class="col-span-6 px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-slate-200" />
+                    </div>
+                  `
+                  : ""
+              }
+
+              ${
+                dndMode || pf1eMode
                   ? `
                     <div class="flex items-center justify-between gap-2 flex-wrap pt-1">
                       <div class="flex items-center gap-1">
@@ -569,12 +643,21 @@ function renderStandardCombatantList(list, listKey, isEnemy, dndMode) {
                           class="quick-hp-btn text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-200 border border-emerald-800/60">
                           +Heal
                         </button>
+                        ${
+                          pf1eMode
+                            ? `<button type="button" data-delay-delta="-1" data-delay-list="${listKey}" data-delay-idx="${idx}"
+                                title="Delay / Lower Initiative by 1"
+                                class="pf1e-delay-btn text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-950 text-amber-300 border border-slate-700">
+                                Delay -1
+                              </button>`
+                            : ""
+                        }
                       </div>
 
                       <select data-add-cond-list="${listKey}" data-add-cond-idx="${idx}"
                         class="add-5e-cond-select px-2 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-slate-300">
                         <option value="">+ Condition...</option>
-                        ${DND5E_CONDITIONS.map((c) => `<option value="${c}">${c}</option>`).join("")}
+                        ${conditionCatalog.map((c) => `<option value="${c}">${c}</option>`).join("")}
                       </select>
                     </div>
 
@@ -610,9 +693,7 @@ function renderStandardCombatantList(list, listKey, isEnemy, dndMode) {
 }
 
 /**
- * Renders the Daggerheart Combat Spotlight & GM Fear Tracker (no initiative rolls;
- * features GM Fear Pool 0–12, Battle Points Budget Calculator, Spotlight selector,
- * and PC/Adversary HP, Stress & Condition tracking).
+ * Renders the Daggerheart Combat Spotlight & GM Fear Tracker.
  */
 function renderDaggerheartSpotlightTracker(data, state) {
   const gmFear = Math.max(0, Math.min(12, Number(data.dhGmFear) ?? 2));
@@ -793,7 +874,7 @@ function renderDaggerheartSpotlightTracker(data, state) {
           ? `<div class="pt-3 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold text-emerald-400">Saved Daggerheart PCs (Ch. 9)</span>
+                  <span class="text-xs font-bold text-emerald-400">Saved Daggerheart PCs</span>
                   ${
                     savedChars.length > 0
                       ? `<button type="button" id="import-all-pcs-btn" class="text-[11px] bg-slate-800 text-emerald-300 px-2 py-0.5 rounded border border-slate-700">+ Import All (${savedChars.length})</button>`
@@ -812,7 +893,7 @@ function renderDaggerheartSpotlightTracker(data, state) {
                   .join("")}
               </div>
               <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
-                <span class="text-xs font-bold text-rose-400 block">Saved Adversaries (Ch. 4)</span>
+                <span class="text-xs font-bold text-rose-400 block">Saved Adversaries</span>
                 ${savedAdversaries
                   .map(
                     (en, idx) => `
@@ -922,7 +1003,7 @@ function renderDaggerheartCombatantList(list, listKey, isAdversary) {
   `;
 }
 
-function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, dhMode) {
+function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode) {
   const rerenderWithLocalData = () => {
     const tempEntity = existingDoc
       ? { ...existingDoc, systemData: data }
@@ -1075,8 +1156,8 @@ function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode
     });
   }
 
-  // D&D 5e Roster Importer & Quick HP/Condition Controls
-  if (dndMode) {
+  // D&D 5e & Pathfinder 1e Roster Importer, Delay/Ready & Quick HP/Condition Controls
+  if (dndMode || pf1eMode) {
     paneContainer.querySelector("#toggle-5e-importer-btn")?.addEventListener("click", () => {
       collectInitiativeForm(paneContainer, data);
       showImporterDrawer = !showImporterDrawer;
@@ -1088,11 +1169,18 @@ function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode
 
     const appendPcFromSheet = (ch) => {
       const emptyIdx = data.pcNpcs.findIndex((r) => !r.name && !r.initiative);
+      const savesStr = pf1eMode
+        ? [ch.pf1eFort, ch.pf1eRef, ch.pf1eWill].filter(Boolean).join("/")
+        : "";
       const row = {
         initiative: "",
         name: ch.characterName || "PC",
         passive: ch.passiveWisdom || "",
         ac: ch.armorClass || "",
+        pf1eTouchAc: pf1eMode ? ch.pf1eTouchAc || "" : "",
+        pf1eFlatFootedAc: pf1eMode ? ch.pf1eFlatFootedAc || "" : "",
+        pf1eCmd: pf1eMode ? ch.pf1eCmd || "" : "",
+        pf1eSaves: savesStr,
         hp: ch.hpCurrent || ch.hpMax || "",
         xp: "",
         conditions: [],
@@ -1131,11 +1219,18 @@ function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode
         if (!en) return;
         const hpFirstNum = String(en.hitPoints || "").match(/\d+/);
         const emptyIdx = data.enemies.findIndex((r) => !r.name && !r.initiative);
+        const savesStr = pf1eMode
+          ? [en.pf1eFort, en.pf1eRef, en.pf1eWill].filter(Boolean).join("/")
+          : "";
         const row = {
           initiative: "",
-          name: en.name || "Monster",
+          name: en.name || "Creature",
           passive: "",
           ac: String(en.armorClass || "").match(/\d+/)?.[0] || en.armorClass || "",
+          pf1eTouchAc: pf1eMode ? en.pf1eTouchAc || "" : "",
+          pf1eFlatFootedAc: pf1eMode ? en.pf1eFlatFootedAc || "" : "",
+          pf1eCmd: pf1eMode ? en.pf1eCmd || "" : "",
+          pf1eSaves: savesStr,
           hp: hpFirstNum ? hpFirstNum[0] : en.hitPoints || "",
           xp: en.challenge || "",
           conditions: [],
@@ -1166,6 +1261,20 @@ function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode
         const currentHp = parseInt(String(row.hp || "0").match(/-?\d+/)?.[0] || "0", 10);
         const nextHp = op === "dmg" ? Math.max(0, currentHp - amount) : currentHp + amount;
         row.hp = String(nextHp);
+        rerenderWithLocalData();
+      });
+    });
+
+    paneContainer.querySelectorAll(".pf1e-delay-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        collectInitiativeForm(paneContainer, data);
+        const delta = Number(btn.getAttribute("data-delay-delta")) || -1;
+        const listKey = btn.getAttribute("data-delay-list");
+        const idx = Number(btn.getAttribute("data-delay-idx"));
+        const row = data[listKey]?.[idx];
+        if (!row) return;
+        const curInit = parseFloat(row.initiative) || 0;
+        row.initiative = String(curInit + delta);
         rerenderWithLocalData();
       });
     });
