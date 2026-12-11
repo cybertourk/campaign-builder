@@ -3,7 +3,7 @@ RealmForge Dual-Theme Stylesheet: "Stone" (Dark) & "Parchment" (Light)
 Integrates GUI_Fantasy_RPG_Kit & Parchwood_UI_Kit with 9-slice frames,
 widescreen PC ergonomics, inner sheet sub-tabs, auto-grow inputs,
 mobile/tablet responsiveness, Print/PDF export, Smart Codex Linking,
-scannable sectional cards, and the Section Info ("i") glow & tutorial callouts.
+scannable sectional cards, Section Info ("i") glow, and Field Bookmarks.
 ============================================================================ */
 
 /* 1. Typography & Theme Tokens
@@ -1310,7 +1310,6 @@ border-color: rgba(139, 38, 29, 0.42) !important;
 color: #7c2218 !important;
 }
 
-/* DM Section Override Badges & Incomplete Step Pills */
 .rpg-override-pill {
 display: inline-flex;
 align-items: center;
@@ -1540,3 +1539,78 @@ html[data-theme="parchment"] .rpg-info-callout.is-below .rpg-info-callout-arrow 
 background: #fffdf8 !important;
 border-color: #8b261d !important;
 }
+
+/* 17. Universal Field Bookmarks & To-Do List Styling
+---------------------------------------------------------------------------- */
+.rpg-bookmark-float-pill {
+position: fixed;
+z-index: 46;
+display: inline-flex;
+align-items: center;
+gap: 0.3rem;
+padding: 0.25rem 0.65rem;
+border-radius: 999px;
+font-size: 0.7rem;
+font-weight: 700;
+color: #fef3c7;
+background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+border: 1px solid #fbbf24;
+box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+cursor: pointer;
+transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.rpg-bookmark-float-pill:hover {
+transform: translateY(-1px);
+filter: brightness(1.12);
+}
+
+html[data-theme="parchment"] .rpg-bookmark-float-pill {
+color: #ffffff !important;
+background: #8b261d !important;
+border-color: #5c1610 !important;
+}
+
+.rpg-field-bookmark-badge {
+display: inline-flex;
+align-items: center;
+gap: 0.3rem;
+margin-bottom: 0.35rem;
+padding: 0.18rem 0.55rem;
+border-radius: 999px;
+font-size: 0.68rem;
+font-weight: 700;
+color: #fde68a;
+background: rgba(146, 64, 14, 0.38);
+border: 1px solid rgba(251, 191, 36, 0.55);
+cursor: pointer;
+transition: filter 0.15s ease;
+}
+
+.rpg-field-bookmark-badge:hover {
+filter: brightness(1.15);
+}
+
+html[data-theme="parchment"] .rpg-field-bookmark-badge {
+color: #7c2218 !important;
+background: #fef3c7 !important;
+border-color: rgba(139, 38, 29, 0.45) !important;
+}
+
+@keyframes rpgBookmarkTargetFlash {
+0% {
+box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.95);
+}
+35% {
+box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.75), 0 0 24px rgba(251, 191, 36, 0.45);
+}
+100% {
+box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+}
+}
+
+.rpg-bookmark-flash {
+border-radius: 0.75rem;
+animation: rpgBookmarkTargetFlash 2.2s ease-out;
+}
+
