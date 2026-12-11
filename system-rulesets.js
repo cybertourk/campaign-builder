@@ -1,7 +1,8 @@
 // system-rulesets.js
-// Central ruleset registry and D&D 5e mechanics helper module for RealmForge.
-// Provides ability modifier math, skill/save bonus calculation, encounter XP difficulty
-// thresholds, condition lists, item rarities, spell metadata, and 5e travel rules.
+// Central ruleset registry and mechanics helper module for RealmForge.
+// Supports System-Agnostic, D&D 5e, Pathfinder 1st Edition (PF1e), and Daggerheart:
+// ability modifier math, skill/save bonus calculation, encounter XP/CR difficulty
+// thresholds, condition lists, item rarities/slots, spell metadata, and travel rules.
 
 export const RULESET_DEFINITIONS = {
   generic: {
@@ -18,6 +19,14 @@ export const RULESET_DEFINITIONS = {
     available: true,
     description:
       "Auto-calculated modifiers & skills, Spell Slots (1–9), Attunement, 5e Monster Statblocks, Condition pills, Party/Monster combat importer, Encounter XP meter, and 5e Travel Pace."
+  },
+  pf1e: {
+    id: "pf1e",
+    label: "Pathfinder 1e",
+    shortLabel: "PF1e d20",
+    available: true,
+    description:
+      "Full Pathfinder 1st Edition support: Normal/Touch/Flat-Footed AC, BAB, CMB/CMD, Fort/Ref/Will saves, Skill Ranks + Class Skill +3 bonuses, Body Slots, Levels 0–9 Spells, PF1e Monster Statblocks & APL/CR Encounter Math."
   },
   daggerheart: {
     id: "daggerheart",
@@ -42,6 +51,12 @@ export function isDnd5e(stateOrSystem) {
   return sys?.templateType === "dnd5e";
 }
 
+export function isPf1e(stateOrSystem) {
+  if (!stateOrSystem) return false;
+  const sys = stateOrSystem.activeSystem ? stateOrSystem.activeSystem : stateOrSystem;
+  return sys?.templateType === "pf1e";
+}
+
 export function isDaggerheart(stateOrSystem) {
   if (!stateOrSystem) return false;
   const sys = stateOrSystem.activeSystem ? stateOrSystem.activeSystem : stateOrSystem;
@@ -53,7 +68,7 @@ export function getRulesetLabel(templateType) {
 }
 
 // ============================================================================
-// 1. D&D 5E ABILITY SCORE, BONUS & LEVEL MATH
+// 1. D20 ABILITY SCORE, BONUS & LEVEL MATH (D&D 5E & PATHFINDER 1E)
 // ============================================================================
 
 /**
@@ -205,7 +220,6 @@ export const DND5E_CR_TO_XP = {
   "30": 155000
 };
 
-// DMG XP Thresholds per Character Level (Levels 1–20): [Easy, Medium, Hard, Deadly]
 const LEVEL_XP_THRESHOLDS = {
   1: [25, 50, 75, 100],
   2: [50, 100, 150, 200],
@@ -229,27 +243,21 @@ const LEVEL_XP_THRESHOLDS = {
   20: [2800, 5700, 8500, 12700]
 };
 
-/**
- * Extracts XP from a challenge string such as "CR 4 (1,100 XP)", "1100", or "CR 1/2".
- */
 export function parseEnemyXp(challengeOrXp) {
   if (!challengeOrXp) return 0;
   const str = String(challengeOrXp).trim();
 
-  // Check for explicit XP mention like "(1,100 XP)" or "450 xp"
   const xpMatch = str.match(/([\d,]+)\s*xp/i);
   if (xpMatch) {
     const val = parseInt(xpMatch[1].replace(/,/g, ""), 10);
     return isNaN(val) ? 0 : val;
   }
 
-  // Check for CR fraction or number like "CR 1/4" or "CR 5"
   const crMatch = str.match(/cr\s*(1\/8|1\/4|1\/2|\d+)/i);
   if (crMatch && DND5E_CR_TO_XP[crMatch[1]] !== undefined) {
     return DND5E_CR_TO_XP[crMatch[1]];
   }
 
-  // If plain number >= 10, treat directly as XP; if <= 30, look up CR
   const plainNum = parseInt(str.replace(/,/g, ""), 10);
   if (!isNaN(plainNum)) {
     if (plainNum >= 10 && plainNum !== 10 && plainNum > 30) return plainNum;
@@ -262,9 +270,6 @@ export function parseEnemyXp(challengeOrXp) {
   return 0;
 }
 
-/**
- * Calculates DMG 5e encounter XP & difficulty rating for a list of party levels and enemy XPs.
- */
 export function calculate5eEncounterDifficulty(partyLevels = [], enemyXpValues = []) {
   const validEnemies = enemyXpValues.filter((x) => Number(x) > 0);
   const count = validEnemies.length;
@@ -351,7 +356,305 @@ export const DND5E_EXHAUSTION_LEVELS = [
 ];
 
 // ============================================================================
-// 5. DAGGERHEART CONSTANTS, TRAITS, DOMAINS & BATTLE POINTS CALCULATOR
+// 5. PATHFINDER 1ST EDITION (PF1E) CONSTANTS, SKILLS, SLOTS & CR/APL MATH
+// ============================================================================
+
+export const PF1E_CREATURE_SIZES = [
+  "Fine",
+  "Diminutive",
+  "Tiny",
+  "Small",
+  "Medium",
+  "Large",
+  "Huge",
+  "Gargantuan",
+  "Colossal"
+];
+
+export const PF1E_SIZE_MODIFIERS = {
+  Fine: { acAtk: 8, cmbCmd: -8, stealth: 16 },
+  Diminutive: { acAtk: 4, cmbCmd: -4, stealth: 12 },
+  Tiny: { acAtk: 2, cmbCmd: -2, stealth: 8 },
+  Small: { acAtk: 1, cmbCmd: -1, stealth: 4 },
+  Medium: { acAtk: 0, cmbCmd: 0, stealth: 0 },
+  Large: { acAtk: -1, cmbCmd: 1, stealth: -4 },
+  Huge: { acAtk: -2, cmbCmd: 2, stealth: -8 },
+  Gargantuan: { acAtk: -4, cmbCmd: 4, stealth: -12 },
+  Colossal: { acAtk: -8, cmbCmd: 8, stealth: -16 }
+};
+
+export const PF1E_SKILLS = [
+  { key: "acrobatics", label: "Acrobatics", stat: "DEX", statKey: "dexterity", trainedOnly: false, acp: true },
+  { key: "appraise", label: "Appraise", stat: "INT", statKey: "intelligence", trainedOnly: false, acp: false },
+  { key: "bluff", label: "Bluff", stat: "CHA", statKey: "charisma", trainedOnly: false, acp: false },
+  { key: "climb", label: "Climb", stat: "STR", statKey: "strength", trainedOnly: false, acp: true },
+  { key: "craft", label: "Craft", stat: "INT", statKey: "intelligence", trainedOnly: false, acp: false },
+  { key: "diplomacy", label: "Diplomacy", stat: "CHA", statKey: "charisma", trainedOnly: false, acp: false },
+  { key: "disableDevice", label: "Disable Device", stat: "DEX", statKey: "dexterity", trainedOnly: true, acp: true },
+  { key: "disguise", label: "Disguise", stat: "CHA", statKey: "charisma", trainedOnly: false, acp: false },
+  { key: "escapeArtist", label: "Escape Artist", stat: "DEX", statKey: "dexterity", trainedOnly: false, acp: true },
+  { key: "fly", label: "Fly", stat: "DEX", statKey: "dexterity", trainedOnly: false, acp: true },
+  { key: "handleAnimal", label: "Handle Animal", stat: "CHA", statKey: "charisma", trainedOnly: true, acp: false },
+  { key: "heal", label: "Heal", stat: "WIS", statKey: "wisdom", trainedOnly: false, acp: false },
+  { key: "intimidate", label: "Intimidate", stat: "CHA", statKey: "charisma", trainedOnly: false, acp: false },
+  { key: "knowledgeArcana", label: "Knowledge (Arcana)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeDungeoneering", label: "Knowledge (Dungeoneering)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeEngineering", label: "Knowledge (Engineering)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeGeography", label: "Knowledge (Geography)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeHistory", label: "Knowledge (History)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeLocal", label: "Knowledge (Local)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeNature", label: "Knowledge (Nature)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeNobility", label: "Knowledge (Nobility)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgePlanes", label: "Knowledge (Planes)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "knowledgeReligion", label: "Knowledge (Religion)", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "linguistics", label: "Linguistics", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "perception", label: "Perception", stat: "WIS", statKey: "wisdom", trainedOnly: false, acp: false },
+  { key: "perform", label: "Perform", stat: "CHA", statKey: "charisma", trainedOnly: false, acp: false },
+  { key: "profession", label: "Profession", stat: "WIS", statKey: "wisdom", trainedOnly: true, acp: false },
+  { key: "ride", label: "Ride", stat: "DEX", statKey: "dexterity", trainedOnly: false, acp: true },
+  { key: "senseMotive", label: "Sense Motive", stat: "WIS", statKey: "wisdom", trainedOnly: false, acp: false },
+  { key: "sleightOfHand", label: "Sleight of Hand", stat: "DEX", statKey: "dexterity", trainedOnly: true, acp: true },
+  { key: "spellcraft", label: "Spellcraft", stat: "INT", statKey: "intelligence", trainedOnly: true, acp: false },
+  { key: "stealth", label: "Stealth", stat: "DEX", statKey: "dexterity", trainedOnly: false, acp: true },
+  { key: "survival", label: "Survival", stat: "WIS", statKey: "wisdom", trainedOnly: false, acp: false },
+  { key: "swim", label: "Swim", stat: "STR", statKey: "strength", trainedOnly: false, acp: true },
+  { key: "useMagicDevice", label: "Use Magic Device", stat: "CHA", statKey: "charisma", trainedOnly: true, acp: false }
+];
+
+export const PF1E_BODY_SLOTS = [
+  "Head",
+  "Headband",
+  "Eyes",
+  "Shoulders",
+  "Neck",
+  "Chest",
+  "Body",
+  "Armor",
+  "Belt",
+  "Wrists",
+  "Hands",
+  "Ring (Left)",
+  "Ring (Right)",
+  "Feet",
+  "Slotless / Wondrous"
+];
+
+export const PF1E_SPELL_LEVELS = [
+  "0-Level (Cantrip/Orison)",
+  "1st Level",
+  "2nd Level",
+  "3rd Level",
+  "4th Level",
+  "5th Level",
+  "6th Level",
+  "7th Level",
+  "8th Level",
+  "9th Level"
+];
+
+export const PF1E_CONDITIONS = [
+  "Bleed",
+  "Blinded",
+  "Confused",
+  "Cowering",
+  "Dazed",
+  "Dazzled",
+  "Deafened",
+  "Entangled",
+  "Exhausted",
+  "Fascinated",
+  "Fatigued",
+  "Flat-Footed",
+  "Frightened",
+  "Grappled",
+  "Helpless",
+  "Incorporeal",
+  "Invisible",
+  "Nauseated",
+  "Panicked",
+  "Paralyzed",
+  "Petrified",
+  "Pinned",
+  "Prone",
+  "Shaken",
+  "Sickened",
+  "Staggered",
+  "Stunned",
+  "Unconscious"
+];
+
+export const PF1E_CR_TO_XP = {
+  "1/8": 50,
+  "1/6": 65,
+  "1/4": 100,
+  "1/3": 135,
+  "1/2": 200,
+  "1": 400,
+  "2": 600,
+  "3": 800,
+  "4": 1200,
+  "5": 1600,
+  "6": 2400,
+  "7": 3200,
+  "8": 4800,
+  "9": 6400,
+  "10": 9600,
+  "11": 12800,
+  "12": 19200,
+  "13": 25600,
+  "14": 38400,
+  "15": 51200,
+  "16": 76800,
+  "17": 102400,
+  "18": 153600,
+  "19": 204800,
+  "20": 307200,
+  "21": 409600,
+  "22": 614400,
+  "23": 819200,
+  "24": 1228800,
+  "25": 1638400
+};
+
+const PF1E_XP_TO_CR_TABLE = [
+  { cr: "1/8", xp: 50 },
+  { cr: "1/6", xp: 65 },
+  { cr: "1/4", xp: 100 },
+  { cr: "1/3", xp: 135 },
+  { cr: "1/2", xp: 200 },
+  { cr: "1", xp: 400 },
+  { cr: "2", xp: 600 },
+  { cr: "3", xp: 800 },
+  { cr: "4", xp: 1200 },
+  { cr: "5", xp: 1600 },
+  { cr: "6", xp: 2400 },
+  { cr: "7", xp: 3200 },
+  { cr: "8", xp: 4800 },
+  { cr: "9", xp: 6400 },
+  { cr: "10", xp: 9600 },
+  { cr: "11", xp: 12800 },
+  { cr: "12", xp: 19200 },
+  { cr: "13", xp: 25600 },
+  { cr: "14", xp: 38400 },
+  { cr: "15", xp: 51200 },
+  { cr: "16", xp: 76800 },
+  { cr: "17", xp: 102400 },
+  { cr: "18", xp: 153600 },
+  { cr: "19", xp: 204800 },
+  { cr: "20", xp: 307200 }
+];
+
+/**
+ * Extracts XP from a Pathfinder 1e CR string like "CR 4 (1,200 XP)", "CR 1/2", or "1600".
+ */
+export function parsePf1eCrXp(challengeOrXp) {
+  if (!challengeOrXp) return 0;
+  const str = String(challengeOrXp).trim();
+
+  const xpMatch = str.match(/([\d,]+)\s*xp/i);
+  if (xpMatch) {
+    const val = parseInt(xpMatch[1].replace(/,/g, ""), 10);
+    return isNaN(val) ? 0 : val;
+  }
+
+  const crMatch = str.match(/cr\s*(1\/8|1\/6|1\/4|1\/3|1\/2|\d+)/i);
+  if (crMatch && PF1E_CR_TO_XP[crMatch[1]] !== undefined) {
+    return PF1E_CR_TO_XP[crMatch[1]];
+  }
+
+  if (PF1E_CR_TO_XP[str] !== undefined) {
+    return PF1E_CR_TO_XP[str];
+  }
+
+  const plainNum = parseInt(str.replace(/,/g, ""), 10);
+  if (!isNaN(plainNum)) {
+    if (plainNum > 25) return plainNum;
+    if (PF1E_CR_TO_XP[String(plainNum)] !== undefined) {
+      return PF1E_CR_TO_XP[String(plainNum)];
+    }
+    return plainNum;
+  }
+
+  return 0;
+}
+
+/**
+ * Computes Pathfinder 1e Average Party Level (APL), Total XP, Effective Encounter CR,
+ * and Difficulty Rating (Easy, Average, Challenging, Hard, Epic).
+ */
+export function calculatePf1eEncounterDifficulty(partyLevels = [], enemyXpValues = []) {
+  const validEnemies = enemyXpValues.filter((x) => Number(x) > 0);
+  const totalXp = validEnemies.reduce((sum, x) => sum + Number(x), 0);
+
+  const validLevels = partyLevels
+    .map((l) => Math.max(1, Math.min(20, Number(l) || 0)))
+    .filter((l) => l >= 1);
+
+  let apl = 0;
+  if (validLevels.length > 0) {
+    const avg = validLevels.reduce((s, l) => s + l, 0) / validLevels.length;
+    apl = Math.round(avg);
+    if (validLevels.length <= 3) apl = Math.max(1, apl - 1);
+    else if (validLevels.length >= 6) apl = apl + 1;
+  }
+
+  let effectiveCr = "—";
+  let effectiveCrNum = 0;
+  if (totalXp > 0) {
+    let best = PF1E_XP_TO_CR_TABLE[0];
+    for (const row of PF1E_XP_TO_CR_TABLE) {
+      if (totalXp >= row.xp) {
+        best = row;
+      }
+    }
+    effectiveCr = best.cr;
+    effectiveCrNum = best.cr.includes("/") ? 0.5 : parseInt(best.cr, 10) || 1;
+  }
+
+  let difficulty = "No Enemies";
+  if (validEnemies.length > 0 && validLevels.length === 0) {
+    difficulty = "Set Party Levels";
+  } else if (validEnemies.length > 0) {
+    const diffDelta = effectiveCrNum - apl;
+    if (diffDelta <= -1) difficulty = "Easy";
+    else if (diffDelta === 0) difficulty = "Average";
+    else if (diffDelta === 1) difficulty = "Challenging";
+    else if (diffDelta === 2) difficulty = "Hard";
+    else difficulty = "Epic";
+  }
+
+  return {
+    apl,
+    totalXp,
+    effectiveCr,
+    difficulty,
+    partySize: validLevels.length
+  };
+}
+
+export const PF1E_OVERLAND_MOVEMENT = [
+  { speed: "15 ft.", walkHour: "1-1/2 miles", walkDay: "12 miles", hustleHour: "3 miles" },
+  { speed: "20 ft.", walkHour: "2 miles", walkDay: "16 miles", hustleHour: "4 miles" },
+  { speed: "30 ft.", walkHour: "3 miles", walkDay: "24 miles", hustleHour: "6 miles" },
+  { speed: "40 ft.", walkHour: "4 miles", walkDay: "32 miles", hustleHour: "8 miles" },
+  { speed: "50 ft.", walkHour: "5 miles", walkDay: "40 miles", hustleHour: "10 miles" },
+  { speed: "60 ft.", walkHour: "6 miles", walkDay: "48 miles", hustleHour: "12 miles" }
+];
+
+export const PF1E_TERRAIN_MODIFIERS = [
+  { terrain: "Desert, sandy", highway: "×1", roadTrail: "×1/2", trackless: "×1/2" },
+  { terrain: "Forest", highway: "×1", roadTrail: "×1", trackless: "×1/2" },
+  { terrain: "Hills", highway: "×1", roadTrail: "×3/4", trackless: "×1/2" },
+  { terrain: "Jungle", highway: "×1", roadTrail: "×3/4", trackless: "×1/4" },
+  { terrain: "Moor", highway: "×1", roadTrail: "×1", trackless: "×3/4" },
+  { terrain: "Mountains", highway: "×3/4", roadTrail: "×3/4", trackless: "×1/2" },
+  { terrain: "Plains", highway: "×1", roadTrail: "×1", trackless: "×3/4" },
+  { terrain: "Swamp", highway: "×1", roadTrail: "×3/4", trackless: "×1/2" },
+  { terrain: "Tundra, frozen", highway: "×1", roadTrail: "×3/4", trackless: "×3/4" }
+];
+
+// ============================================================================
+// 6. DAGGERHEART CONSTANTS, TRAITS, DOMAINS & BATTLE POINTS CALCULATOR
 // ============================================================================
 
 export const DAGGERHEART_TRAITS = [
@@ -547,7 +850,7 @@ export function calculateDaggerheartBattlePoints(pcCount = 4, adversaries = []) 
 }
 
 // ============================================================================
-// 6. DAGGERHEART CAMPAIGN FRAME SCAFFOLDS (CUSTOM + CORE RULEBOOK INSPIRATIONS)
+// 7. DAGGERHEART CAMPAIGN FRAME SCAFFOLDS (CUSTOM + CORE RULEBOOK INSPIRATIONS)
 // ============================================================================
 
 export const DAGGERHEART_CAMPAIGN_FRAMES = [
