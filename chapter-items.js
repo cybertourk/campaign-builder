@@ -1,15 +1,18 @@
 // chapter-items.js
-// Dedicated interactive workbook for Chapter 8: Item List.
-// Includes Items, Armor List, Weapon List, Spell / Domain Card List, and ruleset-aware
-// metadata for both D&D 5e and Daggerheart (Tiers 1–4, Range Bands, Thresholds, Domain Cards).
+// Dedicated interactive workbook for Phase III: Vault of Treasures (Item List).
+// Supports Universal Core, D&D 5e, Pathfinder 1st Edition (Body Slots, Caster Level,
+// Aura, Critical Ranges, Max Dex/ACP/Spell Failure, Spell Saves & SR), and Daggerheart.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
   isDnd5e,
+  isPf1e,
   isDaggerheart,
   DND5E_RARITIES,
   DND5E_SPELL_SCHOOLS,
   DND5E_SPELL_LEVELS,
+  PF1E_BODY_SLOTS,
+  PF1E_SPELL_LEVELS,
   DAGGERHEART_TIERS,
   DAGGERHEART_RANGE_BANDS,
   DAGGERHEART_DOMAINS,
@@ -42,6 +45,7 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
   }
 
   const dndMode = isDnd5e(state);
+  const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
   const existingDoc = state.entities.find((e) => e.type === "item-list");
   const data = {
@@ -61,6 +65,14 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
       ? "Domain Cards & Grimoires"
       : currentSection.label;
 
+  const rulesetBadge = dhMode
+    ? " • Daggerheart"
+    : pf1eMode
+    ? " • Pathfinder 1e"
+    : dndMode
+    ? " • D&D 5e"
+    : "";
+
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-800">
@@ -72,13 +84,15 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(sectionDisplayLabel)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Phase III • Vault of Treasures${dhMode ? " • Daggerheart" : dndMode ? " • D&D 5e" : ""}
+              Phase III • Vault of Treasures${rulesetBadge}
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
             ${
               dhMode
                 ? "Catalog Daggerheart gear, Tier 1–4 armor with Base Thresholds, Trait & Range Band weapons, and Domain Cards."
+                : pf1eMode
+                ? "Catalog Pathfinder 1e magic items (Aura, CL, Slot, Price), armor (Max Dex, ACP, Spell Failure %), weapons (Crit range/mult, Qualities), and spells (Levels 0–9, Save, SR)."
                 : `Catalog custom items, armor, weapons, and spells with ${dndMode ? "5e rarity, attunement, spell schools/components, and" : "stats, descriptions, and"} artwork previews.`
             }
           </p>
@@ -97,11 +111,10 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
 
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
-      ${renderItemsTabContent(activeItemsTab, data, dndMode, dhMode)}
+      ${renderItemsTabContent(activeItemsTab, data, dndMode, pf1eMode, dhMode)}
     </div>
   `;
 
-  // Preserve unsaved edits in memory when switching vertical sections
   const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="item-list"]');
   sidebarSectionBtns.forEach((btn) => {
     btn.addEventListener(
@@ -116,7 +129,6 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
     );
   });
 
-  // Unsaved indicator
   const statusEl = paneContainer.querySelector("#items-save-status");
   paneContainer.querySelectorAll("input, textarea, select").forEach((el) => {
     const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
@@ -127,10 +139,9 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
   });
 
   if (activeItemsTab !== "misc-notes") {
-    wireItemListControls(paneContainer, state, existingDoc, data, activeItemsTab, dhMode);
+    wireItemListControls(paneContainer, state, existingDoc, data, activeItemsTab, pf1eMode, dhMode);
   }
 
-  // Save to Firestore
   paneContainer.querySelector("#save-items-btn").addEventListener("click", async () => {
     collectItemsForm(paneContainer, data);
     statusEl.textContent = "Saving...";
@@ -169,16 +180,16 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderItemsTabContent(tabId, data, dndMode, dhMode) {
+function renderItemsTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
   switch (tabId) {
     case "general-items":
-      return renderGeneralItemsSection(data.items, dndMode);
+      return renderGeneralItemsSection(data.items, dndMode, pf1eMode);
     case "armor-list":
-      return renderArmorSection(data.armor, dndMode, dhMode);
+      return renderArmorSection(data.armor, dndMode, pf1eMode, dhMode);
     case "weapon-list":
-      return renderWeaponsSection(data.weapons, dndMode, dhMode);
+      return renderWeaponsSection(data.weapons, dndMode, pf1eMode, dhMode);
     case "spell-list":
-      return renderSpellsSection(data.spells, dndMode, dhMode);
+      return renderSpellsSection(data.spells, dndMode, pf1eMode, dhMode);
     case "misc-notes":
       return `
         <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
@@ -223,7 +234,41 @@ function renderRarityAttuneRow(listKey, idx, entry) {
   `;
 }
 
-function renderGeneralItemsSection(items, dndMode) {
+function renderPf1eMagicItemMetaRow(listKey, idx, entry) {
+  return `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-2.5">
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Price (gp)</label>
+        <input type="text" data-list-key="${listKey}" data-row-idx="${idx}" data-row-field="pf1ePrice"
+          value="${escapeHtml(entry.pf1ePrice || "")}" placeholder="4,000 gp"
+          class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-amber-300" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Body Slot</label>
+        <select data-list-key="${listKey}" data-row-idx="${idx}" data-row-field="pf1eSlot"
+          class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white">
+          ${PF1E_BODY_SLOTS.map(
+            (sl) => `<option value="${sl}" ${(entry.pf1eSlot || "Slotless / Wondrous") === sl ? "selected" : ""}>${sl}</option>`
+          ).join("")}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Caster Level</label>
+        <input type="text" data-list-key="${listKey}" data-row-idx="${idx}" data-row-field="pf1eCasterLevel"
+          value="${escapeHtml(entry.pf1eCasterLevel || "")}" placeholder="CL 8th"
+          class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-purple-300" />
+      </div>
+      <div>
+        <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Aura</label>
+        <input type="text" data-list-key="${listKey}" data-row-idx="${idx}" data-row-field="pf1eAura"
+          value="${escapeHtml(entry.pf1eAura || "")}" placeholder="moderate transmutation"
+          class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+      </div>
+    </div>
+  `;
+}
+
+function renderGeneralItemsSection(items, dndMode, pf1eMode) {
   return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
@@ -254,18 +299,21 @@ function renderGeneralItemsSection(items, dndMode) {
                     <div>
                       <label class="block text-xs font-semibold text-slate-300 mb-1">Name</label>
                       <input type="text" data-list-key="items" data-row-idx="${idx}" data-row-field="name" value="${escapeHtml(item.name || "")}"
-                        placeholder="e.g., Lantern of Revealing"
+                        placeholder="${pf1eMode ? "e.g., Belt of Giant Strength +2" : "e.g., Lantern of Revealing"}"
                         class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm font-semibold text-white focus:outline-none focus:border-indigo-500" />
                     </div>
                     ${dndMode ? renderRarityAttuneRow("items", idx, item) : ""}
                     ${renderInlineImageControl("items", idx, item.imageUrl)}
                   </div>
 
-                  <div class="md:col-span-8">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Description</label>
-                    <textarea data-list-key="items" data-row-idx="${idx}" data-row-field="description" rows="6"
-                      placeholder="Properties, charges, activation trigger, lore, and value..."
-                      class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(item.description || "")}</textarea>
+                  <div class="md:col-span-8 space-y-3">
+                    ${pf1eMode ? renderPf1eMagicItemMetaRow("items", idx, item) : ""}
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-300 mb-1">Description</label>
+                      <textarea data-list-key="items" data-row-idx="${idx}" data-row-field="description" rows="6"
+                        placeholder="Properties, charges, activation trigger, construction requirements, lore, and value..."
+                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(item.description || "")}</textarea>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -278,12 +326,20 @@ function renderGeneralItemsSection(items, dndMode) {
   `;
 }
 
-function renderArmorSection(armorList, dndMode, dhMode) {
+function renderArmorSection(armorList, dndMode, pf1eMode, dhMode) {
   return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
         <h3 class="text-sm font-bold text-white">Armor List</h3>
-        <p class="text-xs text-slate-400">${dhMode ? "Track Daggerheart armor Base Thresholds (Major / Severe), Base Armor Score, Tier, and Features." : "Track armor pieces, shields, AC bonuses, cost, and artwork."}</p>
+        <p class="text-xs text-slate-400">
+          ${
+            dhMode
+              ? "Track Daggerheart armor Base Thresholds (Major / Severe), Base Armor Score, Tier, and Features."
+              : pf1eMode
+              ? "Track Pathfinder 1e armor & shields with Armor Bonus, Max Dex Bonus, Armor Check Penalty (ACP), Arcane Spell Failure %, and Price."
+              : "Track armor pieces, shields, AC bonuses, cost, and artwork."
+          }
+        </p>
       </div>
       <button type="button" id="add-entry-row-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
         <i data-lucide="plus" class="w-4 h-4"></i> Add Armor
@@ -306,24 +362,51 @@ function renderArmorSection(armorList, dndMode, dhMode) {
 
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div class="sm:col-span-6">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Armor Name &amp; Tier" : "Name / Type"}</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Armor Name &amp; Tier" : "Name / Category"}</label>
                     <input type="text" data-list-key="armor" data-row-idx="${idx}" data-row-field="nameLevel" value="${escapeHtml(arm.nameLevel || "")}"
-                      placeholder="${dhMode ? "e.g., Runed Chainmail (Tier 2)" : "e.g., Mithral Breastplate (Medium)"}"
+                      placeholder="${dhMode ? "e.g., Runed Chainmail (Tier 2)" : pf1eMode ? "e.g., +1 Mithral Breastplate (Medium)" : "e.g., Mithral Breastplate (Medium)"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm font-semibold text-white focus:outline-none focus:border-indigo-500" />
                   </div>
                   <div class="sm:col-span-3">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Base Armor Score" : "AC / Defense"}</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Base Armor Score" : pf1eMode ? "Armor / Shield Bonus" : "AC / Defense"}</label>
                     <input type="text" data-list-key="armor" data-row-idx="${idx}" data-row-field="ac" value="${escapeHtml(arm.ac || "")}"
-                      placeholder="${dhMode ? "e.g., 4" : "e.g., 14 + Dex (max 2)"}"
+                      placeholder="${dhMode ? "e.g., 4" : pf1eMode ? "+7" : "e.g., 14 + Dex (max 2)"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-emerald-300 focus:outline-none focus:border-indigo-500" />
                   </div>
                   <div class="sm:col-span-3">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Base Thresholds (Major/Severe)" : "Cost"}</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Base Thresholds (Major/Severe)" : "Price / Cost"}</label>
                     <input type="text" data-list-key="armor" data-row-idx="${idx}" data-row-field="cost" value="${escapeHtml(arm.cost || "")}"
-                      placeholder="${dhMode ? "e.g., 7 / 15" : "e.g., 400 gp"}"
+                      placeholder="${dhMode ? "e.g., 7 / 15" : pf1eMode ? "5,200 gp" : "e.g., 400 gp"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-amber-300 focus:outline-none focus:border-indigo-500" />
                   </div>
                 </div>
+
+                ${
+                  pf1eMode
+                    ? `
+                      <div class="grid grid-cols-3 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-2.5">
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Max Dex Bonus</label>
+                          <input type="text" data-list-key="armor" data-row-idx="${idx}" data-row-field="pf1eMaxDex"
+                            value="${escapeHtml(arm.pf1eMaxDex || "")}" placeholder="+5"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white text-center" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Armor Check Penalty</label>
+                          <input type="text" data-list-key="armor" data-row-idx="${idx}" data-row-field="pf1eAcp"
+                            value="${escapeHtml(arm.pf1eAcp || "")}" placeholder="-1"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-rose-300 text-center" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Arcane Spell Failure</label>
+                          <input type="text" data-list-key="armor" data-row-idx="${idx}" data-row-field="pf1eSpellFailure"
+                            value="${escapeHtml(arm.pf1eSpellFailure || "")}" placeholder="15%"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-purple-300 text-center" />
+                        </div>
+                      </div>
+                    `
+                    : ""
+                }
 
                 ${dndMode ? renderRarityAttuneRow("armor", idx, arm) : ""}
 
@@ -334,7 +417,7 @@ function renderArmorSection(armorList, dndMode, dhMode) {
                   <div class="md:col-span-8">
                     <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Armor Feature &amp; Notes" : "Description &amp; Properties"}</label>
                     <textarea data-list-key="armor" data-row-idx="${idx}" data-row-field="description" rows="4"
-                      placeholder="${dhMode ? "e.g., Flexible (+1 to Evasion), Heavy (-1 to Agility), or warded runes..." : "Stealth disadvantage, strength requirement, resistances, or magical properties..."}"
+                      placeholder="${dhMode ? "e.g., Flexible (+1 to Evasion), Heavy (-1 to Agility), or warded runes..." : "Speed reduction, weight, resistances, or magical enhancements..."}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(arm.description || "")}</textarea>
                   </div>
                 </div>
@@ -348,12 +431,20 @@ function renderArmorSection(armorList, dndMode, dhMode) {
   `;
 }
 
-function renderWeaponsSection(weaponList, dndMode, dhMode) {
+function renderWeaponsSection(weaponList, dndMode, pf1eMode, dhMode) {
   return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
         <h3 class="text-sm font-bold text-white">Weapon List</h3>
-        <p class="text-xs text-slate-400">${dhMode ? "Catalog Primary & Secondary weapons with Trait, Range Band (Melee–Very Far), Damage Dice & Type (phy/mag), and Features." : "Catalog melee, ranged, and enchanted weapons with damage, properties, and artwork."}</p>
+        <p class="text-xs text-slate-400">
+          ${
+            dhMode
+              ? "Catalog Primary & Secondary weapons with Trait, Range Band (Melee–Very Far), Damage Dice & Type (phy/mag), and Features."
+              : pf1eMode
+              ? "Catalog Pathfinder 1e weapons with Damage, Critical Range & Multiplier (19–20/×2), Damage Type (B/P/S), Range, and Special Qualities."
+              : "Catalog melee, ranged, and enchanted weapons with damage, properties, and artwork."
+          }
+        </p>
       </div>
       <button type="button" id="add-entry-row-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
         <i data-lucide="plus" class="w-4 h-4"></i> Add Weapon
@@ -378,16 +469,49 @@ function renderWeaponsSection(weaponList, dndMode, dhMode) {
                   <div class="sm:col-span-8">
                     <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Weapon Name &amp; Tier" : "Name / Category"}</label>
                     <input type="text" data-list-key="weapons" data-row-idx="${idx}" data-row-field="nameLevel" value="${escapeHtml(wpn.nameLevel || "")}"
-                      placeholder="${dhMode ? "e.g., Gilded Longbow (Tier 2 Primary)" : "e.g., Sunforged Longsword +1 (Martial Melee)"}"
+                      placeholder="${dhMode ? "e.g., Gilded Longbow (Tier 2 Primary)" : pf1eMode ? "e.g., +1 Keen Falchion (Two-Handed Martial)" : "e.g., Sunforged Longsword +1 (Martial Melee)"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm font-semibold text-white focus:outline-none focus:border-indigo-500" />
                   </div>
                   <div class="sm:col-span-4">
                     <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Damage Dice &amp; Type" : "Damage"}</label>
                     <input type="text" data-list-key="weapons" data-row-idx="${idx}" data-row-field="damage" value="${escapeHtml(wpn.damage || "")}"
-                      placeholder="${dhMode ? "e.g., d8+3 phy / d10 mag" : "e.g., 1d8 + 1 slashing + 1d4 fire"}"
+                      placeholder="${dhMode ? "e.g., d8+3 phy / d10 mag" : pf1eMode ? "2d4+1" : "e.g., 1d8 + 1 slashing + 1d4 fire"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-rose-300 focus:outline-none focus:border-indigo-500" />
                   </div>
                 </div>
+
+                ${
+                  pf1eMode
+                    ? `
+                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-2.5">
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Critical</label>
+                          <input type="text" data-list-key="weapons" data-row-idx="${idx}" data-row-field="pf1eCrit"
+                            value="${escapeHtml(wpn.pf1eCrit || "")}" placeholder="15–20/×2"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-amber-300 text-center" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Damage Type</label>
+                          <input type="text" data-list-key="weapons" data-row-idx="${idx}" data-row-field="pf1eDmgType"
+                            value="${escapeHtml(wpn.pf1eDmgType || "")}" placeholder="S (Slashing)"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white text-center" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Range Increment</label>
+                          <input type="text" data-list-key="weapons" data-row-idx="${idx}" data-row-field="pf1eRange"
+                            value="${escapeHtml(wpn.pf1eRange || "")}" placeholder="Melee / 110 ft."
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white text-center" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Price</label>
+                          <input type="text" data-list-key="weapons" data-row-idx="${idx}" data-row-field="pf1ePrice"
+                            value="${escapeHtml(wpn.pf1ePrice || "")}" placeholder="8,375 gp"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-amber-300 text-center" />
+                        </div>
+                      </div>
+                    `
+                    : ""
+                }
 
                 ${
                   dhMode
@@ -432,9 +556,9 @@ function renderWeaponsSection(weaponList, dndMode, dhMode) {
                     ${renderInlineImageControl("weapons", idx, wpn.imageUrl)}
                   </div>
                   <div class="md:col-span-8">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Weapon Feature &amp; Lore" : "Description &amp; Properties"}</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Weapon Feature &amp; Lore" : "Special Qualities &amp; Description"}</label>
                     <textarea data-list-key="weapons" data-row-idx="${idx}" data-row-field="description" rows="4"
-                      placeholder="${dhMode ? "e.g., Reliable (+1 to attack rolls), Paired (+2 damage to primary weapon), Grappling..." : "Finesse, reach, thrown range, special attacks, or enchantment history..."}"
+                      placeholder="${dhMode ? "e.g., Reliable (+1 to attack rolls), Paired (+2 damage to primary weapon), Grappling..." : pf1eMode ? "Special qualities (Trip, Reach, Disarm, Finesse, Double), special materials (Cold Iron, Adamantine), and enchantments..." : "Finesse, reach, thrown range, special attacks, or enchantment history..."}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(wpn.description || "")}</textarea>
                   </div>
                 </div>
@@ -448,12 +572,20 @@ function renderWeaponsSection(weaponList, dndMode, dhMode) {
   `;
 }
 
-function renderSpellsSection(spellList, dndMode, dhMode) {
+function renderSpellsSection(spellList, dndMode, pf1eMode, dhMode) {
   return `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
         <h3 class="text-sm font-bold text-white">${dhMode ? "Domain Cards &amp; Grimoires" : "Spell List"}</h3>
-        <p class="text-xs text-slate-400">${dhMode ? "Catalog custom Domain Cards (Abilities, Spells & Grimoires) across Arcana, Blade, Bone, Codex, Grace, Midnight, Sage, Splendor & Valor." : "Record custom spells, rituals, domain powers, spell levels, damage/effects, and artwork."}</p>
+        <p class="text-xs text-slate-400">
+          ${
+            dhMode
+              ? "Catalog custom Domain Cards (Abilities, Spells & Grimoires) across Arcana, Blade, Bone, Codex, Grace, Midnight, Sage, Splendor & Valor."
+              : pf1eMode
+              ? "Record Pathfinder 1e spells & extracts (Levels 0–9) with School/Descriptor, Components, Saving Throw, and Spell Resistance (SR)."
+              : "Record custom spells, rituals, domain powers, spell levels, damage/effects, and artwork."
+          }
+        </p>
       </div>
       <button type="button" id="add-entry-row-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
         <i data-lucide="plus" class="w-4 h-4"></i> ${dhMode ? "Add Domain Card" : "Add Spell"}
@@ -478,16 +610,77 @@ function renderSpellsSection(spellList, dndMode, dhMode) {
                   <div class="sm:col-span-8">
                     <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Card Name" : "Spell Name"}</label>
                     <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="nameLevel" value="${escapeHtml(spl.nameLevel || "")}"
-                      placeholder="${dhMode ? "e.g., Rune Ward / Whirlwind" : "e.g., Astral Lance"}"
+                      placeholder="${dhMode ? "e.g., Rune Ward / Whirlwind" : pf1eMode ? "e.g., Haste, Grease, Black Tentacles" : "e.g., Astral Lance"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm font-semibold text-white focus:outline-none focus:border-indigo-500" />
                   </div>
                   <div class="sm:col-span-4">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Recall Cost (Stress)" : "Damage / Effect"}</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Recall Cost (Stress)" : "Damage / Effect Summary"}</label>
                     <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="damage" value="${escapeHtml(spl.damage || "")}"
-                      placeholder="${dhMode ? "e.g., 1 Stress" : "e.g., 4d6 force (Dex save half)"}"
+                      placeholder="${dhMode ? "e.g., 1 Stress" : pf1eMode ? "e.g., 1d6/level fire (max 10d6)" : "e.g., 4d6 force (Dex save half)"}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-purple-300 focus:outline-none focus:border-indigo-500" />
                   </div>
                 </div>
+
+                ${
+                  pf1eMode
+                    ? `
+                      <!-- Pathfinder 1e Full Spell Metadata -->
+                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-3">
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Spell Level</label>
+                          <select data-list-key="spells" data-row-idx="${idx}" data-row-field="spellLevel"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white">
+                            ${PF1E_SPELL_LEVELS.map(
+                              (lvl) => `<option value="${lvl}" ${(spl.spellLevel || "1st Level") === lvl ? "selected" : ""}>${lvl}</option>`
+                            ).join("")}
+                          </select>
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">School [Descriptor]</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="school" value="${escapeHtml(spl.school || "")}"
+                            placeholder="Evocation [fire]"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Casting Time</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="castingTime" value="${escapeHtml(spl.castingTime || "")}"
+                            placeholder="1 standard action"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Components</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="components" value="${escapeHtml(spl.components || "")}"
+                            placeholder="V, S, M/DF"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Range</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="range" value="${escapeHtml(spl.range || "")}"
+                            placeholder="Close (25 ft. + 5 ft./2 lvls)"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Duration</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="duration" value="${escapeHtml(spl.duration || "")}"
+                            placeholder="1 round/level (D)"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Saving Throw</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="pf1eSave" value="${escapeHtml(spl.pf1eSave || "")}"
+                            placeholder="Reflex half / Will negates"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-amber-200" />
+                        </div>
+                        <div>
+                          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Spell Resistance (SR)</label>
+                          <input type="text" data-list-key="spells" data-row-idx="${idx}" data-row-field="pf1eSr" value="${escapeHtml(spl.pf1eSr || "")}"
+                            placeholder="Yes / No"
+                            class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-purple-300 font-semibold" />
+                        </div>
+                      </div>
+                    `
+                    : ""
+                }
 
                 ${
                   dhMode
@@ -579,9 +772,9 @@ function renderSpellsSection(spellList, dndMode, dhMode) {
                     ${renderInlineImageControl("spells", idx, spl.imageUrl)}
                   </div>
                   <div class="md:col-span-8">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Ability / Spell / Grimoire Rules" : "Description &amp; At Higher Levels"}</label>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">${dhMode ? "Ability / Spell / Grimoire Rules" : "Spell Description &amp; Rules"}</label>
                     <textarea data-list-key="spells" data-row-idx="${idx}" data-row-field="description" rows="4"
-                      placeholder="${dhMode ? "Spellcast roll difficulty, Hope/Stress costs, range band, and narrative effect..." : "Full spell rules, saving throw effects, and At Higher Levels scaling..."}"
+                      placeholder="${dhMode ? "Spellcast roll difficulty, Hope/Stress costs, range band, and narrative effect..." : "Full spell rules, target/area details, and scaling effects..."}"
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(spl.description || "")}</textarea>
                   </div>
                 </div>
@@ -623,7 +816,7 @@ function renderEmptyState(icon, heading, subtext) {
   `;
 }
 
-function wireItemListControls(paneContainer, state, existingDoc, data, tabId, dhMode) {
+function wireItemListControls(paneContainer, state, existingDoc, data, tabId, pf1eMode, dhMode) {
   const tabToKey = {
     "general-items": "items",
     "armor-list": "armor",
@@ -648,14 +841,39 @@ function wireItemListControls(paneContainer, state, existingDoc, data, tabId, dh
   paneContainer.querySelector("#add-entry-row-btn")?.addEventListener("click", () => {
     collectItemsForm(paneContainer, data);
     if (listKey === "items") {
-      data.items.push({ name: "", description: "", rarity: "Common", requiresAttunement: false, imageUrl: "" });
+      data.items.push({
+        name: "",
+        description: "",
+        rarity: "Common",
+        requiresAttunement: false,
+        pf1ePrice: "",
+        pf1eSlot: "Slotless / Wondrous",
+        pf1eCasterLevel: "",
+        pf1eAura: "",
+        imageUrl: ""
+      });
     } else if (listKey === "armor") {
-      data.armor.push({ nameLevel: "", description: "", ac: "", cost: "", rarity: "Common", requiresAttunement: false, imageUrl: "" });
+      data.armor.push({
+        nameLevel: "",
+        description: "",
+        ac: "",
+        cost: "",
+        pf1eMaxDex: "",
+        pf1eAcp: "",
+        pf1eSpellFailure: "",
+        rarity: "Common",
+        requiresAttunement: false,
+        imageUrl: ""
+      });
     } else if (listKey === "weapons") {
       data.weapons.push({
         nameLevel: "",
         description: "",
         damage: "",
+        pf1eCrit: "20/×2",
+        pf1eDmgType: "",
+        pf1eRange: "",
+        pf1ePrice: "",
         dhTrait: "Agility",
         dhRange: "Melee",
         dhTier: "Tier 1 (Lvl 1)",
@@ -670,10 +888,12 @@ function wireItemListControls(paneContainer, state, existingDoc, data, tabId, dh
         dhCardType: "Spell",
         spellLevel: dhMode ? "Level 1" : "1st Level",
         school: "Evocation",
-        castingTime: "1 Action",
-        range: "60 feet",
-        components: "V, S",
+        castingTime: pf1eMode ? "1 standard action" : "1 Action",
+        range: pf1eMode ? "Close (25 ft. + 5 ft./2 lvls)" : "60 feet",
+        components: pf1eMode ? "V, S" : "V, S",
         duration: "Instantaneous",
+        pf1eSave: "",
+        pf1eSr: "Yes",
         description: "",
         damage: dhMode ? "0 Stress" : "",
         imageUrl: ""
