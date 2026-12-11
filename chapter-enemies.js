@@ -1,13 +1,15 @@
 // chapter-enemies.js
-// Dedicated interactive workbook for Chapter 4: Enemies & Adversaries.
-// Organized with pill sub-tabs (Full Statblock, Stats & Defenses, Actions & Loot)
-// and a widescreen 2-column desktop layout for wide PC monitors.
+// Dedicated interactive workbook for Phase II: Villains & Threats.
+// Supports Universal Core, D&D 5e Monster Statblocks, Pathfinder 1e Monster & NPC
+// Statblocks (Defense/Offense/Statistics/Ecology), and Daggerheart Adversary Statblocks.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
   isDnd5e,
+  isPf1e,
   isDaggerheart,
   DND5E_CREATURE_SIZES,
+  PF1E_CREATURE_SIZES,
   parseAbilityScore,
   DAGGERHEART_TIERS,
   DAGGERHEART_ADVERSARY_TYPES,
@@ -36,11 +38,11 @@ function getDefaultEnemiesData() {
   };
 }
 
-function renderEnemySubtabBar() {
+function renderEnemySubtabBar(pf1eMode = false) {
   const tabs = [
     ["all", "layout-grid", "Full Statblock"],
-    ["stats", "shield", "Stats & Defenses"],
-    ["actions", "swords", "Actions, Features & Loot"]
+    ["stats", "shield", pf1eMode ? "Defense & Statistics" : "Stats & Defenses"],
+    ["actions", "swords", pf1eMode ? "Offense, Spells & Loot" : "Actions, Features & Loot"]
   ];
 
   return `
@@ -66,6 +68,7 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
   }
 
   const dndMode = isDnd5e(state);
+  const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
   const existingDoc = state.entities.find((e) => e.type === "enemies");
   const data = {
@@ -81,6 +84,14 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
   const currentSection =
     ENEMIES_TABS.find((t) => t.id === activeEnemiesTab) || ENEMIES_TABS[0];
 
+  const rulesetBadge = dhMode
+    ? " • Daggerheart"
+    : pf1eMode
+    ? " • Pathfinder 1e"
+    : dndMode
+    ? " • D&D 5e"
+    : "";
+
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-800">
@@ -92,13 +103,15 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(currentSection.label)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Phase II • Villains & Threats${dhMode ? " • Daggerheart" : dndMode ? " • D&D 5e" : ""}
+              Phase II • Villains & Threats${rulesetBadge}
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
             ${
               dhMode
                 ? "Design your primary antagonists, enemy hierarchies, and Daggerheart Adversaries with Tier, Role, Battle Points, and Fear Moves."
+                : pf1eMode
+                ? "Design your primary antagonists, enemy hierarchies, and complete Pathfinder 1e Monster & NPC Statblocks (Defense, Offense, Statistics & Ecology)."
                 : `Design your primary antagonists, enemy hierarchies, and ${dndMode ? "full D&D 5e monster statblocks" : "custom threat statblocks"}.`
             }
           </p>
@@ -117,7 +130,7 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
 
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
-      ${renderEnemiesTabContent(activeEnemiesTab, data, dndMode, dhMode)}
+      ${renderEnemiesTabContent(activeEnemiesTab, data, dndMode, pf1eMode, dhMode)}
     </div>
   `;
 
@@ -184,7 +197,7 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderEnemiesTabContent(tabId, data, dndMode, dhMode) {
+function renderEnemiesTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
   switch (tabId) {
     case "bbg-hierarchy":
       return `
@@ -223,7 +236,9 @@ function renderEnemiesTabContent(tabId, data, dndMode, dhMode) {
       `;
 
     case "bestiary":
-      return dhMode ? renderDaggerheartAdversaryBestiary(data) : renderBestiaryTab(data, dndMode);
+      if (dhMode) return renderDaggerheartAdversaryBestiary(data);
+      if (pf1eMode) return renderPf1eBestiaryTab(data);
+      return renderBestiaryTab(data, dndMode);
 
     case "misc-notes":
       return `
@@ -231,7 +246,7 @@ function renderEnemiesTabContent(tabId, data, dndMode, dhMode) {
           <h3 class="text-sm font-bold text-white flex items-center gap-2">
             <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Enemies — Misc Notes
           </h3>
-          <p class="text-xs text-slate-400">Jot down combat tactics, lair actions, morale rules, or monster reskin ideas.</p>
+          <p class="text-xs text-slate-400">Jot down combat tactics, lair actions, morale rules, or monster template ideas.</p>
           ${renderField(
             "miscNotes",
             "Miscellaneous Enemy Notes",
@@ -246,6 +261,418 @@ function renderEnemiesTabContent(tabId, data, dndMode, dhMode) {
       return "";
   }
 }
+
+// ============================================================================
+// PATHFINDER 1ST EDITION MONSTER & NPC STATBLOCK EDITOR
+// ============================================================================
+
+function renderPf1eBestiaryTab(data) {
+  const enemies = data.enemies || [];
+  const activeEnemy = enemies[selectedEnemyIndex] || null;
+  const showStats = activeEnemySubView === "all" || activeEnemySubView === "stats";
+  const showActions = activeEnemySubView === "all" || activeEnemySubView === "actions";
+  const isTwoCol = activeEnemySubView === "all";
+
+  const pf1eDefenseStatsColumn = activeEnemy
+    ? `
+      <!-- Classification: Alignment, Size, Creature Type/Subtypes, CR/XP -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-3">
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">CR &amp; XP</label>
+          <input type="text" data-enemy-field="challenge" value="${escapeHtml(activeEnemy.challenge || "")}"
+            placeholder="CR 5 (1,600 XP)"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-amber-300" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Alignment</label>
+          <input type="text" data-enemy-field="alignment" value="${escapeHtml(activeEnemy.alignment || "")}"
+            placeholder="LE, CE, N..."
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Size</label>
+          <select data-enemy-field="size"
+            class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white">
+            ${PF1E_CREATURE_SIZES.map(
+              (sz) => `<option value="${sz}" ${(activeEnemy.size || "Medium") === sz ? "selected" : ""}>${sz}</option>`
+            ).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Type &amp; Subtypes</label>
+          <input type="text" data-enemy-field="creatureType" value="${escapeHtml(activeEnemy.creatureType || "")}"
+            placeholder="Outsider (evil, extraplanar)"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+      </div>
+
+      <!-- Init, Senses & Aura -->
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-3">
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Initiative</label>
+          <input type="text" data-enemy-field="pf1eInit" value="${escapeHtml(activeEnemy.pf1eInit || "")}"
+            placeholder="+6"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-300" />
+        </div>
+        <div class="sm:col-span-5">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Senses &amp; Perception</label>
+          <input type="text" data-enemy-field="senses" value="${escapeHtml(activeEnemy.senses || "")}"
+            placeholder="darkvision 60 ft.; Perception +12"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div class="sm:col-span-4">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Aura</label>
+          <input type="text" data-enemy-field="pf1eAura" value="${escapeHtml(activeEnemy.pf1eAura || "")}"
+            placeholder="frightful presence (30 ft., DC 16)"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+      </div>
+
+      <!-- DEFENSE BLOCK: Normal / Touch / Flat-Footed AC + Breakdown -->
+      <div class="bg-slate-900/70 border border-sky-500/30 rounded-xl p-3.5 space-y-2.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-sky-400">Defense</div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Normal AC</label>
+            <input type="text" data-enemy-field="armorClass" value="${escapeHtml(activeEnemy.armorClass || "")}"
+              placeholder="18"
+              class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-300" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Touch AC</label>
+            <input type="text" data-enemy-field="pf1eTouchAc" value="${escapeHtml(activeEnemy.pf1eTouchAc || "")}"
+              placeholder="13"
+              class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-200" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Flat-Footed AC</label>
+            <input type="text" data-enemy-field="pf1eFlatFootedAc" value="${escapeHtml(activeEnemy.pf1eFlatFootedAc || "")}"
+              placeholder="15"
+              class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-200" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">AC Bonus Breakdown</label>
+          <input type="text" data-enemy-field="pf1eAcBreakdown" value="${escapeHtml(activeEnemy.pf1eAcBreakdown || "")}"
+            placeholder="(+4 armor, +3 Dex, +1 natural)"
+            class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-slate-200" />
+        </div>
+
+        <!-- HP / HD & Fort / Ref / Will -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-1">
+          <div class="sm:col-span-6">
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">HP &amp; Hit Dice</label>
+            <input type="text" data-enemy-field="hitPoints" value="${escapeHtml(activeEnemy.hitPoints || "")}"
+              placeholder="52 (7d10+14); fast healing 5"
+              class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-emerald-300" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Fort</label>
+            <input type="text" data-enemy-field="pf1eFort" value="${escapeHtml(activeEnemy.pf1eFort || "")}"
+              placeholder="+7"
+              class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Ref</label>
+            <input type="text" data-enemy-field="pf1eRef" value="${escapeHtml(activeEnemy.pf1eRef || "")}"
+              placeholder="+5"
+              class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Will</label>
+            <input type="text" data-enemy-field="pf1eWill" value="${escapeHtml(activeEnemy.pf1eWill || "")}"
+              placeholder="+4"
+              class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+          </div>
+        </div>
+
+        <!-- DR, SR, Immunities, Resistances & Weaknesses -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Damage Reduction (DR) &amp; Defensive Abilities</label>
+            <input type="text" data-enemy-field="pf1eDr" value="${escapeHtml(activeEnemy.pf1eDr || "")}"
+              placeholder="DR 10/cold iron or good; evasion"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Spell Resistance (SR)</label>
+            <input type="text" data-enemy-field="pf1eSr" value="${escapeHtml(activeEnemy.pf1eSr || "")}"
+              placeholder="SR 16"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-purple-300 font-semibold" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Immunities</label>
+            <input type="text" data-enemy-field="damageImmunities" value="${escapeHtml(activeEnemy.damageImmunities || "")}"
+              placeholder="fire, poison, mind-affecting"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Resistances &amp; Weaknesses</label>
+            <input type="text" data-enemy-field="damageResistances" value="${escapeHtml(activeEnemy.damageResistances || "")}"
+              placeholder="cold 10, electricity 10; vulnerable to silver"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+        </div>
+      </div>
+
+      <!-- STATISTICS BLOCK: 6 Ability Scores, BAB, CMB, CMD, Feats, Skills, SQ -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-400">Statistics</div>
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          ${[
+            ["strength", "STR"],
+            ["dexterity", "DEX"],
+            ["constitution", "CON"],
+            ["intelligence", "INT"],
+            ["wisdom", "WIS"],
+            ["charisma", "CHA"]
+          ]
+            .map(([key, abbr]) => {
+              const parsed = parseAbilityScore(activeEnemy[key]);
+              return `
+                <div class="text-center">
+                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">${abbr}</label>
+                  <input type="text" data-enemy-field="${key}" value="${escapeHtml(activeEnemy[key] || "")}"
+                    placeholder="10"
+                    class="w-full px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+                  ${
+                    parsed
+                      ? `<span class="block text-[10px] font-bold text-amber-300 mt-0.5">${parsed.modStr}</span>`
+                      : ""
+                  }
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 pt-1">
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base Atk (BAB)</label>
+            <input type="text" data-enemy-field="pf1eBab" value="${escapeHtml(activeEnemy.pf1eBab || "")}"
+              placeholder="+7"
+              class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">CMB</label>
+            <input type="text" data-enemy-field="pf1eCmb" value="${escapeHtml(activeEnemy.pf1eCmb || "")}"
+              placeholder="+10 (+12 grapple)"
+              class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-200" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">CMD</label>
+            <input type="text" data-enemy-field="pf1eCmd" value="${escapeHtml(activeEnemy.pf1eCmd || "")}"
+              placeholder="23 (25 vs. trip)"
+              class="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-sky-200" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Feats</label>
+            <input type="text" data-enemy-field="pf1eFeats" value="${escapeHtml(activeEnemy.pf1eFeats || "")}"
+              placeholder="Power Attack, Cleave, Improved Initiative, Iron Will"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Skills &amp; Racial Modifiers</label>
+            <input type="text" data-enemy-field="skills" value="${escapeHtml(activeEnemy.skills || "")}"
+              placeholder="Acrobatics +11, Stealth +14 (+18 in shadows)"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Languages</label>
+            <input type="text" data-enemy-field="languages" value="${escapeHtml(activeEnemy.languages || "")}"
+              placeholder="Common, Abyssal, Draconic; telepathy 100 ft."
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Special Qualities (SQ)</label>
+            <input type="text" data-enemy-field="pf1eSq" value="${escapeHtml(activeEnemy.pf1eSq || "")}"
+              placeholder="change shape, amphibious, shadow blend"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+        </div>
+      </div>
+    `
+    : "";
+
+  const pf1eOffenseEcologyColumn = activeEnemy
+    ? `
+      <!-- OFFENSE BLOCK: Speed, Space/Reach, Melee, Ranged, Special Attacks, Spells -->
+      <div class="bg-slate-900/70 border border-rose-500/30 rounded-xl p-3.5 space-y-3">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-rose-400">Offense</div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div class="sm:col-span-7">
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Speed</label>
+            <input type="text" data-enemy-field="speed" value="${escapeHtml(activeEnemy.speed || "")}"
+              placeholder="30 ft., fly 60 ft. (good), swim 30 ft."
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div class="sm:col-span-5">
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Space / Reach</label>
+            <input type="text" data-enemy-field="pf1eSpaceReach" value="${escapeHtml(activeEnemy.pf1eSpaceReach || "")}"
+              placeholder="5 ft. / 5 ft. (10 ft. with glaive)"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Melee Attacks</label>
+          <textarea data-enemy-field="actions" rows="2"
+            placeholder="+1 longsword +12/+7 (1d8+5/19–20), bite +6 (1d6+2 plus poison)"
+            class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100">${escapeHtml(activeEnemy.actions || "")}</textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Ranged Attacks</label>
+          <textarea data-enemy-field="pf1eRanged" rows="2"
+            placeholder="mwk composite longbow +10/+5 (1d8+4/×3)"
+            class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100">${escapeHtml(activeEnemy.pf1eRanged || "")}</textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Special Attacks &amp; Tactics</label>
+          <textarea data-enemy-field="traitsDescription" rows="3"
+            placeholder="Breath weapon (30-ft. cone, 6d6 fire, Reflex DC 16 half), pounce, rake (2 claws +11, 1d4+4), sneak attack +3d6..."
+            class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100">${escapeHtml(activeEnemy.traitsDescription || "")}</textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Spell-Like Abilities &amp; Spells Prepared / Known</label>
+          <textarea data-enemy-field="pf1eSpells" rows="3"
+            placeholder="Spell-Like Abilities (CL 7th; concentration +10):&#10;At will—detect magic, invisibility (self only)&#10;3/day—fireball (DC 16), lightning bolt (DC 16)"
+            class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100">${escapeHtml(activeEnemy.pf1eSpells || "")}</textarea>
+        </div>
+      </div>
+
+      <!-- ECOLOGY & TREASURE -->
+      <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Ecology &amp; Treasure</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Environment</label>
+            <input type="text" data-enemy-field="pf1eEnvironment" value="${escapeHtml(activeEnemy.pf1eEnvironment || "")}"
+              placeholder="any temperate forest or underground"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 mb-1">Organization</label>
+            <input type="text" data-enemy-field="pf1eOrganization" value="${escapeHtml(activeEnemy.pf1eOrganization || "")}"
+              placeholder="solitary, pair, or warband (3–12)"
+              class="w-full px-2.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Treasure &amp; Combat Gear</label>
+          <textarea data-enemy-field="droppedLoot" rows="2"
+            placeholder="Standard treasure (+1 chain shirt, +1 longsword, cloak of resistance +1, 240 gp)"
+            class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100">${escapeHtml(activeEnemy.droppedLoot || "")}</textarea>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-semibold text-slate-300">Monster Artwork / Token Image URL (Optional)</label>
+        <input type="url" data-enemy-field="imageUrl" value="${escapeHtml(activeEnemy.imageUrl || "")}"
+          placeholder="https://... (Paste a monster artwork or VTT token image link)"
+          class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-white" />
+        <div id="enemy-image-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
+          ${
+            activeEnemy.imageUrl
+              ? `<img src="${escapeHtml(activeEnemy.imageUrl)}" alt="Enemy Artwork" class="max-h-48 mx-auto rounded-lg border border-slate-700 object-contain" />`
+              : `<p class="text-xs text-slate-500 py-4">Paste an image URL above to preview monster artwork or a token here.</p>`
+          }
+        </div>
+      </div>
+    `
+    : "";
+
+  return `
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
+      <div>
+        <h3 class="text-sm font-bold text-white">Pathfinder 1e Monster &amp; NPC Statblocks</h3>
+        <p class="text-xs text-slate-400">Build full PF1e statblocks with Normal/Touch/Flat-Footed AC, Fort/Ref/Will, DR/SR, BAB/CMB/CMD, and CR/XP.</p>
+      </div>
+      <button type="button" id="add-enemy-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i> Add PF1e Creature
+      </button>
+    </div>
+
+    ${
+      enemies.length === 0
+        ? `
+          <div class="text-center py-12 border border-dashed border-slate-800 rounded-xl bg-slate-950/30">
+            <i data-lucide="skull" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
+            <p class="text-sm font-medium text-slate-300">No Pathfinder 1e Creatures Added Yet</p>
+            <p class="text-xs text-slate-500 mt-1">Click "Add PF1e Creature" to create a statblock sheet.</p>
+          </div>
+        `
+        : `
+          <div class="flex items-center gap-2 flex-wrap">
+            ${enemies
+              .map(
+                (en, i) => `
+              <button type="button" data-enemy-idx="${i}" class="select-enemy-btn px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  i === selectedEnemyIndex
+                    ? "bg-indigo-600 text-white"
+                    : "bg-slate-950 text-slate-300 border border-slate-800 hover:border-slate-700"
+                }">
+                ${escapeHtml(en.name || `Creature #${i + 1}`)}${en.challenge ? ` (${escapeHtml(en.challenge)})` : ""}
+              </button>
+            `
+              )
+              .join("")}
+          </div>
+
+          ${
+            activeEnemy
+              ? `
+                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+                  <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                    <div class="flex-1">
+                      <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Creature / Antagonist Name</label>
+                      <input type="text" data-enemy-field="name" value="${escapeHtml(activeEnemy.name || "")}"
+                        placeholder="e.g., Goblin Commando, Sinspawn, Black Dragon"
+                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white" />
+                    </div>
+                    <button type="button" id="delete-enemy-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 transition self-end">
+                      Remove
+                    </button>
+                  </div>
+
+                  ${renderEnemySubtabBar(true)}
+
+                  ${
+                    isTwoCol
+                      ? `
+                        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                          <div class="xl:col-span-6 space-y-4">
+                            ${pf1eDefenseStatsColumn}
+                          </div>
+                          <div class="xl:col-span-6 space-y-4">
+                            ${pf1eOffenseEcologyColumn}
+                          </div>
+                        </div>
+                      `
+                      : `
+                        <div class="space-y-4">
+                          ${showStats ? pf1eDefenseStatsColumn : ""}
+                          ${showActions ? pf1eOffenseEcologyColumn : ""}
+                        </div>
+                      `
+                  }
+                </div>
+              `
+              : ""
+          }
+        `
+    }
+  `;
+}
+
+// ============================================================================
+// D&D 5E & UNIVERSAL BESTIARY STATBLOCK EDITOR
+// ============================================================================
 
 function renderBestiaryTab(data, dndMode) {
   const enemies = data.enemies || [];
@@ -516,7 +943,7 @@ function renderBestiaryTab(data, dndMode) {
                     </button>
                   </div>
 
-                  ${renderEnemySubtabBar()}
+                  ${renderEnemySubtabBar(false)}
 
                   ${
                     isTwoCol
@@ -545,6 +972,10 @@ function renderBestiaryTab(data, dndMode) {
     }
   `;
 }
+
+// ============================================================================
+// DAGGERHEART ADVERSARY STATBLOCK EDITOR
+// ============================================================================
 
 function renderDaggerheartAdversaryBestiary(data) {
   const enemies = data.enemies || [];
@@ -745,7 +1176,7 @@ function renderDaggerheartAdversaryBestiary(data) {
                     </button>
                   </div>
 
-                  ${renderEnemySubtabBar()}
+                  ${renderEnemySubtabBar(false)}
 
                   ${
                     isTwoCol
@@ -803,6 +1234,26 @@ function wireEnemyControls(paneContainer, state, existingDoc, data) {
       size: "Medium",
       creatureType: "",
       alignment: "",
+      pf1eInit: "",
+      pf1eAura: "",
+      pf1eTouchAc: "",
+      pf1eFlatFootedAc: "",
+      pf1eAcBreakdown: "",
+      pf1eFort: "",
+      pf1eRef: "",
+      pf1eWill: "",
+      pf1eDr: "",
+      pf1eSr: "",
+      pf1eBab: "",
+      pf1eCmb: "",
+      pf1eCmd: "",
+      pf1eFeats: "",
+      pf1eSq: "",
+      pf1eSpaceReach: "5 ft. / 5 ft.",
+      pf1eRanged: "",
+      pf1eSpells: "",
+      pf1eEnvironment: "",
+      pf1eOrganization: "",
       tier: "Tier 1 (Lvl 1)",
       adversaryType: "Standard",
       battlePoints: "2",
