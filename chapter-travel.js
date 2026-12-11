@@ -1,15 +1,19 @@
 // chapter-travel.js
-// Dedicated interactive workbook for Chapter 12: Overland Travel Tables.
+// Dedicated interactive workbook for Phase IV: Journeys & Exploration.
 // Includes Examples & Reference, D&D 5e Travel Pace & Exhaustion quick-reference tables,
+// Pathfinder 1e Overland Movement by Base Speed, Terrain Modifiers & Forced March rules,
 // Daggerheart Duality Dice, Range Bands, Conditions & Downtime Rest quick-reference tables,
-// Weather & Time of Day, Terrain & Travel Map, D12 Success/Failure Tables, and Misc Notes.
+// Weather & Watch, Biomes & Route Map, D12 Success/Failure Tables, and Journey Notes.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
   isDnd5e,
+  isPf1e,
   isDaggerheart,
   DND5E_TRAVEL_PACE,
   DND5E_EXHAUSTION_LEVELS,
+  PF1E_OVERLAND_MOVEMENT,
+  PF1E_TERRAIN_MODIFIERS,
   DAGGERHEART_DUALITY_OUTCOMES,
   DAGGERHEART_DOWNTIME_MOVES,
   DAGGERHEART_CONDITIONS
@@ -82,6 +86,7 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
   }
 
   const dndMode = isDnd5e(state);
+  const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
   const existingDoc = state.entities.find((e) => e.type === "overland-travel");
   const defaults = getDefaultTravelData();
@@ -99,6 +104,14 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
   const currentSection =
     TRAVEL_TABS.find((t) => t.id === activeTravelTab) || TRAVEL_TABS[0];
 
+  const rulesetBadge = dhMode
+    ? " • Daggerheart"
+    : pf1eMode
+    ? " • Pathfinder 1e"
+    : dndMode
+    ? " • D&D 5e"
+    : "";
+
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-800">
@@ -110,7 +123,7 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(currentSection.label)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Phase IV • Journeys & Exploration${dhMode ? " • Daggerheart" : dndMode ? " • D&D 5e" : ""}
+              Phase IV • Journeys &amp; Exploration${rulesetBadge}
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
@@ -139,7 +152,7 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
 
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
-      ${renderTravelTabContent(activeTravelTab, data, dndMode, dhMode)}
+      ${renderTravelTabContent(activeTravelTab, data, dndMode, pf1eMode, dhMode)}
     </div>
   `;
 
@@ -198,10 +211,10 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderTravelTabContent(tabId, data, dndMode, dhMode) {
+function renderTravelTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
   switch (tabId) {
     case "examples":
-      return renderExamplesReferenceTab(dndMode, dhMode);
+      return renderExamplesReferenceTab(dndMode, pf1eMode, dhMode);
 
     case "weather":
       return `
@@ -318,8 +331,75 @@ function renderTravelTabContent(tabId, data, dndMode, dhMode) {
   }
 }
 
-function renderExamplesReferenceTab(dndMode, dhMode) {
+function renderExamplesReferenceTab(dndMode, pf1eMode, dhMode) {
   return `
+    ${
+      pf1eMode
+        ? `
+          <!-- Pathfinder 1st Edition Overland Movement & Terrain Reference -->
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div class="lg:col-span-6 bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2.5 overflow-x-auto">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Pathfinder 1e Overland Movement by Base Speed</h4>
+                <table class="w-full text-left text-xs border-collapse min-w-[360px]">
+                  <thead>
+                    <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                      <th class="py-1.5 px-2">Base Speed</th>
+                      <th class="py-1.5 px-2">Walk (1 Hr)</th>
+                      <th class="py-1.5 px-2">Walk (8 Hr Day)</th>
+                      <th class="py-1.5 px-2">Hustle (1 Hr)</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/70 text-slate-200">
+                    ${PF1E_OVERLAND_MOVEMENT.map(
+                      (row) => `
+                      <tr>
+                        <td class="py-1.5 px-2 font-bold text-white">${row.speed}</td>
+                        <td class="py-1.5 px-2">${row.walkHour}</td>
+                        <td class="py-1.5 px-2 font-semibold text-amber-300">${row.walkDay}</td>
+                        <td class="py-1.5 px-2 text-sky-300">${row.hustleHour}</td>
+                      </tr>
+                    `
+                    ).join("")}
+                  </tbody>
+                </table>
+                <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-300 space-y-1">
+                  <div><strong class="text-amber-200">Hustle:</strong> A character can hustle for 1 hour without penalty; a 2nd hour deals <strong>1 nonlethal damage</strong>, and each additional hour doubles that damage (2, 4, 8...).</div>
+                  <div><strong class="text-rose-300">Forced March:</strong> Walking more than 8 hours in a day requires a <strong>Constitution check (DC 10 + 2 per extra hour)</strong> each hour or take <strong>1d6 nonlethal damage</strong> and become <strong>Fatigued</strong>.</div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-6 bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2.5 overflow-x-auto">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Pathfinder 1e Terrain Movement Modifiers</h4>
+                <table class="w-full text-left text-xs border-collapse min-w-[360px]">
+                  <thead>
+                    <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px]">
+                      <th class="py-1.5 px-2">Terrain</th>
+                      <th class="py-1.5 px-2">Highway</th>
+                      <th class="py-1.5 px-2">Road / Trail</th>
+                      <th class="py-1.5 px-2">Trackless</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/70 text-slate-200">
+                    ${PF1E_TERRAIN_MODIFIERS.map(
+                      (row) => `
+                      <tr>
+                        <td class="py-1.5 px-2 font-bold text-white">${row.terrain}</td>
+                        <td class="py-1.5 px-2 text-emerald-300">${row.highway}</td>
+                        <td class="py-1.5 px-2 text-amber-200">${row.roadTrail}</td>
+                        <td class="py-1.5 px-2 text-rose-300">${row.trackless}</td>
+                      </tr>
+                    `
+                    ).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `
+        : ""
+    }
+
     ${
       dhMode
         ? `
@@ -463,37 +543,37 @@ function renderExamplesReferenceTab(dndMode, dhMode) {
           <tr>
             <td class="py-2 px-2.5 font-bold text-indigo-400">1</td>
             <td class="py-2 px-2.5">Scattered showers, intermittent sun</td>
-            <td class="py-2 px-2.5 text-amber-300">15 Dexterity</td>
+            <td class="py-2 px-2.5 text-amber-300">DC 15 Reflex / Dex</td>
             <td class="py-2 px-2.5">1–5: Drop weapon in mud (-1d6 damage 1 day); 6–10: Drop and spend day chasing it; 10+: Nothing happens</td>
           </tr>
           <tr>
             <td class="py-2 px-2.5 font-bold text-indigo-400">2</td>
             <td class="py-2 px-2.5">Gusting winds, overcast</td>
-            <td class="py-2 px-2.5 text-amber-300">11 Strength</td>
+            <td class="py-2 px-2.5 text-amber-300">DC 11 Strength</td>
             <td class="py-2 px-2.5">1–5: Lose item; 6–10: Drop and spend day chasing it</td>
           </tr>
           <tr>
             <td class="py-2 px-2.5 font-bold text-indigo-400">3</td>
             <td class="py-2 px-2.5">Scorching heat, blistering sun</td>
-            <td class="py-2 px-2.5 text-amber-300">8 Constitution</td>
-            <td class="py-2 px-2.5">1–5: Heatstroke (1d4 damage); 6–10: Party overheated, has to rest and loses half a day</td>
+            <td class="py-2 px-2.5 text-amber-300">DC 12 Fortitude / Con</td>
+            <td class="py-2 px-2.5">1–5: Heatstroke (1d4 nonlethal/dmg); 6–10: Party overheated, has to rest and loses half a day</td>
           </tr>
           <tr>
             <td class="py-2 px-2.5 font-bold text-indigo-400">4</td>
             <td class="py-2 px-2.5">High humidity, cloudy sky</td>
-            <td class="py-2 px-2.5 text-amber-300">12 Constitution</td>
-            <td class="py-2 px-2.5">1–5: Chafing blistered feet (1d6 damage); 6–10: Party has to rest and loses half a day</td>
+            <td class="py-2 px-2.5 text-amber-300">DC 12 Fortitude / Con</td>
+            <td class="py-2 px-2.5">1–5: Chafing blistered feet (1d6 dmg); 6–10: Party has to rest and loses half a day</td>
           </tr>
           <tr>
             <td class="py-2 px-2.5 font-bold text-indigo-400">5</td>
             <td class="py-2 px-2.5">Lightning, thunder and heavy rains</td>
-            <td class="py-2 px-2.5 text-amber-300">10 Agility / Dex</td>
+            <td class="py-2 px-2.5 text-amber-300">DC 10 Reflex / Agility</td>
             <td class="py-2 px-2.5">1–5: Lightning strikes nearby (1d8 damage); 6–10: Party has to rest and loses half a day</td>
           </tr>
           <tr>
             <td class="py-2 px-2.5 font-bold text-indigo-400">6</td>
             <td class="py-2 px-2.5">Light breezes and clear skies</td>
-            <td class="py-2 px-2.5 text-amber-300">8 Constitution</td>
+            <td class="py-2 px-2.5 text-amber-300">DC 8 Will / Con</td>
             <td class="py-2 px-2.5">1–5: Party wastes half a day enjoying the pleasant surroundings; 6+: Nothing happens</td>
           </tr>
         </tbody>
@@ -533,7 +613,7 @@ function renderD6TableCard(tableKey, title, colLabel, rows) {
               </div>
               <div class="md:col-span-3 md:p-1.5">
                 <input type="text" data-table-key="${tableKey}" data-row-idx="${idx}" data-row-field="check"
-                  value="${escapeHtml(r.check || "")}" placeholder="e.g., DC 12 Con"
+                  value="${escapeHtml(r.check || "")}" placeholder="e.g., DC 12 Fort"
                   class="w-full px-2.5 py-1.5 bg-slate-900 border border-slate-800 rounded text-xs text-amber-200 focus:outline-none focus:border-indigo-500" />
               </div>
               <div class="md:col-span-4 md:p-1.5">
@@ -634,12 +714,12 @@ function wireTravelControls(paneContainer, state, existingDoc, data) {
 
   paneContainer.querySelector("#populate-weather-examples-btn")?.addEventListener("click", () => {
     data.weatherSpringDay = [
-      { roll: 1, condition: "Scattered showers, intermittent sun", check: "15 Dexterity", result: "1-5: Drop weapon in mud (-1d6 dmg 1 day); 6-10: Drop & chase all day; 10+: Nothing" },
-      { roll: 2, condition: "Gusting winds, overcast", check: "11 Strength", result: "1-5: Lose item; 6-10: Drop and spend day chasing it" },
-      { roll: 3, condition: "Scorching heat, blistering sun", check: "8 Constitution", result: "1-5: Heatstroke 1d4 dmg; 6-10: Overheated, rest & lose half a day" },
-      { roll: 4, condition: "High humidity, cloudy sky", check: "12 Constitution", result: "1-5: Chafing blistered feet 1d6 dmg; 6-10: Rest & lose half a day" },
-      { roll: 5, condition: "Lightning, thunder and heavy rains", check: "10 Agility / Dex", result: "1-5: Lightning strikes nearby 1d8 dmg; 6-10: Rest & lose half a day" },
-      { roll: 6, condition: "Light breezes and clear skies", check: "8 Constitution", result: "1-5: Party wastes half a day enjoying scenery; 6+: Nothing happens" }
+      { roll: 1, condition: "Scattered showers, intermittent sun", check: "DC 15 Reflex / Dex", result: "1-5: Drop weapon in mud (-1d6 dmg 1 day); 6-10: Drop & chase all day; 10+: Nothing" },
+      { roll: 2, condition: "Gusting winds, overcast", check: "DC 11 Strength", result: "1-5: Lose item; 6-10: Drop and spend day chasing it" },
+      { roll: 3, condition: "Scorching heat, blistering sun", check: "DC 12 Fortitude / Con", result: "1-5: Heatstroke 1d4 dmg; 6-10: Overheated, rest & lose half a day" },
+      { roll: 4, condition: "High humidity, cloudy sky", check: "DC 12 Fortitude / Con", result: "1-5: Chafing blistered feet 1d6 dmg; 6-10: Rest & lose half a day" },
+      { roll: 5, condition: "Lightning, thunder and heavy rains", check: "DC 10 Reflex / Agility", result: "1-5: Lightning strikes nearby 1d8 dmg; 6-10: Rest & lose half a day" },
+      { roll: 6, condition: "Light breezes and clear skies", check: "DC 8 Will / Con", result: "1-5: Party wastes half a day enjoying scenery; 6+: Nothing happens" }
     ];
     activeTravelTab = "weather";
     const tempEntity = existingDoc
