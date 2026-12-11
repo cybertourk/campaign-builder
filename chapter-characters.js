@@ -1,15 +1,20 @@
 // chapter-characters.js
-// Dedicated interactive workbook for Chapter 9: Character Sheets.
-// Organized with clean inner pill sub-tabs (Full Sheet, Stats & Combat, Gear & Cards,
-// Story & Notes) so players and DMs can focus on one section or view everything on PC.
+// Dedicated interactive workbook for Phase I: Heroes & Party Roster.
+// Supports Universal Core, D&D 5e, Pathfinder 1st Edition (Full Crunch), and Daggerheart
+// character sheets with inner pill sub-tabs and live derived stat calculators.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
   isDnd5e,
+  isPf1e,
   isDaggerheart,
   parseAbilityScore,
   parseBonus,
   formatSigned,
+  PF1E_CREATURE_SIZES,
+  PF1E_SIZE_MODIFIERS,
+  PF1E_SKILLS,
+  PF1E_BODY_SLOTS,
   DAGGERHEART_TRAITS,
   DAGGERHEART_CLASSES,
   DAGGERHEART_DOMAINS,
@@ -66,10 +71,26 @@ function getDefaultCharactersData() {
 
 function createBlankSpellSlots() {
   const slots = {};
-  for (let lvl = 1; lvl <= 9; lvl++) {
-    slots[lvl] = { total: 0, used: [false, false, false, false] };
+  for (let lvl = 0; lvl <= 9; lvl++) {
+    slots[lvl] = { total: 0, used: [false, false, false, false, false, false] };
   }
   return slots;
+}
+
+function createBlankPf1eSkills() {
+  const map = {};
+  PF1E_SKILLS.forEach((sk) => {
+    map[sk.key] = { classSkill: false, ranks: "", misc: "", val: "" };
+  });
+  return map;
+}
+
+function createBlankPf1eBodySlots() {
+  const map = {};
+  PF1E_BODY_SLOTS.forEach((slot) => {
+    map[slot] = "";
+  });
+  return map;
 }
 
 function createBlankCharacter(index) {
@@ -126,9 +147,9 @@ function createBlankCharacter(index) {
     bonds: "",
     flaws: "",
     attacks: [
-      { name: "", atkBonus: "", damageType: "" },
-      { name: "", atkBonus: "", damageType: "" },
-      { name: "", atkBonus: "", damageType: "" }
+      { name: "", atkBonus: "", damageType: "", critRange: "20/×2" },
+      { name: "", atkBonus: "", damageType: "", critRange: "20/×2" },
+      { name: "", atkBonus: "", damageType: "", critRange: "20/×2" }
     ],
     cp: "",
     sp: "",
@@ -151,6 +172,46 @@ function createBlankCharacter(index) {
       { active: false, name: "" },
       { active: false, name: "" }
     ],
+
+    // Pathfinder 1st Edition Specific Fields
+    pf1eArchetype: "",
+    pf1eDeity: "",
+    pf1eHomeland: "",
+    pf1eSize: "Medium",
+    pf1eFavoredClass: "",
+    pf1eTrait1: "",
+    pf1eTrait2: "",
+    pf1eBab: "+0",
+    pf1eCmb: "",
+    pf1eCmd: "",
+    pf1eTouchAc: "",
+    pf1eFlatFootedAc: "",
+    pf1eAcArmor: "",
+    pf1eAcShield: "",
+    pf1eAcNatural: "",
+    pf1eAcDeflection: "",
+    pf1eAcDodgeMisc: "",
+    pf1eAcp: "0",
+    pf1eSpellFailure: "0%",
+    pf1eSr: "",
+    pf1eDr: "",
+    pf1eNonlethal: "",
+    pf1eFortBase: "",
+    pf1eFortMisc: "",
+    pf1eFort: "",
+    pf1eRefBase: "",
+    pf1eRefMisc: "",
+    pf1eRef: "",
+    pf1eWillBase: "",
+    pf1eWillMisc: "",
+    pf1eWill: "",
+    pf1eInitMisc: "",
+    pf1eCasterLevel: "",
+    pf1eConcentration: "",
+    pf1eSkills: createBlankPf1eSkills(),
+    pf1eBodySlots: createBlankPf1eBodySlots(),
+
+    // Daggerheart Specific Fields
     dhPronouns: "",
     dhLevel: "1",
     dhClass: "",
@@ -242,12 +303,84 @@ function compute5eDerivedStats(ch) {
   };
 }
 
-function renderCharSubtabBar(dhMode) {
+function computePf1eDerivedStats(ch) {
+  const mods = {};
+  ABILITY_LIST.forEach((a) => {
+    const parsed = parseAbilityScore(ch[a.key]);
+    mods[a.key] = parsed ? parsed.mod : 0;
+  });
+
+  const sizeKey = ch.pf1eSize || "Medium";
+  const sizeObj = PF1E_SIZE_MODIFIERS[sizeKey] || PF1E_SIZE_MODIFIERS.Medium;
+  const bab = parseBonus(ch.pf1eBab);
+
+  const armorBonus = parseBonus(ch.pf1eAcArmor);
+  const shieldBonus = parseBonus(ch.pf1eAcShield);
+  const naturalBonus = parseBonus(ch.pf1eAcNatural);
+  const deflectionBonus = parseBonus(ch.pf1eAcDeflection);
+  const dodgeMiscBonus = parseBonus(ch.pf1eAcDodgeMisc);
+
+  const autoNormalAc =
+    10 + armorBonus + shieldBonus + mods.dexterity + sizeObj.acAtk + naturalBonus + deflectionBonus + dodgeMiscBonus;
+  const autoTouchAc =
+    10 + mods.dexterity + sizeObj.acAtk + deflectionBonus + dodgeMiscBonus;
+  const dexFlatFooted = mods.dexterity < 0 ? mods.dexterity : 0;
+  const autoFlatFootedAc =
+    10 + armorBonus + shieldBonus + dexFlatFooted + sizeObj.acAtk + naturalBonus + deflectionBonus;
+
+  const autoFort = formatSigned(parseBonus(ch.pf1eFortBase) + mods.constitution + parseBonus(ch.pf1eFortMisc));
+  const autoRef = formatSigned(parseBonus(ch.pf1eRefBase) + mods.dexterity + parseBonus(ch.pf1eRefMisc));
+  const autoWill = formatSigned(parseBonus(ch.pf1eWillBase) + mods.wisdom + parseBonus(ch.pf1eWillMisc));
+
+  const autoCmb = formatSigned(bab + mods.strength + sizeObj.cmbCmd);
+  const autoCmd = 10 + bab + mods.strength + mods.dexterity + sizeObj.cmbCmd + deflectionBonus + dodgeMiscBonus;
+  const autoInit = formatSigned(mods.dexterity + parseBonus(ch.pf1eInitMisc));
+
+  const acpPenalty = -Math.abs(parseBonus(ch.pf1eAcp));
+  const calcSkills = {};
+  let totalRanks = 0;
+
+  PF1E_SKILLS.forEach((sk) => {
+    const row = ch.pf1eSkills?.[sk.key] || { classSkill: false, ranks: "", misc: "" };
+    const ranks = parseFloat(row.ranks) || 0;
+    totalRanks += ranks;
+    const classBonus = row.classSkill && ranks >= 1 ? 3 : 0;
+    const misc = parseBonus(row.misc);
+    const acp = sk.acp ? acpPenalty : 0;
+    const total = Math.floor(ranks) + mods[sk.statKey] + classBonus + misc + acp;
+    calcSkills[sk.key] = formatSigned(total);
+  });
+
+  const cl = parseInt(ch.pf1eCasterLevel, 10) || 0;
+  const castKey = ch.spellcastingAbility || "";
+  const castMod = castKey && mods[castKey] !== undefined ? mods[castKey] : 0;
+  const autoConcentration = cl > 0 || castKey ? formatSigned(cl + castMod) : "";
+
+  return {
+    mods,
+    sizeObj,
+    autoNormalAc,
+    autoTouchAc,
+    autoFlatFootedAc,
+    autoFort,
+    autoRef,
+    autoWill,
+    autoCmb,
+    autoCmd,
+    autoInit,
+    calcSkills,
+    totalRanks,
+    autoConcentration,
+    castMod
+  };
+}
+
+function renderCharSubtabBar(dhMode, pf1eMode) {
   const tabs = [
     ["all", "layout-grid", "Full Sheet"],
-    ["stats", "shield", dhMode ? "Traits & Vitals" : "Stats & Combat"],
-    ["gear", "sword", dhMode ? "Weapons, Armor & Cards" : "Attacks, Spells & Gear"],
-    ["story", "book-open", dhMode ? "Features & Connections" : "Features & Backstory"]
+    ["stats", "shield", dhMode ? "Traits & Vitals" : pf1eMode ? "Stats, Saves & Skills" : "Stats & Combat"],
+    ["gear", "sword", dhMode ? "Weapons, Armor & Cards" : pf1eMode ? "Combat, Spells & Slots" : "Attacks, Spells & Gear"],
+    ["story", "book-open", dhMode ? "Features & Connections" : pf1eMode ? "Feats, Traits & Story" : "Features & Backstory"]
   ];
 
   return `
@@ -273,6 +406,7 @@ export function renderCharactersChapter(paneContainer, state, options = {}) {
   }
 
   const dndMode = isDnd5e(state);
+  const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
   const existingDoc = state.entities.find((e) => e.type === "character-sheets");
   const data = {
@@ -288,6 +422,14 @@ export function renderCharactersChapter(paneContainer, state, options = {}) {
   const currentSection =
     CHARACTERS_TABS.find((t) => t.id === activeCharactersTab) || CHARACTERS_TABS[0];
 
+  const rulesetBadge = dhMode
+    ? " • Daggerheart"
+    : pf1eMode
+    ? " • Pathfinder 1e"
+    : dndMode
+    ? " • D&D 5e"
+    : "";
+
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-800">
@@ -299,13 +441,15 @@ export function renderCharactersChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(currentSection.label)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Phase I • Heroes & Party Roster${dhMode ? " • Daggerheart" : dndMode ? " • D&D 5e" : ""}
+              Phase I • Heroes &amp; Party Roster${rulesetBadge}
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
             ${
               dhMode
                 ? "Daggerheart character sheets with 6 Traits, Hope/Stress/HP/Armor slot trackers, Damage Thresholds, Experiences, Weapons, and Domain Cards."
+                : pf1eMode
+                ? "Full Pathfinder 1st Edition character sheets with Normal/Touch/Flat-Footed AC, BAB, CMB/CMD, Fort/Ref/Will saves, 35 Skill Ranks + Class Skills, Spells (0–9), and Body Slots."
                 : dndMode
                 ? "Full D&D 5e character sheets with auto-calculated modifiers, skills, spell slots (1–9), class features, and attunement."
                 : "Manage player character sheets, ability scores, saving throws, skills, attacks, equipment, and portraits."
@@ -326,7 +470,7 @@ export function renderCharactersChapter(paneContainer, state, options = {}) {
 
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
-      ${renderCharactersTabContent(activeCharactersTab, data, dndMode, dhMode)}
+      ${renderCharactersTabContent(activeCharactersTab, data, dndMode, pf1eMode, dhMode)}
     </div>
   `;
 
@@ -354,7 +498,7 @@ export function renderCharactersChapter(paneContainer, state, options = {}) {
   });
 
   if (activeCharactersTab === "party-roster") {
-    wireCharacterControls(paneContainer, state, existingDoc, data, dndMode, dhMode);
+    wireCharacterControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode);
   }
 
   paneContainer.querySelector("#save-chars-btn").addEventListener("click", async () => {
@@ -391,7 +535,7 @@ export function renderCharactersChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderCharactersTabContent(tabId, data, dndMode, dhMode) {
+function renderCharactersTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
   if (tabId === "misc-notes") {
     return `
       <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3">
@@ -456,6 +600,8 @@ function renderCharactersTabContent(tabId, data, dndMode, dhMode) {
             activeChar
               ? dhMode
                 ? renderDaggerheartCharacterSheet(activeChar)
+                : pf1eMode
+                ? renderPf1eCharacterSheet(activeChar)
                 : renderFullCharacterSheet(activeChar, dndMode)
               : ""
           }
@@ -463,6 +609,579 @@ function renderCharactersTabContent(tabId, data, dndMode, dhMode) {
     }
   `;
 }
+
+// ============================================================================
+// PATHFINDER 1ST EDITION HERO CHARACTER SHEET
+// ============================================================================
+
+function renderPf1eCharacterSheet(ch) {
+  const derived = computePf1eDerivedStats(ch);
+  const attacks = Array.isArray(ch.attacks) ? ch.attacks : [];
+  const spellSlots = ch.spellSlots || createBlankSpellSlots();
+  const bodySlots = ch.pf1eBodySlots || createBlankPf1eBodySlots();
+
+  const showStats = activeCharSubView === "all" || activeCharSubView === "stats";
+  const showGear = activeCharSubView === "all" || activeCharSubView === "gear";
+  const showStory = activeCharSubView === "all" || activeCharSubView === "story";
+
+  return `
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-6">
+      <!-- Top Header -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-800 pb-4">
+        <div class="flex-1">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Character Name</label>
+          <input type="text" data-char-field="characterName" value="${escapeHtml(ch.characterName || "")}"
+            placeholder="e.g., Valeros, Seoni, Kyra, Merisiel"
+            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="recalc-pf1e-stats-btn"
+            class="text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 px-3 py-2 rounded-lg border border-slate-700 font-semibold transition">
+            Auto-Fill PF1e Stats
+          </button>
+          <button type="button" id="delete-char-btn"
+            class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-2 rounded-lg border border-slate-800 hover:border-rose-800/60 transition">
+            Remove
+          </button>
+        </div>
+      </div>
+
+      ${renderCharSubtabBar(false, true)}
+
+      <!-- Portrait URL & Preview -->
+      <div class="space-y-2">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">Character Portrait URL (Optional)</label>
+        <input type="url" data-char-field="imageUrl" value="${escapeHtml(ch.imageUrl || "")}"
+          placeholder="https://... (Paste a character illustration or token link)"
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+        <div id="char-image-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
+          ${
+            ch.imageUrl
+              ? `<img src="${escapeHtml(ch.imageUrl)}" alt="Character Portrait" class="max-h-72 mx-auto rounded-lg border border-slate-700 object-contain" />`
+              : `<p class="text-xs text-slate-500 py-3">Paste an image URL above to preview the character portrait here.</p>`
+          }
+        </div>
+      </div>
+
+      <!-- Identity & Heritage Grid -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5">
+        <div class="col-span-2">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Class &amp; Level</label>
+          <input type="text" data-char-field="classAndLevel" value="${escapeHtml(ch.classAndLevel || "")}"
+            placeholder="e.g., Fighter 5 / Rogue 2"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Archetype(s)</label>
+          <input type="text" data-char-field="pf1eArchetype" value="${escapeHtml(ch.pf1eArchetype || "")}"
+            placeholder="e.g., Two-Handed Fighter"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-amber-200" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Race</label>
+          <input type="text" data-char-field="race" value="${escapeHtml(ch.race || "")}"
+            placeholder="Human, Elf..."
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Size (${formatSigned(derived.sizeObj.acAtk)} AC)</label>
+          <select data-char-field="pf1eSize" class="pf1e-live-select w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white">
+            ${PF1E_CREATURE_SIZES.map(
+              (sz) => `<option value="${sz}" ${(ch.pf1eSize || "Medium") === sz ? "selected" : ""}>${sz}</option>`
+            ).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Alignment</label>
+          <input type="text" data-char-field="alignment" value="${escapeHtml(ch.alignment || "")}"
+            placeholder="NG, CG, LN..."
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Deity</label>
+          <input type="text" data-char-field="pf1eDeity" value="${escapeHtml(ch.pf1eDeity || "")}"
+            placeholder="Cayden Cailean..."
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Player Name</label>
+          <input type="text" data-char-field="playerName" value="${escapeHtml(ch.playerName || "")}"
+            placeholder="Player's name"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Homeland / Region</label>
+          <input type="text" data-char-field="pf1eHomeland" value="${escapeHtml(ch.pf1eHomeland || "")}"
+            placeholder="Varisia, Absalom..."
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Favored Class &amp; Bonus</label>
+          <input type="text" data-char-field="pf1eFavoredClass" value="${escapeHtml(ch.pf1eFavoredClass || "")}"
+            placeholder="Fighter (+5 HP)"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Experience Points</label>
+          <input type="text" data-char-field="experiencePoints" value="${escapeHtml(ch.experiencePoints || "")}"
+            placeholder="15,000 XP"
+            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-amber-300" />
+        </div>
+      </div>
+
+      ${
+        showStats
+          ? `
+            <!-- 6 Ability Scores -->
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5 bg-slate-900/70 border border-slate-800 rounded-xl p-3.5">
+              ${ABILITY_LIST.map((ab) => {
+                const parsed = parseAbilityScore(ch[ab.key]);
+                return `
+                  <div class="text-center">
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">${ab.abbr}</label>
+                    <input type="text" data-char-field="${ab.key}" value="${escapeHtml(ch[ab.key] || "")}"
+                      placeholder="10"
+                      class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-sm font-bold text-center text-white" />
+                    <span class="block text-[11px] font-bold text-amber-300 mt-0.5">${parsed ? parsed.modStr : "+0"}</span>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+
+            <!-- Defenses: Normal / Touch / Flat-Footed AC & Breakdown -->
+            <div class="bg-slate-900/60 border border-sky-500/30 rounded-xl p-3.5 space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Armor Class (Normal / Touch / Flat-Footed)</span>
+                <span class="text-[11px] text-slate-400">Auto-Calc: ${derived.autoNormalAc} / Touch ${derived.autoTouchAc} / FF ${derived.autoFlatFootedAc}</span>
+              </div>
+
+              <div class="grid grid-cols-3 sm:grid-cols-8 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-sky-300 mb-1">Normal AC</label>
+                  <input type="text" data-char-field="armorClass" value="${escapeHtml(ch.armorClass || "")}"
+                    placeholder="${derived.autoNormalAc}"
+                    class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-300" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-sky-200 mb-1">Touch AC</label>
+                  <input type="text" data-char-field="pf1eTouchAc" value="${escapeHtml(ch.pf1eTouchAc || "")}"
+                    placeholder="${derived.autoTouchAc}"
+                    class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-200" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-sky-200 mb-1">Flat-Footed</label>
+                  <input type="text" data-char-field="pf1eFlatFootedAc" value="${escapeHtml(ch.pf1eFlatFootedAc || "")}"
+                    placeholder="${derived.autoFlatFootedAc}"
+                    class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-200" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-400 mb-1">Armor +</label>
+                  <input type="text" data-char-field="pf1eAcArmor" value="${escapeHtml(ch.pf1eAcArmor || "")}"
+                    placeholder="+4"
+                    class="w-full px-1.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-400 mb-1">Shield +</label>
+                  <input type="text" data-char-field="pf1eAcShield" value="${escapeHtml(ch.pf1eAcShield || "")}"
+                    placeholder="+2"
+                    class="w-full px-1.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-400 mb-1">Natural +</label>
+                  <input type="text" data-char-field="pf1eAcNatural" value="${escapeHtml(ch.pf1eAcNatural || "")}"
+                    placeholder="+1"
+                    class="w-full px-1.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-400 mb-1">Deflect +</label>
+                  <input type="text" data-char-field="pf1eAcDeflection" value="${escapeHtml(ch.pf1eAcDeflection || "")}"
+                    placeholder="+1"
+                    class="w-full px-1.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-400 mb-1">Dodge/Misc</label>
+                  <input type="text" data-char-field="pf1eAcDodgeMisc" value="${escapeHtml(ch.pf1eAcDodgeMisc || "")}"
+                    placeholder="+1"
+                    class="w-full px-1.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                </div>
+              </div>
+            </div>
+
+            <!-- HP, Speed, Initiative, ACP, DR & SR -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-emerald-300 mb-1">Max HP</label>
+                <input type="text" data-char-field="hpMax" value="${escapeHtml(ch.hpMax || "")}"
+                  placeholder="48"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-emerald-300" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Current HP</label>
+                <input type="text" data-char-field="hpCurrent" value="${escapeHtml(ch.hpCurrent || "")}"
+                  placeholder="48"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-amber-300 mb-1">Nonlethal</label>
+                <input type="text" data-char-field="pf1eNonlethal" value="${escapeHtml(ch.pf1eNonlethal || "")}"
+                  placeholder="0"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-amber-300" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Initiative</label>
+                <input type="text" data-char-field="initiative" value="${escapeHtml(ch.initiative || "")}"
+                  placeholder="${derived.autoInit}"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Speed</label>
+                <input type="text" data-char-field="speed" value="${escapeHtml(ch.speed || "")}"
+                  placeholder="30 ft. (20 arm.)"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-rose-300 mb-1">ACP</label>
+                <input type="text" data-char-field="pf1eAcp" value="${escapeHtml(ch.pf1eAcp || "0")}"
+                  placeholder="-2" title="Armor Check Penalty (auto-applied to ACP skills)"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-rose-300" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-purple-300 mb-1">Spell Res.</label>
+                <input type="text" data-char-field="pf1eSr" value="${escapeHtml(ch.pf1eSr || "")}"
+                  placeholder="SR 15"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-purple-300" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">DR / Resist</label>
+                <input type="text" data-char-field="pf1eDr" value="${escapeHtml(ch.pf1eDr || "")}"
+                  placeholder="DR 5/magic"
+                  class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+              </div>
+            </div>
+
+            <!-- Saving Throws (Fort / Ref / Will) & BAB / CMB / CMD -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div class="lg:col-span-6 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                <div class="text-xs font-bold uppercase tracking-wider text-indigo-400">Saving Throws (Total = Base + Stat + Misc)</div>
+                ${[
+                  ["Fortitude (CON)", "pf1eFort", "pf1eFortBase", "pf1eFortMisc", derived.mods.constitution, derived.autoFort],
+                  ["Reflex (DEX)", "pf1eRef", "pf1eRefBase", "pf1eRefMisc", derived.mods.dexterity, derived.autoRef],
+                  ["Will (WIS)", "pf1eWill", "pf1eWillBase", "pf1eWillMisc", derived.mods.wisdom, derived.autoWill]
+                ]
+                  .map(
+                    ([lbl, totalKey, baseKey, miscKey, statMod, autoVal]) => `
+                  <div class="grid grid-cols-12 gap-2 items-center text-xs">
+                    <span class="col-span-4 font-semibold text-slate-200">${lbl}</span>
+                    <input type="text" data-char-field="${totalKey}" value="${escapeHtml(ch[totalKey] || "")}"
+                      placeholder="${autoVal}"
+                      class="col-span-2 px-1.5 py-1 bg-slate-950 border border-amber-500/40 rounded text-xs font-bold text-center text-amber-300" />
+                    <input type="text" data-char-field="${baseKey}" value="${escapeHtml(ch[baseKey] || "")}"
+                      placeholder="Base" title="Base Save"
+                      class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                    <span class="col-span-2 text-center text-slate-400 font-mono">${formatSigned(statMod)}</span>
+                    <input type="text" data-char-field="${miscKey}" value="${escapeHtml(ch[miscKey] || "")}"
+                      placeholder="Misc" title="Magic / Misc Bonus"
+                      class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+
+              <div class="lg:col-span-6 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                <div class="text-xs font-bold uppercase tracking-wider text-rose-400">Offense &amp; Combat Maneuvers</div>
+                <div class="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base Atk (BAB)</label>
+                    <input type="text" data-char-field="pf1eBab" value="${escapeHtml(ch.pf1eBab || "+0")}"
+                      placeholder="+5"
+                      class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold uppercase text-amber-300 mb-1">CMB</label>
+                    <input type="text" data-char-field="pf1eCmb" value="${escapeHtml(ch.pf1eCmb || "")}"
+                      placeholder="${derived.autoCmb}"
+                      class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-amber-300" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold uppercase text-sky-300 mb-1">CMD</label>
+                    <input type="text" data-char-field="pf1eCmd" value="${escapeHtml(ch.pf1eCmd || "")}"
+                      placeholder="${derived.autoCmd}"
+                      class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-sm font-bold text-center text-sky-300" />
+                  </div>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                  CMB = BAB + STR + Size (${formatSigned(derived.sizeObj.cmbCmd)}) • CMD = 10 + BAB + STR + DEX + Size + Deflection/Dodge.
+                </p>
+              </div>
+            </div>
+
+            <!-- All 35 Pathfinder 1e Skills -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-400">Pathfinder 1e Skills (35 Skills)</h4>
+                  <p class="text-[10px] text-slate-400">CS = Class Skill (+3 when Ranks ≥ 1) • * = Trained Only • † = Armor Check Penalty (${derived.mods.dexterity !== undefined ? `ACP ${ch.pf1eAcp || "0"}` : ""})</p>
+                </div>
+                <span class="text-xs font-bold text-amber-300 bg-slate-950 px-2.5 py-1 rounded border border-slate-800">
+                  Total Ranks Invested: ${derived.totalRanks}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-1.5">
+                ${PF1E_SKILLS.map((sk) => {
+                  const row = ch.pf1eSkills?.[sk.key] || { classSkill: false, ranks: "", misc: "", val: "" };
+                  return `
+                    <div class="flex items-center justify-between gap-1 text-xs py-0.5 border-b border-slate-800/40">
+                      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                        <input type="checkbox" data-pf1e-sk-cs="${sk.key}" ${row.classSkill ? "checked" : ""} title="Class Skill (+3 bonus if 1+ rank)" />
+                        <span class="truncate text-slate-200">
+                          ${sk.label}${sk.trainedOnly ? "*" : ""}${sk.acp ? "†" : ""}
+                          <span class="text-[9px] text-slate-400">(${sk.stat})</span>
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <input type="text" data-pf1e-sk-ranks="${sk.key}" value="${escapeHtml(row.ranks || "")}"
+                          placeholder="Rk" title="Skill Ranks"
+                          class="w-9 px-1 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-white" />
+                        <input type="text" data-pf1e-sk-misc="${sk.key}" value="${escapeHtml(row.misc || "")}"
+                          placeholder="Msc" title="Misc / Racial / Feat Bonus"
+                          class="w-9 px-1 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-slate-300" />
+                        <input type="text" data-pf1e-sk-val="${sk.key}" value="${escapeHtml(row.val || "")}"
+                          placeholder="${derived.calcSkills[sk.key]}" title="Total Skill Bonus"
+                          class="w-11 px-1 py-0.5 bg-slate-950 border border-amber-500/40 rounded text-[11px] text-center font-bold text-amber-300" />
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          `
+          : ""
+      }
+
+      ${
+        showGear
+          ? `
+            <!-- Attacks & Weapons -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-rose-400">Weapons &amp; Iterative Attacks</h4>
+                <button type="button" id="add-char-attack-btn" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded border border-slate-700">
+                  + Add Weapon / Attack
+                </button>
+              </div>
+              <div class="space-y-1.5">
+                ${attacks
+                  .map(
+                    (atk, aIdx) => `
+                  <div class="grid grid-cols-12 gap-2 items-center">
+                    <input type="text" data-atk-idx="${aIdx}" data-atk-field="name" value="${escapeHtml(atk.name || "")}"
+                      placeholder="Weapon (e.g., +1 Longsword)"
+                      class="col-span-4 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-white" />
+                    <input type="text" data-atk-idx="${aIdx}" data-atk-field="atkBonus" value="${escapeHtml(atk.atkBonus || "")}"
+                      placeholder="+11/+6" title="Iterative Attack Bonus"
+                      class="col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-amber-300 font-bold" />
+                    <input type="text" data-atk-idx="${aIdx}" data-atk-field="damageType" value="${escapeHtml(atk.damageType || "")}"
+                      placeholder="1d8+5 S"
+                      class="col-span-3 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-rose-300" />
+                    <input type="text" data-atk-idx="${aIdx}" data-atk-field="critRange" value="${escapeHtml(atk.critRange || "")}"
+                      placeholder="19–20/×2" title="Critical Range & Multiplier"
+                      class="col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-slate-200" />
+                    <button type="button" data-del-atk="${aIdx}" class="del-char-atk-btn col-span-1 text-slate-500 hover:text-rose-400 flex justify-center">
+                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            </div>
+
+            <!-- Pathfinder 1e Spellcasting (Levels 0–9) -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-3">
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Casting Stat</label>
+                  <select data-char-field="spellcastingAbility" class="pf1e-live-select w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white">
+                    <option value="">Non-Caster</option>
+                    <option value="intelligence" ${ch.spellcastingAbility === "intelligence" ? "selected" : ""}>Intelligence (INT)</option>
+                    <option value="wisdom" ${ch.spellcastingAbility === "wisdom" ? "selected" : ""}>Wisdom (WIS)</option>
+                    <option value="charisma" ${ch.spellcastingAbility === "charisma" ? "selected" : ""}>Charisma (CHA)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Caster Level (CL)</label>
+                  <input type="text" data-char-field="pf1eCasterLevel" value="${escapeHtml(ch.pf1eCasterLevel || "")}"
+                    placeholder="5"
+                    class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-purple-300" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Concentration</label>
+                  <input type="text" data-char-field="pf1eConcentration" value="${escapeHtml(ch.pf1eConcentration || "")}"
+                    placeholder="${derived.autoConcentration || "+8"}"
+                    class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-purple-300" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Arcane Failure %</label>
+                  <input type="text" data-char-field="pf1eSpellFailure" value="${escapeHtml(ch.pf1eSpellFailure || "0%")}"
+                    placeholder="0%"
+                    class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Base Save DC (0-Lvl)</label>
+                  <input type="text" data-char-field="spellSaveDc" value="${escapeHtml(ch.spellSaveDc || "")}"
+                    placeholder="${ch.spellcastingAbility ? 10 + derived.castMod : "13"}"
+                    class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-300" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
+                ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+                  .map((lvl) => {
+                    const slotObj = spellSlots[lvl] || { total: 0, used: [false, false, false, false, false, false] };
+                    const total = Number(slotObj.total) || 0;
+                    const saveDcDisplay = ch.spellcastingAbility ? `DC ${10 + lvl + derived.castMod}` : `Lvl ${lvl}`;
+                    return `
+                      <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-2 text-center space-y-1">
+                        <div class="text-[10px] font-bold uppercase text-purple-300">${lvl === 0 ? "0-Lvl" : `Lvl ${lvl}`}</div>
+                        <div class="text-[9px] text-slate-400">${saveDcDisplay}</div>
+                        <select data-slot-total="${lvl}" class="w-full px-1 py-0.5 bg-slate-900 border border-slate-800 rounded text-[11px] text-white">
+                          ${[0, 1, 2, 3, 4, 5, 6]
+                            .map((n) => `<option value="${n}" ${total === n ? "selected" : ""}>${n}/day</option>`)
+                            .join("")}
+                        </select>
+                        <div class="flex justify-center gap-1 flex-wrap pt-0.5">
+                          ${Array.from({ length: total }, (_, sIdx) => `
+                            <input type="checkbox" data-slot-used-lvl="${lvl}" data-slot-used-idx="${sIdx}"
+                              ${slotObj.used?.[sIdx] ? "checked" : ""} title="Cast / Expended" />
+                          `).join("")}
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join("")}
+              </div>
+
+              <textarea data-char-field="spellNotes" rows="3"
+                placeholder="Spells Known / Spells Prepared, Bloodline/Domain/School powers, and Specialist slots..."
+                class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100">${escapeHtml(ch.spellNotes || "")}</textarea>
+            </div>
+
+            <!-- Magic Item Body Slots (15 Slots) -->
+            <div class="bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Magic Item Body Slots (Pathfinder 1e)</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                ${PF1E_BODY_SLOTS.map(
+                  (slotName) => `
+                  <div class="flex items-center gap-2 text-xs">
+                    <span class="w-28 text-[11px] font-semibold text-slate-400 truncate shrink-0">${slotName}:</span>
+                    <input type="text" data-pf1e-slot="${escapeHtml(slotName)}" value="${escapeHtml(bodySlots[slotName] || "")}"
+                      placeholder="Empty"
+                      class="flex-1 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-white" />
+                  </div>
+                `
+                ).join("")}
+              </div>
+            </div>
+
+            <!-- Coinage (CP / SP / GP / PP) & Equipment -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div class="lg:col-span-4 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-amber-400">Coinage (PF1e)</h4>
+                <div class="grid grid-cols-4 gap-2 text-center">
+                  ${[
+                    ["cp", "CP"],
+                    ["sp", "SP"],
+                    ["gp", "GP"],
+                    ["pp", "PP"]
+                  ]
+                    .map(
+                      ([k, lbl]) => `
+                    <div>
+                      <label class="block text-[10px] font-bold text-slate-400 mb-1">${lbl}</label>
+                      <input type="text" data-char-field="${k}" value="${escapeHtml(ch[k] || "")}"
+                        placeholder="0"
+                        class="w-full px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-300" />
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1 mt-2">Languages &amp; Proficiencies</label>
+                  <textarea data-char-field="languagesProficiencies" rows="3"
+                    placeholder="Common, Elven, Draconic; Simple & Martial weapons, Light/Medium/Heavy armor..."
+                    class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-slate-100">${escapeHtml(ch.languagesProficiencies || "")}</textarea>
+                </div>
+              </div>
+
+              <div class="lg:col-span-8 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300">Backpack, Gear, Potions, Scrolls &amp; Wands</label>
+                <textarea data-char-field="equipment" rows="6"
+                  placeholder="Masterwork backpack, Wand of Cure Light Wounds (34 charges), Alchemist's Fire, Rope, Rations..."
+                  class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100">${escapeHtml(ch.equipment || "")}</textarea>
+              </div>
+            </div>
+          `
+          : ""
+      }
+
+      ${
+        showStory
+          ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Class Features &amp; Archetype Abilities</label>
+                <textarea data-char-field="classFeatures" rows="4"
+                  placeholder="Sneak Attack +3d6, Rage, Channel Energy, Favored Enemy, Rogue Talents, Discoveries..."
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100">${escapeHtml(ch.classFeatures || "")}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Feats</label>
+                <textarea data-char-field="feats" rows="4"
+                  placeholder="Power Attack, Weapon Finesse, Improved Initiative, Point-Blank Shot, Precise Shot..."
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100">${escapeHtml(ch.feats || "")}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Racial Traits &amp; Alternate Racial Traits</label>
+                <textarea data-char-field="racialTraits" rows="3"
+                  placeholder="Darkvision 60 ft., Keen Senses, Elven Immunities, Bonus Feat..."
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100">${escapeHtml(ch.racialTraits || "")}</textarea>
+              </div>
+              <div class="space-y-2">
+                <label class="block text-xs font-semibold text-slate-300">Character Traits (2 Starting Traits)</label>
+                <input type="text" data-char-field="pf1eTrait1" value="${escapeHtml(ch.pf1eTrait1 || "")}"
+                  placeholder="Trait #1 (e.g., Reactionary: +2 trait bonus on Initiative)"
+                  class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-amber-200" />
+                <input type="text" data-char-field="pf1eTrait2" value="${escapeHtml(ch.pf1eTrait2 || "")}"
+                  placeholder="Trait #2 (e.g., Indomitable Faith: +1 trait bonus on Will saves)"
+                  class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-amber-200" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Appearance &amp; Personality</label>
+                <textarea data-char-field="personalityTraits" rows="3"
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100">${escapeHtml(ch.personalityTraits || "")}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Backstory, Allies &amp; Campaign Connections</label>
+                <textarea data-char-field="bonds" rows="3"
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100">${escapeHtml(ch.bonds || "")}</textarea>
+              </div>
+            </div>
+          `
+          : ""
+      }
+    </div>
+  `;
+}
+
+// ============================================================================
+// D&D 5E & UNIVERSAL HERO CHARACTER SHEET
+// ============================================================================
 
 function renderFullCharacterSheet(ch, dndMode) {
   const derived = compute5eDerivedStats(ch);
@@ -505,9 +1224,9 @@ function renderFullCharacterSheet(ch, dndMode) {
         </div>
       </div>
 
-      ${renderCharSubtabBar(false)}
+      ${renderCharSubtabBar(false, false)}
 
-      <!-- Collapsible Portrait URL & Preview -->
+      <!-- Portrait URL & Preview -->
       <div class="space-y-2">
         <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">Character Portrait URL (Optional)</label>
         <input type="url" data-char-field="imageUrl" value="${escapeHtml(ch.imageUrl || "")}"
@@ -940,6 +1659,10 @@ function renderFullCharacterSheet(ch, dndMode) {
   `;
 }
 
+// ============================================================================
+// DAGGERHEART HERO CHARACTER SHEET
+// ============================================================================
+
 function renderDaggerheartCharacterSheet(ch) {
   const traits = ch.dhTraits || {
     agility: "+0",
@@ -1009,9 +1732,9 @@ function renderDaggerheartCharacterSheet(ch) {
         </div>
       </div>
 
-      ${renderCharSubtabBar(true)}
+      ${renderCharSubtabBar(true, false)}
 
-      <!-- Collapsible Portrait URL & Preview -->
+      <!-- Portrait URL & Preview -->
       <div class="space-y-2">
         <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">Character Portrait URL (Optional)</label>
         <input type="url" data-char-field="imageUrl" value="${escapeHtml(ch.imageUrl || "")}"
@@ -1435,7 +2158,7 @@ function renderDaggerheartCharacterSheet(ch) {
   `;
 }
 
-function wireCharacterControls(paneContainer, state, existingDoc, data, dndMode, dhMode) {
+function wireCharacterControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode) {
   const rerenderWithLocalData = () => {
     const tempEntity = existingDoc
       ? { ...existingDoc, systemData: data }
@@ -1505,6 +2228,48 @@ function wireCharacterControls(paneContainer, state, existingDoc, data, dndMode,
     if (derived.autoSpellAtk) ch.spellAttackBonus = derived.autoSpellAtk;
     rerenderWithLocalData();
   });
+
+  if (pf1eMode) {
+    paneContainer.querySelector("#recalc-pf1e-stats-btn")?.addEventListener("click", () => {
+      collectCharactersForm(paneContainer, data);
+      const ch = data.characters[selectedCharacterIndex];
+      if (!ch) return;
+      const derived = computePf1eDerivedStats(ch);
+      ch.armorClass = String(derived.autoNormalAc);
+      ch.pf1eTouchAc = String(derived.autoTouchAc);
+      ch.pf1eFlatFootedAc = String(derived.autoFlatFootedAc);
+      ch.pf1eFort = derived.autoFort;
+      ch.pf1eRef = derived.autoRef;
+      ch.pf1eWill = derived.autoWill;
+      ch.pf1eCmb = derived.autoCmb;
+      ch.pf1eCmd = String(derived.autoCmd);
+      ch.initiative = derived.autoInit;
+      if (derived.autoConcentration) ch.pf1eConcentration = derived.autoConcentration;
+
+      if (!ch.pf1eSkills) ch.pf1eSkills = createBlankPf1eSkills();
+      PF1E_SKILLS.forEach((sk) => {
+        if (!ch.pf1eSkills[sk.key]) {
+          ch.pf1eSkills[sk.key] = { classSkill: false, ranks: "", misc: "", val: "" };
+        }
+        ch.pf1eSkills[sk.key].val = derived.calcSkills[sk.key];
+      });
+      rerenderWithLocalData();
+    });
+
+    paneContainer.querySelectorAll(".pf1e-live-select").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        collectCharactersForm(paneContainer, data);
+        rerenderWithLocalData();
+      });
+    });
+
+    paneContainer.querySelectorAll("[data-slot-total]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        collectCharactersForm(paneContainer, data);
+        rerenderWithLocalData();
+      });
+    });
+  }
 
   if (dndMode) {
     paneContainer.querySelectorAll("[data-slot-total]").forEach((sel) => {
@@ -1605,7 +2370,7 @@ function wireCharacterControls(paneContainer, state, existingDoc, data, dndMode,
     const ch = data.characters[selectedCharacterIndex];
     if (ch) {
       if (!Array.isArray(ch.attacks)) ch.attacks = [];
-      ch.attacks.push({ name: "", atkBonus: "", damageType: "" });
+      ch.attacks.push({ name: "", atkBonus: "", damageType: "", critRange: "20/×2" });
       rerenderWithLocalData();
     }
   });
@@ -1681,6 +2446,34 @@ function collectCharactersForm(container, data) {
       ch.skills[k].val = el.value;
     });
 
+    // Pathfinder 1e Skills & Body Slots
+    if (!ch.pf1eSkills) ch.pf1eSkills = createBlankPf1eSkills();
+    container.querySelectorAll("[data-pf1e-sk-cs]").forEach((el) => {
+      const k = el.getAttribute("data-pf1e-sk-cs");
+      if (!ch.pf1eSkills[k]) ch.pf1eSkills[k] = { classSkill: false, ranks: "", misc: "", val: "" };
+      ch.pf1eSkills[k].classSkill = el.checked;
+    });
+    container.querySelectorAll("[data-pf1e-sk-ranks]").forEach((el) => {
+      const k = el.getAttribute("data-pf1e-sk-ranks");
+      if (!ch.pf1eSkills[k]) ch.pf1eSkills[k] = { classSkill: false, ranks: "", misc: "", val: "" };
+      ch.pf1eSkills[k].ranks = el.value;
+    });
+    container.querySelectorAll("[data-pf1e-sk-misc]").forEach((el) => {
+      const k = el.getAttribute("data-pf1e-sk-misc");
+      if (!ch.pf1eSkills[k]) ch.pf1eSkills[k] = { classSkill: false, ranks: "", misc: "", val: "" };
+      ch.pf1eSkills[k].misc = el.value;
+    });
+    container.querySelectorAll("[data-pf1e-sk-val]").forEach((el) => {
+      const k = el.getAttribute("data-pf1e-sk-val");
+      if (!ch.pf1eSkills[k]) ch.pf1eSkills[k] = { classSkill: false, ranks: "", misc: "", val: "" };
+      ch.pf1eSkills[k].val = el.value;
+    });
+
+    if (!ch.pf1eBodySlots) ch.pf1eBodySlots = createBlankPf1eBodySlots();
+    container.querySelectorAll("[data-pf1e-slot]").forEach((el) => {
+      ch.pf1eBodySlots[el.getAttribute("data-pf1e-slot")] = el.value;
+    });
+
     container.querySelectorAll("[data-atk-field]").forEach((el) => {
       const aIdx = Number(el.getAttribute("data-atk-idx"));
       const aField = el.getAttribute("data-atk-field");
@@ -1692,14 +2485,14 @@ function collectCharactersForm(container, data) {
     if (!ch.spellSlots) ch.spellSlots = createBlankSpellSlots();
     container.querySelectorAll("[data-slot-total]").forEach((el) => {
       const lvl = Number(el.getAttribute("data-slot-total"));
-      if (!ch.spellSlots[lvl]) ch.spellSlots[lvl] = { total: 0, used: [false, false, false, false] };
+      if (!ch.spellSlots[lvl]) ch.spellSlots[lvl] = { total: 0, used: [false, false, false, false, false, false] };
       ch.spellSlots[lvl].total = Number(el.value) || 0;
     });
     container.querySelectorAll("[data-slot-used-lvl]").forEach((el) => {
       const lvl = Number(el.getAttribute("data-slot-used-lvl"));
       const sIdx = Number(el.getAttribute("data-slot-used-idx"));
-      if (!ch.spellSlots[lvl]) ch.spellSlots[lvl] = { total: 0, used: [false, false, false, false] };
-      if (!Array.isArray(ch.spellSlots[lvl].used)) ch.spellSlots[lvl].used = [false, false, false, false];
+      if (!ch.spellSlots[lvl]) ch.spellSlots[lvl] = { total: 0, used: [false, false, false, false, false, false] };
+      if (!Array.isArray(ch.spellSlots[lvl].used)) ch.spellSlots[lvl].used = [false, false, false, false, false, false];
       ch.spellSlots[lvl].used[sIdx] = el.checked;
     });
 
