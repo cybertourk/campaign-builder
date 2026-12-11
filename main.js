@@ -2,7 +2,7 @@
 // Master application entry point for RealmForge.
 // Connects centralized state, Firebase Authentication, theme management (Stone & Parchment),
 // the Campaign Muse guide settings, scannable sectional reading cards for populated fields,
-// and the three-tier hierarchical UI views.
+// universal field bookmarks & To-Do reminders, and the three-tier hierarchical UI views.
 
 import { appState, subscribe } from "./state.js";
 import { initAuthListener } from "./firebase-manager.js";
@@ -17,6 +17,10 @@ import {
   enhanceCodexLinksInWorkspace,
   linkifyHtmlWithCodex
 } from "./codex-linker.js";
+import {
+  initBookmarkSystem,
+  enhanceBookmarkFieldIndicators
+} from "./ui-bookmarks.js";
 
 const mainContainer = document.getElementById("app-main");
 const headerAuthContainer = document.getElementById("auth-status");
@@ -46,16 +50,10 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-/**
- * Formats multi-line text into scannable paragraphs, bullet points, numbered steps,
- * bold lead-ins (e.g. "Act One: ..." or "Volatile Magic:"), and pill chips so
- * populated sheets never look like a dense wall of text.
- */
 function formatTextIntoScannableHtml(rawText, fieldKey = "", entities = []) {
   const clean = String(rawText || "").trim();
   if (!clean) return "";
 
-  // Render comma/semicolon lists as RPG pill chips for tag-like fields
   if (CHIP_FIELD_NAMES.has(fieldKey) && !clean.includes("\n") && clean.length < 240) {
     const tokens = clean
       .split(/[,;]+/)
@@ -76,7 +74,6 @@ function formatTextIntoScannableHtml(rawText, fieldKey = "", entities = []) {
 
   const formatInlineLeadIn = (lineText) => {
     const escaped = escapeHtml(lineText);
-    // Bold lead-in before ":" or "—" when concise (e.g., "Act One: The Merchant Cart — ...")
     const leadMatch = escaped.match(/^([A-Za-z0-9'’"()&/ -]{2,52}?(?::|—))\s+(.+)$/);
     if (leadMatch) {
       return `<strong class="rpg-lead-in">${leadMatch[1]}</strong> ${leadMatch[2]}`;
@@ -130,9 +127,6 @@ function formatTextIntoScannableHtml(rawText, fieldKey = "", entities = []) {
   return linkifyHtmlWithCodex(blocks.join(""), entities);
 }
 
-/**
- * Auto-sizes a textarea smoothly to fit its content without clipping multi-line text.
- */
 function autoResizeTextarea(ta) {
   if (!ta) return;
   ta.style.height = "auto";
@@ -141,13 +135,6 @@ function autoResizeTextarea(ta) {
   }
 }
 
-/**
- * Enhances workspace forms across all chapters:
- * 1. Transforms populated multi-line textareas into clean, scannable Formatted Reading Cards
- *    with click-to-edit & "Done" controls (unless Bulk Edit Mode is active).
- * 2. Auto-grows open textareas as the DM types so text never clips.
- * 3. Collapses empty portrait/map image URL preview blocks into "+ Add Image / Map URL".
- */
 export function enhanceWorkspaceForms(root = document.body) {
   if (!root) return;
 
@@ -163,8 +150,11 @@ export function enhanceWorkspaceForms(root = document.body) {
       autoResizeTextarea(ta);
     }
 
-    // Skip modal inputs or misc scratchpad if empty
-    if (ta.closest("#realmforge-prompt-modal") || ta.closest("#realmforge-codex-modal")) {
+    if (
+      ta.closest("#realmforge-prompt-modal") ||
+      ta.closest("#realmforge-codex-modal") ||
+      ta.closest("#realmforge-bookmark-modal")
+    ) {
       return;
     }
 
@@ -219,7 +209,6 @@ export function enhanceWorkspaceForms(root = document.body) {
       return;
     }
 
-    // Populated and in Formatted Reading Card state
     ta.classList.add("hidden");
     if (doneBtn) doneBtn.classList.add("hidden");
 
@@ -230,7 +219,6 @@ export function enhanceWorkspaceForms(root = document.body) {
       parent.insertBefore(previewCard, ta);
 
       previewCard.addEventListener("click", (e) => {
-        // Allow clicking inline Codex links without entering edit mode
         if (e.target.closest(".codex-inline-link")) return;
         ta.dataset.activelyEditing = "true";
         enhanceWorkspaceForms(parent);
@@ -321,10 +309,6 @@ export function enhanceWorkspaceForms(root = document.body) {
   });
 }
 
-/**
- * Master render router triggered automatically whenever `appState` updates.
- * @param {Object} state - Current centralized application state.
- */
 function renderApp(state) {
   renderHeaderInfoButton(infoTourBtnContainer);
   renderHeaderSettingsButton(settingsBtnContainer);
@@ -367,6 +351,7 @@ function renderApp(state) {
 
   enhanceWorkspaceForms(mainContainer);
   enhanceCodexLinksInWorkspace(mainContainer, state);
+  enhanceBookmarkFieldIndicators(mainContainer, state);
 
   if (window.lucide) {
     window.lucide.createIcons();
@@ -375,7 +360,6 @@ function renderApp(state) {
   syncTutorialOverlays(state);
 }
 
-// Keep dynamically re-rendered chapter sub-tabs enhanced automatically (disconnected during self-updates)
 if (typeof MutationObserver !== "undefined" && mainContainer) {
   let enhanceScheduled = false;
   const formObserver = new MutationObserver(() => {
@@ -387,6 +371,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
       try {
         enhanceWorkspaceForms(mainContainer);
         enhanceCodexLinksInWorkspace(mainContainer, appState);
+        enhanceBookmarkFieldIndicators(mainContainer, appState);
         if (window.lucide && mainContainer.querySelector("[data-lucide]")) {
           window.lucide.createIcons();
         }
@@ -401,6 +386,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
 initTheme();
 initGuideSettings();
 initCodexLinker();
+initBookmarkSystem();
 subscribe(renderApp);
 renderApp(appState);
 initAuthListener();
