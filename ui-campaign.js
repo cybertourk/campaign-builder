@@ -2,8 +2,9 @@
 // Renders Level 3: The Campaign Planner Workspace.
 // Organized into a 4-Phase Prep Structure for newer and veteran GMs alike,
 // featuring a Session 1 Readiness Milestone Guide, live collection entry counts,
-// DM Section Overrides with optional reminder notes, step-by-step progression bars,
-// Read-Only Campaign Tome / PDF export, Smart Codex Linking, and Campaign Muse prompts.
+// Bookmarks & To-Do List, DM Section Overrides with optional reminder notes,
+// step-by-step progression bars, Read-Only Campaign Tome / PDF export,
+// Smart Codex Linker, and Campaign Muse prompts.
 
 import {
   createEntity,
@@ -36,6 +37,13 @@ import {
   setCodexNavigationHandler,
   buildCodexRegistry
 } from "./codex-linker.js";
+import {
+  configureBookmarkNavigation,
+  renderSidebarBookmarksCard,
+  wireSidebarBookmarkControls,
+  openBookmarksTodoModal,
+  getCampaignBookmarks
+} from "./ui-bookmarks.js";
 
 // ============================================================================
 // 1. 4-PHASE CAMPAIGN TOME STRUCTURE
@@ -166,10 +174,6 @@ let isReaderMode = false;
 // 2. SESSION 1 READINESS, LIVE COUNTS & DM SECTION OVERRIDES
 // ============================================================================
 
-/**
- * Evaluates Session 1 Readiness milestones, live collection entry counts, and
- * DM Section Overrides (with optional reminder notes) across all chapters.
- */
 export function getCampaignProgressionStats(state, resolvedChapters) {
   const entities = Array.isArray(state.entities) ? state.entities : [];
   const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
@@ -273,7 +277,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     "overland-travel:misc-notes": hasText(travelDoc.miscNotes)
   };
 
-  // Merge automatic status with explicit DM section overrides
   const sectionDoneMap = {};
   const sectionIncompleteMap = {};
   const allKeys = new Set([...Object.keys(autoDoneMap), ...Object.keys(overridesMap || {})]);
@@ -322,7 +325,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     chapterNoteMap[chap.id] = notes.join(" | ");
   });
 
-  // Session 1 Readiness Milestones (4 finite goals to get ready for game night)
   const dhMode = isDaggerheart(state);
   const milestones = [
     {
@@ -375,7 +377,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
   const session1Percent = Math.round((session1Done / session1Total) * 100);
   const isSession1Ready = session1Done === session1Total;
 
-  // Live Entry Counts across infinite collections
   const liveCounts = {
     npcs: (npcDoc.keyNpcs || []).length + (npcDoc.minorNpcs || []).length,
     locations:
@@ -411,11 +412,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 // 3. LEVEL 3 WORKSPACE RENDERER
 // ============================================================================
 
-/**
- * LEVEL 3: Renders the Campaign Workspace with a 4-phase sidebar, Session 1 Readiness
- * guide, DM Section Override bar, step-by-step progression trail, Read-Only Tome mode,
- * Smart Codex Linker, and Campaign Muse prompts.
- */
 export function renderCampaignWorkspace(container, state) {
   const sys = state.activeSystem;
   const camp = state.activeCampaign;
@@ -437,7 +433,22 @@ export function renderCampaignWorkspace(container, state) {
 
   setCodexNavigationHandler(jumpToChapterSection);
 
-  // If Read-Only Campaign Tome mode is active, render the full readable/PDF book view
+  // Register bookmark jump and active chapter/section context
+  configureBookmarkNavigation({
+    onJumpToLocation: jumpToChapterSection,
+    getLocationContext: () => {
+      const chap = resolvedChapters.find((c) => c.id === activeChapterId) || resolvedChapters[0];
+      const secId = activeSectionMap[chap.id] || chap.sections?.[0]?.id || "";
+      const sec = (chap.sections || []).find((s) => s.id === secId) || chap.sections?.[0];
+      return {
+        chapterId: chap.id,
+        chapterLabel: chap.label,
+        sectionId: sec?.id || "",
+        sectionLabel: sec?.label || ""
+      };
+    }
+  });
+
   if (isReaderMode) {
     renderCampaignReaderView(container, state, () => {
       isReaderMode = false;
@@ -475,10 +486,10 @@ export function renderCampaignWorkspace(container, state) {
 
   const promptProgress = getPromptProgress(state.entities);
   const codexCount = buildCodexRegistry(state.entities).length;
+  const openBookmarksCount = getCampaignBookmarks(state.entities).filter((b) => !b.completed).length;
   const progressionStats = getCampaignProgressionStats(state, resolvedChapters);
   const isBulkEditMode = document.body.dataset.bulkEditMode === "true";
 
-  // Generic fallback note lookup (only used if a chapter has no dedicated workbook)
   const chapterEntities = state.entities.filter(
     (e) => e.type === currentChapter.id || e.type === currentChapter.label
   );
@@ -503,6 +514,16 @@ export function renderCampaignWorkspace(container, state) {
       </nav>
 
       <div class="flex items-center gap-2 flex-wrap self-end lg:self-auto">
+        <button type="button" id="top-bookmarks-todo-btn"
+          title="Open Campaign Bookmarks & To-Do List"
+          class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-300"></i>
+          <span>Bookmarks</span>
+          <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/90 text-amber-200 border border-amber-500/35">
+            ${openBookmarksCount}
+          </span>
+        </button>
+
         <button type="button" id="toggle-bulk-edit-btn"
           title="Toggle between scannable formatted cards and raw edit boxes"
           class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
@@ -595,6 +616,9 @@ export function renderCampaignWorkspace(container, state) {
                 `
             }
           </div>
+
+          <!-- Bookmarks & To-Do List Card -->
+          ${renderSidebarBookmarksCard(state.entities)}
 
           <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
           <div class="mt-2.5 space-y-2">
@@ -804,6 +828,10 @@ export function renderCampaignWorkspace(container, state) {
     });
   });
 
+  container.querySelector("#top-bookmarks-todo-btn")?.addEventListener("click", () => {
+    openBookmarksTodoModal();
+  });
+
   container.querySelector("#toggle-bulk-edit-btn")?.addEventListener("click", () => {
     const nextBulk = document.body.dataset.bulkEditMode !== "true";
     document.body.dataset.bulkEditMode = nextBulk ? "true" : "false";
@@ -828,6 +856,7 @@ export function renderCampaignWorkspace(container, state) {
   // Render Guided Prompt Banner & Wire Sidebar Buttons
   const bannerSlot = container.querySelector("#workspace-prompt-banner-slot");
   renderWorkspacePromptBanner(bannerSlot, state, jumpToChapterSection);
+  wireSidebarBookmarkControls(container);
 
   container.querySelector("#open-guide-interview-btn")?.addEventListener("click", () => {
     openPromptInterviewModal(state, null, jumpToChapterSection);
@@ -1113,7 +1142,6 @@ export function renderCampaignWorkspace(container, state) {
     }
   }
 
-  // Wire Session 1 Milestone shortcuts in the sidebar
   container.querySelectorAll(".session1-milestone-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const mChap = btn.getAttribute("data-milestone-chap");
@@ -1122,7 +1150,6 @@ export function renderCampaignWorkspace(container, state) {
     });
   });
 
-  // Guarded generic note fallback listeners (only present if a chapter lacks a dedicated workbook)
   const fallbackSaveBtn = container.querySelector("#save-entity-btn");
   const fallbackTitleInput = container.querySelector("#edit-entity-title");
   const fallbackContentInput = container.querySelector("#edit-entity-content");
