@@ -1,9 +1,18 @@
 // campaign-reader.js
 // Distraction-free Read-Only Campaign Tome ("Campaign Bible") that compiles all
-// populated chapters, hero sheets, NPCs, factions, adversaries, world lore, maps,
-// session logs, and travel tables into a formatted book view with PDF export.
+// populated chapters, hero sheets (5e, PF1e & Daggerheart), NPCs, factions,
+// monster/adversary statblocks, world lore, maps, session logs, and travel tables
+// into a formatted book view with direct multi-page PDF export.
 
-import { isDnd5e, isDaggerheart, getRulesetLabel, parseAbilityScore } from "./system-rulesets.js";
+import {
+  isDnd5e,
+  isPf1e,
+  isDaggerheart,
+  getRulesetLabel,
+  parseAbilityScore,
+  PF1E_SKILLS,
+  PF1E_BODY_SLOTS
+} from "./system-rulesets.js";
 import { applyThemeToImages } from "./theme-manager.js";
 import { linkifyHtmlWithCodex } from "./codex-linker.js";
 
@@ -21,6 +30,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
   if (!sys || !camp) return;
 
   const dndMode = isDnd5e(state);
+  const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
   const entities = Array.isArray(state.entities) ? state.entities : [];
 
@@ -39,10 +49,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
   const encounters = getData("random-encounters");
   const travel = getData("overland-travel");
 
-  // Collect all chapter misc notes (both inside systemData.miscNotes and standalone *-misc entities)
   const miscNotesList = collectAllMiscNotes(entities);
-
-  // Build populated chapters array for Table of Contents & Document Body
   const sections = [];
 
   if (dhMode && hasCampaignFrameContent(plot, setting)) {
@@ -68,7 +75,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       id: "reader-heroes",
       phase: "Phase I • The Spark & Story",
       title: "Heroes & Party Roster",
-      html: renderCharactersSection(chars.characters, dndMode, dhMode)
+      html: renderCharactersSection(chars.characters, dndMode, pf1eMode, dhMode)
     });
   }
 
@@ -95,7 +102,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       id: "reader-enemies",
       phase: "Phase II • Cast & Factions",
       title: "Villains & Threats",
-      html: renderEnemiesSection(enemies, dndMode, dhMode)
+      html: renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode)
     });
   }
 
@@ -122,7 +129,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       id: "reader-items",
       phase: "Phase III • The Living World",
       title: dhMode ? "Vault of Treasures & Domain Cards" : "Vault of Treasures & Spells",
-      html: renderItemsSection(items, dndMode, dhMode)
+      html: renderItemsSection(items, dndMode, pf1eMode, dhMode)
     });
   }
 
@@ -140,7 +147,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       id: "reader-encounter-board",
       phase: "Phase IV • At the Table",
       title: dhMode ? "Encounter & Spotlight Board" : "Encounter & Initiative Roster",
-      html: renderInitiativeSection(initiative, dhMode)
+      html: renderInitiativeSection(initiative, pf1eMode, dhMode)
     });
   }
 
@@ -250,7 +257,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
             </div>
           `
           : `
-            <!-- Table of Contents (Interactive on Screen, Clean Summary in PDF) -->
+            <!-- Table of Contents -->
             <nav class="reader-toc bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
               <div class="text-xs font-bold uppercase tracking-widest text-amber-300">
                 Table of Contents
@@ -315,7 +322,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
 }
 
 // ============================================================================
-// DIRECT CLIENT-SIDE PDF GENERATOR (NO BROWSER PRINT / PRINTER SPOOLER)
+// DIRECT CLIENT-SIDE PDF GENERATOR
 // ============================================================================
 
 async function ensureJsPdfLoaded() {
@@ -348,8 +355,8 @@ async function ensureJsPdfLoaded() {
 class CampaignPdfBuilder {
   constructor(JsPDFCtor, campaignTitle, rulesetLabel) {
     this.doc = new JsPDFCtor({ orientation: "portrait", unit: "pt", format: "letter" });
-    this.pageWidth = this.doc.internal.pageSize.getWidth(); // 612
-    this.pageHeight = this.doc.internal.pageSize.getHeight(); // 792
+    this.pageWidth = this.doc.internal.pageSize.getWidth();
+    this.pageHeight = this.doc.internal.pageSize.getHeight();
     this.marginX = 46;
     this.topY = 54;
     this.bottomY = this.pageHeight - 50;
@@ -392,13 +399,11 @@ class CampaignPdfBuilder {
   writeTitleBanner(camp, sys, dateStr, sectionCount) {
     this.drawRunningChrome();
 
-    // Top decorative rule
     this.doc.setDrawColor(139, 38, 29);
     this.doc.setLineWidth(2);
     this.doc.line(this.marginX, this.y, this.pageWidth - this.marginX, this.y);
     this.y += 18;
 
-    // System & Status kicker
     this.doc.setFont("helvetica", "bold");
     this.doc.setFontSize(9.5);
     this.doc.setTextColor(139, 38, 29);
@@ -406,7 +411,6 @@ class CampaignPdfBuilder {
     this.doc.text(kicker, this.pageWidth / 2, this.y, { align: "center" });
     this.y += 26;
 
-    // Campaign Title
     this.doc.setFont("times", "bold");
     this.doc.setFontSize(24);
     this.doc.setTextColor(28, 25, 23);
@@ -416,7 +420,6 @@ class CampaignPdfBuilder {
       this.y += 28;
     });
 
-    // Premise / Summary
     if (hasText(camp.summary)) {
       this.doc.setFont("times", "italic");
       this.doc.setFontSize(11);
@@ -429,7 +432,6 @@ class CampaignPdfBuilder {
       this.y += 4;
     }
 
-    // Metadata subtitle
     this.doc.setFont("helvetica", "normal");
     this.doc.setFontSize(8.5);
     this.doc.setTextColor(120, 113, 108);
@@ -593,7 +595,7 @@ class CampaignPdfBuilder {
       this.doc.addImage(dataUrl, "JPEG", x, this.y - 6, drawW, drawH);
       this.y += drawH + 10;
     } catch (_err) {
-      // Skip external images blocked by CORS without interrupting PDF download
+      // Skip external images blocked by CORS
     }
   }
 }
@@ -639,6 +641,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
   try {
     const JsPDFCtor = await ensureJsPdfLoaded();
     const dndMode = isDnd5e(state);
+    const pf1eMode = isPf1e(state);
     const dhMode = isDaggerheart(state);
     const entities = Array.isArray(state.entities) ? state.entities : [];
     const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
@@ -830,6 +833,77 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
           pdf.writeField("Community & Ancestry Features", ch.dhHeritageFeatures);
           pdf.writeField("Party Connections & Session Zero", ch.dhConnectionsNotes);
           pdf.writeField("Inventory & Class Items", ch.equipment);
+        } else if (pf1eMode) {
+          pdf.writeEntryBanner(
+            ch.characterName || "Hero",
+            [
+              ch.classAndLevel,
+              ch.pf1eArchetype && `(${ch.pf1eArchetype})`,
+              ch.pf1eSize,
+              ch.race,
+              ch.alignment,
+              ch.pf1eDeity && `Deity: ${ch.pf1eDeity}`,
+              ch.playerName && `Player: ${ch.playerName}`
+            ]
+              .filter(Boolean)
+              .join(" • ")
+          );
+          await pdf.tryEmbedImage(ch.imageUrl);
+          pdf.writeStatBoxes(
+            [
+              ["STR", ch.strength],
+              ["DEX", ch.dexterity],
+              ["CON", ch.constitution],
+              ["INT", ch.intelligence],
+              ["WIS", ch.wisdom],
+              ["CHA", ch.charisma]
+            ].map(([lbl, val]) => {
+              const p = parseAbilityScore(val);
+              return [lbl, p ? `${val} (${p.modStr})` : val || "10"];
+            })
+          );
+          pdf.writeStatBoxes([
+            ["AC / Touch / FF", `${ch.armorClass || "10"} / ${ch.pf1eTouchAc || "10"} / ${ch.pf1eFlatFootedAc || "10"}`],
+            ["Hit Points", ch.hpMax ? `${ch.hpCurrent || ch.hpMax}/${ch.hpMax}` : "—"],
+            ["Fort / Ref / Will", `${ch.pf1eFort || "+0"} / ${ch.pf1eRef || "+0"} / ${ch.pf1eWill || "+0"}`],
+            ["BAB / CMB / CMD", `${ch.pf1eBab || "+0"} / ${ch.pf1eCmb || "+0"} / ${ch.pf1eCmd || "10"}`],
+            ["Init / Speed", `${ch.initiative || "+0"} / ${ch.speed || "30 ft."}`]
+          ]);
+
+          const trainedSkills = PF1E_SKILLS.map((sk) => {
+            const row = ch.pf1eSkills?.[sk.key];
+            if (row && (parseFloat(row.ranks) > 0 || hasText(row.val))) {
+              return `${sk.label} ${row.val || ""}${row.ranks ? ` (${row.ranks} rk)` : ""}`.trim();
+            }
+            return null;
+          }).filter(Boolean);
+          if (trainedSkills.length > 0) {
+            pdf.writeField("Trained & Key Skills", trainedSkills.join(", "));
+          }
+
+          const attacks = (ch.attacks || []).filter((a) => hasText(a.name));
+          if (attacks.length > 0) {
+            pdf.writeBulletList(
+              "Weapons & Iterative Attacks",
+              attacks.map(
+                (a) => `${a.name} (${a.atkBonus || "+0"}, ${a.damageType || ""}${a.critRange ? `, crit ${a.critRange}` : ""})`
+              )
+            );
+          }
+
+          const equippedSlots = PF1E_BODY_SLOTS.map((slotName) => {
+            const itemVal = ch.pf1eBodySlots?.[slotName];
+            return hasText(itemVal) ? `${slotName}: ${itemVal}` : null;
+          }).filter(Boolean);
+          if (equippedSlots.length > 0) {
+            pdf.writeBulletList("Magic Item Body Slots", equippedSlots);
+          }
+
+          pdf.writeField("Class Features & Archetype Abilities", ch.classFeatures);
+          pdf.writeField("Feats & Character Traits", [ch.feats, ch.pf1eTrait1, ch.pf1eTrait2].filter(Boolean).join("\n"));
+          pdf.writeField("Racial Traits", ch.racialTraits);
+          pdf.writeField("Spellcasting & Spells", ch.spellNotes);
+          pdf.writeField("Backpack, Gear & Coinage", [ch.equipment, `Coin: ${ch.cp || 0} CP, ${ch.sp || 0} SP, ${ch.gp || 0} GP, ${ch.pp || 0} PP`].filter(Boolean).join("\n"));
         } else {
           pdf.writeEntryBanner(
             ch.characterName || "Hero",
@@ -963,6 +1037,27 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
           pdf.writeField("Experiences", en.experiences);
           pdf.writeField("Features & Fear Moves", en.traitsDescription);
           pdf.writeField("Loot & Salvage", en.droppedLoot);
+        } else if (pf1eMode) {
+          pdf.writeEntryBanner(
+            en.name || "Creature",
+            [en.challenge, en.alignment, en.size, en.creatureType].filter(Boolean).join(" • ")
+          );
+          await pdf.tryEmbedImage(en.imageUrl);
+          pdf.writeStatBoxes([
+            ["AC / Touch / FF", `${en.armorClass || "10"} / ${en.pf1eTouchAc || "10"} / ${en.pf1eFlatFootedAc || "10"}`],
+            ["Hit Points", en.hitPoints || "—"],
+            ["Fort / Ref / Will", `${en.pf1eFort || "+0"} / ${en.pf1eRef || "+0"} / ${en.pf1eWill || "+0"}`],
+            ["BAB / CMB / CMD", `${en.pf1eBab || "+0"} / ${en.pf1eCmb || "+0"} / ${en.pf1eCmd || "10"}`]
+          ]);
+          pdf.writeField("Init, Senses & Aura", [en.pf1eInit && `Init ${en.pf1eInit}`, en.senses, en.pf1eAura && `Aura ${en.pf1eAura}`].filter(Boolean).join(" • "));
+          pdf.writeField("Defense Details", [en.pf1eAcBreakdown, en.pf1eDr, en.pf1eSr, en.damageImmunities && `Immune ${en.damageImmunities}`, en.damageResistances].filter(Boolean).join(" | "));
+          pdf.writeField("Speed & Space/Reach", [en.speed, en.pf1eSpaceReach].filter(Boolean).join(" • "));
+          pdf.writeField("Melee", en.actions);
+          pdf.writeField("Ranged", en.pf1eRanged);
+          pdf.writeField("Special Attacks & Tactics", en.traitsDescription);
+          pdf.writeField("Spell-Like Abilities & Spells", en.pf1eSpells);
+          pdf.writeField("Feats, Skills & Special Qualities", [en.pf1eFeats && `Feats: ${en.pf1eFeats}`, en.skills && `Skills: ${en.skills}`, en.languages && `Languages: ${en.languages}`, en.pf1eSq && `SQ: ${en.pf1eSq}`].filter(Boolean).join("\n"));
+          pdf.writeField("Ecology & Treasure", [en.pf1eEnvironment && `Environment: ${en.pf1eEnvironment}`, en.pf1eOrganization && `Organization: ${en.pf1eOrganization}`, en.droppedLoot && `Treasure: ${en.droppedLoot}`].filter(Boolean).join("\n"));
         } else {
           pdf.writeEntryBanner(
             en.name || "Threat",
@@ -1081,36 +1176,62 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeEntryBanner("Relics & Curiosities");
         pdf.writeBulletList(
           "",
-          items.items.map(
-            (it) => `${it.name || "Item"}${dndMode && it.rarity ? ` (${it.rarity}${it.requiresAttunement ? ", Attunement" : ""})` : ""}${it.description ? `: ${it.description}` : ""}`
-          )
+          items.items.map((it) => {
+            const meta = pf1eMode
+              ? [it.pf1ePrice, it.pf1eSlot, it.pf1eCasterLevel, it.pf1eAura].filter(Boolean).join(", ")
+              : dndMode && it.rarity
+              ? `${it.rarity}${it.requiresAttunement ? ", Attunement" : ""}`
+              : "";
+            return `${it.name || "Item"}${meta ? ` (${meta})` : ""}${it.description ? `: ${it.description}` : ""}`;
+          })
         );
       }
       if (Array.isArray(items.armor) && items.armor.length > 0) {
         pdf.writeEntryBanner("Armor & Wardings");
         pdf.writeBulletList(
           "",
-          items.armor.map(
-            (arm) => `${arm.nameLevel || "Armor"}${arm.ac || arm.cost ? ` (${[arm.ac && (dhMode ? `Score ${arm.ac}` : `AC ${arm.ac}`), arm.cost].filter(Boolean).join(" • ")})` : ""}${arm.description ? `: ${arm.description}` : ""}`
-          )
+          items.armor.map((arm) => {
+            const meta = pf1eMode
+              ? [
+                  arm.ac && `Bonus ${arm.ac}`,
+                  arm.pf1eMaxDex && `Max Dex ${arm.pf1eMaxDex}`,
+                  arm.pf1eAcp && `ACP ${arm.pf1eAcp}`,
+                  arm.pf1eSpellFailure && `ASF ${arm.pf1eSpellFailure}`,
+                  arm.cost
+                ]
+                  .filter(Boolean)
+                  .join(" • ")
+              : [arm.ac && (dhMode ? `Score ${arm.ac}` : `AC ${arm.ac}`), arm.cost].filter(Boolean).join(" • ");
+            return `${arm.nameLevel || "Armor"}${meta ? ` (${meta})` : ""}${arm.description ? `: ${arm.description}` : ""}`;
+          })
         );
       }
       if (Array.isArray(items.weapons) && items.weapons.length > 0) {
         pdf.writeEntryBanner("Armory & Weapons");
         pdf.writeBulletList(
           "",
-          items.weapons.map(
-            (wpn) => `${wpn.nameLevel || "Weapon"}${wpn.damage || wpn.dhTrait ? ` (${[wpn.damage, dhMode && wpn.dhTrait, dhMode && wpn.dhRange].filter(Boolean).join(" • ")})` : ""}${wpn.description ? `: ${wpn.description}` : ""}`
-          )
+          items.weapons.map((wpn) => {
+            const meta = pf1eMode
+              ? [wpn.damage, wpn.pf1eCrit, wpn.pf1eDmgType, wpn.pf1eRange, wpn.pf1ePrice].filter(Boolean).join(" • ")
+              : [wpn.damage, dhMode && wpn.dhTrait, dhMode && wpn.dhRange].filter(Boolean).join(" • ");
+            return `${wpn.nameLevel || "Weapon"}${meta ? ` (${meta})` : ""}${wpn.description ? `: ${wpn.description}` : ""}`;
+          })
         );
       }
       if (Array.isArray(items.spells) && items.spells.length > 0) {
         pdf.writeEntryBanner(dhMode ? "Domain Cards & Grimoires" : "Grimoire & Spells");
         pdf.writeBulletList(
           "",
-          items.spells.map(
-            (spl) => `${spl.nameLevel || "Spell"} (${dhMode ? [spl.dhDomain, spl.spellLevel, spl.dhCardType, spl.damage].filter(Boolean).join(" • ") : [spl.spellLevel, spl.school, spl.castingTime, spl.range].filter(Boolean).join(" • ")})${spl.description ? `: ${spl.description}` : ""}`
-          )
+          items.spells.map((spl) => {
+            const meta = dhMode
+              ? [spl.dhDomain, spl.spellLevel, spl.dhCardType, spl.damage].filter(Boolean).join(" • ")
+              : pf1eMode
+              ? [spl.spellLevel, spl.school, spl.castingTime, spl.range, spl.pf1eSave && `Save: ${spl.pf1eSave}`, spl.pf1eSr && `SR: ${spl.pf1eSr}`]
+                  .filter(Boolean)
+                  .join(" • ")
+              : [spl.spellLevel, spl.school, spl.castingTime, spl.range].filter(Boolean).join(" • ");
+            return `${spl.nameLevel || "Spell"} (${meta})${spl.description ? `: ${spl.description}` : ""}`;
+          })
         );
       }
     }
@@ -1149,13 +1270,25 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       if (pcs.length > 0) {
         pdf.writeBulletList(
           "Party & Allies",
-          pcs.map((p) => `${p.name} — ${dhMode ? `Evasion ${p.ac || "10"}, HP ${p.hp || "6"}` : `Init ${p.initiative || "0"}, AC ${p.ac || "—"}, HP ${p.hp || "—"}`}`)
+          pcs.map((p) =>
+            dhMode
+              ? `${p.name} — Evasion ${p.ac || "10"}, HP ${p.hp || "6"}`
+              : pf1eMode
+              ? `${p.name} — Init ${p.initiative || "0"}, AC ${p.ac || "—"}/${p.pf1eTouchAc || "—"}/${p.pf1eFlatFootedAc || "—"}, CMD ${p.pf1eCmd || "—"}, HP ${p.hp || "—"}`
+              : `${p.name} — Init ${p.initiative || "0"}, AC ${p.ac || "—"}, HP ${p.hp || "—"}`
+          )
         );
       }
       if (foes.length > 0) {
         pdf.writeBulletList(
           dhMode ? "Adversaries" : "Enemies",
-          foes.map((e) => `${e.name} — ${dhMode ? `Diff ${e.ac || "12"}, HP ${e.hp || "5"}` : `Init ${e.initiative || "0"}, AC ${e.ac || "—"}, HP ${e.hp || "—"}`}`)
+          foes.map((e) =>
+            dhMode
+              ? `${e.name} — Diff ${e.ac || "12"}, HP ${e.hp || "5"}`
+              : pf1eMode
+              ? `${e.name} — Init ${e.initiative || "0"}, AC ${e.ac || "—"}/${e.pf1eTouchAc || "—"}/${e.pf1eFlatFootedAc || "—"}, CMD ${e.pf1eCmd || "—"}, HP ${e.hp || "—"}`
+              : `${e.name} — Init ${e.initiative || "0"}, AC ${e.ac || "—"}, HP ${e.hp || "—"}`
+          )
         );
       }
       await pdf.tryEmbedImage(initiative.battleMapUrl);
@@ -1249,7 +1382,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
 }
 
 // ============================================================================
-// PRESENCE HELPERS (ONLY RENDER SECTIONS THAT ACTUALLY HAVE CONTENT)
+// PRESENCE HELPERS
 // ============================================================================
 
 function hasText(val) {
@@ -1481,7 +1614,7 @@ function collectAllMiscNotes(entities) {
 }
 
 // ============================================================================
-// SECTION RENDERERS (CLEAN BOOK CARDS & READABLE TYPOGRAPHY)
+// SECTION RENDERERS
 // ============================================================================
 
 function renderFieldBlock(label, text, fullWidth = false) {
@@ -1671,7 +1804,7 @@ function renderPlotSection(plot) {
   `;
 }
 
-function renderCharactersSection(characters, dndMode, dhMode) {
+function renderCharactersSection(characters, dndMode, pf1eMode, dhMode) {
   return characters
     .map((ch) => {
       if (dhMode) {
@@ -1796,6 +1929,102 @@ function renderCharactersSection(characters, dndMode, dhMode) {
               ${renderFieldBlock("Community & Ancestry Features", ch.dhHeritageFeatures)}
               ${renderFieldBlock("Party Connections & Session Zero", ch.dhConnectionsNotes)}
               ${renderFieldBlock("Inventory & Class Items", ch.equipment)}
+            </div>
+          </div>
+        `;
+      }
+
+      if (pf1eMode) {
+        const attacks = Array.isArray(ch.attacks) ? ch.attacks.filter((a) => hasText(a.name)) : [];
+        const trainedSkills = PF1E_SKILLS.map((sk) => {
+          const row = ch.pf1eSkills?.[sk.key];
+          if (row && (parseFloat(row.ranks) > 0 || hasText(row.val))) {
+            return `${sk.label} ${row.val || ""}${row.ranks ? ` (${row.ranks} rk)` : ""}`.trim();
+          }
+          return null;
+        }).filter(Boolean);
+        const equippedSlots = PF1E_BODY_SLOTS.map((slotName) => {
+          const itemVal = ch.pf1eBodySlots?.[slotName];
+          return hasText(itemVal) ? `${slotName}: ${itemVal}` : null;
+        }).filter(Boolean);
+
+        return `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2.5">
+              <div>
+                <h3 class="text-lg font-bold text-white">${escapeHtml(ch.characterName || "Hero")}</h3>
+                <p class="text-xs text-amber-300 font-semibold">
+                  ${[
+                    ch.classAndLevel,
+                    ch.pf1eArchetype ? `(${ch.pf1eArchetype})` : "",
+                    ch.pf1eSize,
+                    ch.race,
+                    ch.alignment,
+                    ch.pf1eDeity ? `Deity: ${ch.pf1eDeity}` : "",
+                    ch.playerName ? `Player: ${ch.playerName}` : ""
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")}
+                </p>
+              </div>
+              <div class="flex items-center gap-2 text-xs font-bold flex-wrap">
+                <span class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-sky-300">AC ${escapeHtml(ch.armorClass || "10")} / T ${escapeHtml(ch.pf1eTouchAc || "10")} / FF ${escapeHtml(ch.pf1eFlatFootedAc || "10")}</span>
+                <span class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-emerald-300">HP ${escapeHtml(ch.hpCurrent || ch.hpMax || "—")}/${escapeHtml(ch.hpMax || "—")}</span>
+                <span class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300">Fort ${escapeHtml(ch.pf1eFort || "+0")} • Ref ${escapeHtml(ch.pf1eRef || "+0")} • Will ${escapeHtml(ch.pf1eWill || "+0")}</span>
+                <span class="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-purple-300">BAB ${escapeHtml(ch.pf1eBab || "+0")} • CMB ${escapeHtml(ch.pf1eCmb || "+0")} • CMD ${escapeHtml(ch.pf1eCmd || "10")}</span>
+              </div>
+            </div>
+
+            ${renderImageBlock(ch.imageUrl, ch.characterName || "Hero Portrait")}
+
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+              ${[
+                ["STR", ch.strength],
+                ["DEX", ch.dexterity],
+                ["CON", ch.constitution],
+                ["INT", ch.intelligence],
+                ["WIS", ch.wisdom],
+                ["CHA", ch.charisma]
+              ]
+                .map(([abbr, val]) => {
+                  const parsed = parseAbilityScore(val);
+                  return `
+                    <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+                      <div class="text-[10px] font-bold uppercase text-slate-400">${abbr}</div>
+                      <div class="text-sm font-bold text-white">${escapeHtml(val || "10")} ${parsed ? `<span class="text-amber-300">(${parsed.modStr})</span>` : ""}</div>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+
+            ${
+              trainedSkills.length > 0
+                ? `<div class="text-xs text-slate-200"><strong>Skills:</strong> ${escapeHtml(trainedSkills.join(", "))}</div>`
+                : ""
+            }
+
+            ${
+              attacks.length > 0
+                ? `<div class="text-xs text-slate-200"><strong>Weapons &amp; Attacks:</strong> ${attacks
+                    .map((a) => `${escapeHtml(a.name)} (${escapeHtml(a.atkBonus || "+0")}, ${escapeHtml(a.damageType || "")}${a.critRange ? `, crit ${escapeHtml(a.critRange)}` : ""})`)
+                    .join(" • ")}</div>`
+                : ""
+            }
+
+            ${
+              equippedSlots.length > 0
+                ? `<div class="text-xs text-slate-200"><strong>Magic Item Slots:</strong> ${escapeHtml(equippedSlots.join(" • "))}</div>`
+                : ""
+            }
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${renderFieldBlock("Class Features & Archetype Abilities", ch.classFeatures)}
+              ${renderFieldBlock("Feats & Starting Traits", [ch.feats, ch.pf1eTrait1, ch.pf1eTrait2].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Racial Traits", ch.racialTraits)}
+              ${renderFieldBlock("Spellcasting & Spells", ch.spellNotes)}
+              ${renderFieldBlock("Backpack, Gear & Coinage", [ch.equipment, `Coin: ${ch.cp || 0} CP, ${ch.sp || 0} SP, ${ch.gp || 0} GP, ${ch.pp || 0} PP`].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Story, Allies & Connections", ch.bonds)}
             </div>
           </div>
         `;
@@ -1963,7 +2192,7 @@ function renderFactionsSection(factions) {
   `;
 }
 
-function renderEnemiesSection(enemies, dndMode, dhMode) {
+function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
   return `
     ${
       hasAnyField(enemies, ["mainVillain", "villainMotivation", "enemyHierarchy", "alliedEnemiesList"])
@@ -2000,6 +2229,37 @@ function renderEnemiesSection(enemies, dndMode, dhMode) {
                 ${renderFieldBlock("Experiences", en.experiences)}
                 ${renderFieldBlock("Features & Fear Moves", en.traitsDescription, true)}
                 ${renderFieldBlock("Loot & Salvage", en.droppedLoot, true)}
+              </div>
+            </div>
+          `;
+        }
+
+        if (pf1eMode) {
+          return `
+            <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+                <div>
+                  <h3 class="text-base font-bold text-white">${escapeHtml(en.name || "Creature")}</h3>
+                  <p class="text-xs text-amber-300 font-semibold">
+                    ${[en.challenge, en.alignment, en.size, en.creatureType].filter(Boolean).join(" • ")}
+                  </p>
+                </div>
+                <div class="text-xs font-bold text-slate-200">
+                  AC ${escapeHtml(en.armorClass || "10")} (Touch ${escapeHtml(en.pf1eTouchAc || "10")}, FF ${escapeHtml(en.pf1eFlatFootedAc || "10")}) • HP ${escapeHtml(en.hitPoints || "—")} • Fort ${escapeHtml(en.pf1eFort || "+0")}, Ref ${escapeHtml(en.pf1eRef || "+0")}, Will ${escapeHtml(en.pf1eWill || "+0")}
+                </div>
+              </div>
+              ${renderImageBlock(en.imageUrl, en.name || "Creature")}
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${renderFieldBlock("Init, Senses & Aura", [en.pf1eInit && `Init ${en.pf1eInit}`, en.senses, en.pf1eAura && `Aura ${en.pf1eAura}`].filter(Boolean).join(" • "))}
+                ${renderFieldBlock("Defense Details", [en.pf1eAcBreakdown, en.pf1eDr, en.pf1eSr, en.damageImmunities && `Immune ${en.damageImmunities}`, en.damageResistances].filter(Boolean).join(" | "))}
+                ${renderFieldBlock("Speed & Space/Reach", [en.speed, en.pf1eSpaceReach].filter(Boolean).join(" • "))}
+                ${renderFieldBlock("BAB, CMB & CMD", [en.pf1eBab && `BAB ${en.pf1eBab}`, en.pf1eCmb && `CMB ${en.pf1eCmb}`, en.pf1eCmd && `CMD ${en.pf1eCmd}`].filter(Boolean).join(" • "))}
+                ${renderFieldBlock("Melee", en.actions, true)}
+                ${renderFieldBlock("Ranged", en.pf1eRanged, true)}
+                ${renderFieldBlock("Special Attacks & Tactics", en.traitsDescription, true)}
+                ${renderFieldBlock("Spell-Like Abilities & Spells", en.pf1eSpells, true)}
+                ${renderFieldBlock("Feats, Skills & Special Qualities", [en.pf1eFeats && `Feats: ${en.pf1eFeats}`, en.skills && `Skills: ${en.skills}`, en.languages && `Languages: ${en.languages}`, en.pf1eSq && `SQ: ${en.pf1eSq}`].filter(Boolean).join("\n"), true)}
+                ${renderFieldBlock("Ecology & Treasure", [en.pf1eEnvironment && `Environment: ${en.pf1eEnvironment}`, en.pf1eOrganization && `Organization: ${en.pf1eOrganization}`, en.droppedLoot && `Treasure: ${en.droppedLoot}`].filter(Boolean).join(" • "), true)}
               </div>
             </div>
           `;
@@ -2166,7 +2426,7 @@ function renderDeitiesSection(deities) {
   `;
 }
 
-function renderItemsSection(items, dndMode, dhMode) {
+function renderItemsSection(items, dndMode, pf1eMode, dhMode) {
   const blocks = [];
 
   if (Array.isArray(items.items) && items.items.length > 0) {
@@ -2175,18 +2435,23 @@ function renderItemsSection(items, dndMode, dhMode) {
         <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Relics &amp; Curiosities</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${items.items
-            .map(
-              (it) => `
-            <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
-              <div class="font-bold text-white">
-                ${escapeHtml(it.name || "Item")}
-                ${dndMode && it.rarity ? `<span class="text-amber-300 font-normal">(${escapeHtml(it.rarity)}${it.requiresAttunement ? ", Attunement" : ""})</span>` : ""}
-              </div>
-              ${renderImageBlock(it.imageUrl, it.name || "Item")}
-              ${hasText(it.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(it.description)}</div>` : ""}
-            </div>
-          `
-            )
+            .map((it) => {
+              const meta = pf1eMode
+                ? [it.pf1ePrice, it.pf1eSlot, it.pf1eCasterLevel, it.pf1eAura].filter(Boolean).join(" • ")
+                : dndMode && it.rarity
+                ? `${it.rarity}${it.requiresAttunement ? ", Attunement" : ""}`
+                : "";
+              return `
+                <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
+                  <div class="font-bold text-white">
+                    ${escapeHtml(it.name || "Item")}
+                    ${meta ? `<span class="text-amber-300 font-normal">(${escapeHtml(meta)})</span>` : ""}
+                  </div>
+                  ${renderImageBlock(it.imageUrl, it.name || "Item")}
+                  ${hasText(it.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(it.description)}</div>` : ""}
+                </div>
+              `;
+            })
             .join("")}
         </div>
       </div>
@@ -2199,17 +2464,28 @@ function renderItemsSection(items, dndMode, dhMode) {
         <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Armor &amp; Wardings</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${items.armor
-            .map(
-              (arm) => `
-            <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
-              <div class="font-bold text-white">
-                ${escapeHtml(arm.nameLevel || "Armor")}
-                <span class="text-sky-300 font-normal">${[arm.ac ? (dhMode ? `Score ${arm.ac}` : `AC ${arm.ac}`) : "", arm.cost].filter(Boolean).join(" • ")}</span>
-              </div>
-              ${hasText(arm.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(arm.description)}</div>` : ""}
-            </div>
-          `
-            )
+            .map((arm) => {
+              const meta = pf1eMode
+                ? [
+                    arm.ac && `Bonus ${arm.ac}`,
+                    arm.pf1eMaxDex && `Max Dex ${arm.pf1eMaxDex}`,
+                    arm.pf1eAcp && `ACP ${arm.pf1eAcp}`,
+                    arm.pf1eSpellFailure && `ASF ${arm.pf1eSpellFailure}`,
+                    arm.cost
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")
+                : [arm.ac ? (dhMode ? `Score ${arm.ac}` : `AC ${arm.ac}`) : "", arm.cost].filter(Boolean).join(" • ");
+              return `
+                <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
+                  <div class="font-bold text-white">
+                    ${escapeHtml(arm.nameLevel || "Armor")}
+                    <span class="text-sky-300 font-normal">${escapeHtml(meta)}</span>
+                  </div>
+                  ${hasText(arm.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(arm.description)}</div>` : ""}
+                </div>
+              `;
+            })
             .join("")}
         </div>
       </div>
@@ -2222,17 +2498,20 @@ function renderItemsSection(items, dndMode, dhMode) {
         <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Armory &amp; Weapons</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${items.weapons
-            .map(
-              (wpn) => `
-            <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
-              <div class="font-bold text-white">
-                ${escapeHtml(wpn.nameLevel || "Weapon")}
-                <span class="text-rose-300 font-normal">${[wpn.damage, dhMode ? wpn.dhTrait : "", dhMode ? wpn.dhRange : ""].filter(Boolean).join(" • ")}</span>
-              </div>
-              ${hasText(wpn.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(wpn.description)}</div>` : ""}
-            </div>
-          `
-            )
+            .map((wpn) => {
+              const meta = pf1eMode
+                ? [wpn.damage, wpn.pf1eCrit, wpn.pf1eDmgType, wpn.pf1eRange, wpn.pf1ePrice].filter(Boolean).join(" • ")
+                : [wpn.damage, dhMode ? wpn.dhTrait : "", dhMode ? wpn.dhRange : ""].filter(Boolean).join(" • ");
+              return `
+                <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
+                  <div class="font-bold text-white">
+                    ${escapeHtml(wpn.nameLevel || "Weapon")}
+                    <span class="text-rose-300 font-normal">${escapeHtml(meta)}</span>
+                  </div>
+                  ${hasText(wpn.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(wpn.description)}</div>` : ""}
+                </div>
+              `;
+            })
             .join("")}
         </div>
       </div>
@@ -2245,23 +2524,31 @@ function renderItemsSection(items, dndMode, dhMode) {
         <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">${dhMode ? "Domain Cards & Grimoires" : "Grimoire & Spells"}</h3>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${items.spells
-            .map(
-              (spl) => `
-            <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
-              <div class="font-bold text-white">
-                ${escapeHtml(spl.nameLevel || "Spell")}
-                <span class="text-purple-300 font-normal">
-                  ${
-                    dhMode
-                      ? [spl.dhDomain, spl.spellLevel, spl.dhCardType, spl.damage].filter(Boolean).join(" • ")
-                      : [spl.spellLevel, spl.school, spl.castingTime, spl.range].filter(Boolean).join(" • ")
-                  }
-                </span>
-              </div>
-              ${hasText(spl.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(spl.description)}</div>` : ""}
-            </div>
-          `
-            )
+            .map((spl) => {
+              const meta = dhMode
+                ? [spl.dhDomain, spl.spellLevel, spl.dhCardType, spl.damage].filter(Boolean).join(" • ")
+                : pf1eMode
+                ? [
+                    spl.spellLevel,
+                    spl.school,
+                    spl.castingTime,
+                    spl.range,
+                    spl.pf1eSave && `Save: ${spl.pf1eSave}`,
+                    spl.pf1eSr && `SR: ${spl.pf1eSr}`
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")
+                : [spl.spellLevel, spl.school, spl.castingTime, spl.range].filter(Boolean).join(" • ");
+              return `
+                <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
+                  <div class="font-bold text-white">
+                    ${escapeHtml(spl.nameLevel || "Spell")}
+                    <span class="text-purple-300 font-normal">${escapeHtml(meta)}</span>
+                  </div>
+                  ${hasText(spl.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(spl.description)}</div>` : ""}
+                </div>
+              `;
+            })
             .join("")}
         </div>
       </div>
@@ -2308,7 +2595,7 @@ function renderSessionsSection(sessions) {
     .join("");
 }
 
-function renderInitiativeSection(init, dhMode) {
+function renderInitiativeSection(init, pf1eMode, dhMode) {
   const pcs = (init.pcNpcs || []).filter((p) => hasText(p.name));
   const foes = (init.enemies || []).filter((e) => hasText(e.name));
   return `
@@ -2325,7 +2612,13 @@ function renderInitiativeSection(init, dhMode) {
                 <ul class="space-y-1 text-slate-200">
                   ${pcs
                     .map(
-                      (p) => `<li><strong>${escapeHtml(p.name)}</strong> — ${dhMode ? `Evasion ${escapeHtml(p.ac || "10")}, HP ${escapeHtml(p.hp || "6")}` : `Init ${escapeHtml(p.initiative || "0")}, AC ${escapeHtml(p.ac || "—")}, HP ${escapeHtml(p.hp || "—")}`}</li>`
+                      (p) => `<li><strong>${escapeHtml(p.name)}</strong> — ${
+                        dhMode
+                          ? `Evasion ${escapeHtml(p.ac || "10")}, HP ${escapeHtml(p.hp || "6")}`
+                          : pf1eMode
+                          ? `Init ${escapeHtml(p.initiative || "0")}, AC ${escapeHtml(p.ac || "—")}/${escapeHtml(p.pf1eTouchAc || "—")}/${escapeHtml(p.pf1eFlatFootedAc || "—")}, CMD ${escapeHtml(p.pf1eCmd || "—")}, HP ${escapeHtml(p.hp || "—")}`
+                          : `Init ${escapeHtml(p.initiative || "0")}, AC ${escapeHtml(p.ac || "—")}, HP ${escapeHtml(p.hp || "—")}`
+                      }</li>`
                     )
                     .join("")}
                 </ul>
@@ -2339,7 +2632,13 @@ function renderInitiativeSection(init, dhMode) {
                 <ul class="space-y-1 text-slate-200">
                   ${foes
                     .map(
-                      (e) => `<li><strong>${escapeHtml(e.name)}</strong> — ${dhMode ? `Diff ${escapeHtml(e.ac || "12")}, HP ${escapeHtml(e.hp || "5")}` : `Init ${escapeHtml(e.initiative || "0")}, AC ${escapeHtml(e.ac || "—")}, HP ${escapeHtml(e.hp || "—")}`}</li>`
+                      (e) => `<li><strong>${escapeHtml(e.name)}</strong> — ${
+                        dhMode
+                          ? `Diff ${escapeHtml(e.ac || "12")}, HP ${escapeHtml(e.hp || "5")}`
+                          : pf1eMode
+                          ? `Init ${escapeHtml(e.initiative || "0")}, AC ${escapeHtml(e.ac || "—")}/${escapeHtml(e.pf1eTouchAc || "—")}/${escapeHtml(e.pf1eFlatFootedAc || "—")}, CMD ${escapeHtml(e.pf1eCmd || "—")}, HP ${escapeHtml(e.hp || "—")}`
+                          : `Init ${escapeHtml(e.initiative || "0")}, AC ${escapeHtml(e.ac || "—")}, HP ${escapeHtml(e.hp || "—")}`
+                      }</li>`
                     )
                     .join("")}
                 </ul>
