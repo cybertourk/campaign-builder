@@ -1,6 +1,6 @@
 // ui-systems.js
 // Handles Level 1 (Game Systems directory) and Level 2 (Campaigns inside a Game System)
-// with ruleset selection & retroactive ruleset switching (System-Agnostic, D&D 5e, etc.).
+// with ruleset selection & retroactive ruleset switching (System-Agnostic, D&D 5e, Pathfinder 1e, Daggerheart).
 
 import {
   createGameSystem,
@@ -60,7 +60,7 @@ export function renderSystemsView(container, state) {
             </div>
             <h3 class="font-rpg-display text-lg font-bold text-amber-100">No Game Systems Yet</h3>
             <p class="text-slate-300 text-sm max-w-md mx-auto mt-1 mb-5">
-              Create your first Game System container (e.g., "D&D 5e", "Daggerheart", or "Homebrew") to start organizing your campaigns.
+              Create your first Game System container (e.g., "D&D 5e", "Pathfinder 1e", "Daggerheart", or "Homebrew") to start organizing your campaigns.
             </p>
             <button id="empty-new-system-btn" class="rpg-btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold">
               <i data-lucide="plus" class="w-4 h-4 text-amber-300"></i> Create First Game System
@@ -75,7 +75,7 @@ export function renderSystemsView(container, state) {
               <div data-system-id="${sys.id}" class="system-card rpg-card group rounded-xl p-5 flex flex-col justify-between cursor-pointer">
                 <div>
                   <div class="${
-                    sys.templateType === "dnd5e"
+                    sys.templateType === "dnd5e" || sys.templateType === "pf1e"
                       ? "rpg-bar-hp"
                       : sys.templateType === "daggerheart"
                       ? "rpg-bar-stamina"
@@ -137,13 +137,14 @@ export function renderSystemsView(container, state) {
           <input type="hidden" id="edit-sys-id" value="" />
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">System Name *</label>
-            <input type="text" id="sys-name" required placeholder="e.g. Dungeons & Dragons 5e, Daggerheart, Homebrew"
+            <input type="text" id="sys-name" required placeholder="e.g. Pathfinder 1e, Dungeons & Dragons 5e, Daggerheart"
               class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Ruleset Module</label>
             <select id="sys-template" class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none">
               <option value="dnd5e">D&amp;D 5e (5th Edition Ruleset)</option>
+              <option value="pf1e">Pathfinder 1e (1st Edition Ruleset)</option>
               <option value="daggerheart">Daggerheart (Core Ruleset)</option>
               <option value="generic">System-Agnostic (Universal Core)</option>
               <option value="vtm5e" disabled>Vampire: The Masquerade 5e (Module Coming Soon)</option>
@@ -310,6 +311,13 @@ export function renderCampaignsView(container, state) {
                   : ""
               }
               ${
+                sys.templateType !== "pf1e"
+                  ? `<button type="button" data-quick-ruleset="pf1e" class="quick-switch-ruleset-btn rpg-btn-secondary text-[11px] px-2.5 py-1 rounded-lg">
+                      Use Pathfinder 1e
+                    </button>`
+                  : ""
+              }
+              ${
                 sys.templateType !== "daggerheart"
                   ? `<button type="button" data-quick-ruleset="daggerheart" class="quick-switch-ruleset-btn rpg-btn-secondary text-[11px] px-2.5 py-1 rounded-lg">
                       Use Daggerheart
@@ -399,7 +407,7 @@ export function renderCampaignsView(container, state) {
         <form id="create-campaign-form" class="space-y-4">
           <div>
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Campaign Title *</label>
-            <input type="text" id="camp-title" required placeholder="e.g. Shadows of Oakhaven"
+            <input type="text" id="camp-title" required placeholder="e.g. Rise of the Runelords, Shadows of Oakhaven"
               class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
           </div>
           <div>
