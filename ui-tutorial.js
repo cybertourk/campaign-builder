@@ -8,7 +8,7 @@ import { appState } from "./state.js";
 import { applyThemeToImages } from "./theme-manager.js";
 
 let isTutorialActive = false;
-let openCalloutKeys = []; // Ordered list of currently open popup keys (oldest first)
+let openCalloutKeys = [];
 let globalListenersAttached = false;
 let repositionScheduled = false;
 
@@ -17,9 +17,6 @@ function getMaxOpenPopups() {
   return window.innerWidth < 768 ? 1 : 2;
 }
 
-/**
- * Renders the top-bar "i" Info toggle button.
- */
 export function renderHeaderInfoButton(container) {
   if (!container) return;
 
@@ -41,9 +38,6 @@ export function renderHeaderInfoButton(container) {
   });
 }
 
-/**
- * Toggles Info Glow mode on or off.
- */
 export function toggleTutorialOverlays() {
   isTutorialActive = !isTutorialActive;
   openCalloutKeys = [];
@@ -52,9 +46,6 @@ export function toggleTutorialOverlays() {
   syncTutorialOverlays(appState);
 }
 
-/**
- * Turns off Info Glow mode and cleans up all glows, beacons, and popups.
- */
 export function closeTutorialOverlays() {
   isTutorialActive = false;
   openCalloutKeys = [];
@@ -64,9 +55,6 @@ export function closeTutorialOverlays() {
   if (slot) renderHeaderInfoButton(slot);
 }
 
-/**
- * Opens a specific section's popup while enforcing the 2-popup (1 on mobile) cap.
- */
 function activateCalloutKey(key) {
   if (!isTutorialActive || !key) return;
   const maxPopups = getMaxOpenPopups();
@@ -82,17 +70,11 @@ function activateCalloutKey(key) {
   renderOpenPopupsAndBeacons(appState);
 }
 
-/**
- * Dismisses a single popup without turning off Info Glow mode.
- */
 function dismissCalloutKey(key) {
   openCalloutKeys = openCalloutKeys.filter((k) => k !== key);
   renderOpenPopupsAndBeacons(appState);
 }
 
-/**
- * Returns the target definitions for the currently active view.
- */
 function getCalloutDefinitionsForView(state) {
   const isReaderOpen = Boolean(document.getElementById("campaign-tome-printable"));
 
@@ -126,6 +108,12 @@ function getCalloutDefinitionsForView(state) {
         selector: "#session1-readiness-box",
         title: "Session 1 Readiness & Live Counts",
         text: "This is the Readiness area where your progress is tracked. Click any milestone to jump straight to that sheet, or view live counts once ready."
+      },
+      {
+        key: "ws-bookmarks",
+        selector: "#sidebar-bookmarks-todo-box",
+        title: "Bookmarks & To-Do List",
+        text: "Click inside any text box and hit Bookmark (or Alt+B) to drop a titled, date-stamped reminder. Click any bookmark here to jump right back to that exact spot!"
       },
       {
         key: "ws-guide",
@@ -194,7 +182,7 @@ function getCalloutDefinitionsForView(state) {
       key: "sys-new",
       selector: "#open-new-system-modal",
       title: "Create a Game System",
-      text: "Create a ruleset folder (such as D&D 5e, Daggerheart, or System-Agnostic) to organize your campaigns."
+      text: "Create a ruleset folder (such as D&D 5e, Pathfinder 1e, Daggerheart, or System-Agnostic) to organize your campaigns."
     },
     {
       key: "sys-card",
@@ -250,10 +238,6 @@ function wireGlobalTutorialListeners() {
   });
 }
 
-/**
- * Synchronizes the attention glow on target sections and renders the clickable
- * "i" circle buttons and any explicitly clicked open popups.
- */
 export function syncTutorialOverlays(state = appState) {
   wireGlobalTutorialListeners();
 
@@ -270,7 +254,6 @@ function renderOpenPopupsAndBeacons(state) {
   const definitions = getCalloutDefinitionsForView(state);
   const maxPopups = getMaxOpenPopups();
 
-  // Trim openCalloutKeys if viewport narrowed
   while (openCalloutKeys.length > maxPopups) {
     openCalloutKeys.shift();
   }
@@ -287,7 +270,6 @@ function renderOpenPopupsAndBeacons(state) {
     validKeySet.add(def.key);
     const isSelected = openCalloutKeys.includes(def.key);
 
-    // Idempotent class updates so MutationObserver in main.js does not loop
     if (!el.classList.contains("rpg-info-glow-target")) {
       el.classList.add("rpg-info-glow-target");
     }
@@ -305,7 +287,6 @@ function renderOpenPopupsAndBeacons(state) {
     }
   });
 
-  // Remove glow from any stale elements no longer in definitions
   document.querySelectorAll(".rpg-info-glow-target").forEach((el) => {
     if (!validKeySet.has(el.dataset.infoTargetKey)) {
       el.classList.remove("rpg-info-glow-target", "is-info-selected");
@@ -320,7 +301,6 @@ function renderOpenPopupsAndBeacons(state) {
   layer.className = "fixed inset-0 z-40 pointer-events-none";
   document.body.appendChild(layer);
 
-  // 1. Place clickable "i" circle buttons on each glowing area (click/tap only)
   activeTargets.forEach(({ def, rect, isSelected }) => {
     const beacon = document.createElement("button");
     beacon.type = "button";
@@ -348,7 +328,6 @@ function renderOpenPopupsAndBeacons(state) {
     layer.appendChild(beacon);
   });
 
-  // 2. Render only the popups whose "i" circle was clicked (max 2 on desktop, 1 on mobile)
   const placedRects = [];
   const topSafeEdge = 68;
   const bottomSafeEdge = window.innerHeight - 62;
@@ -388,7 +367,6 @@ function renderOpenPopupsAndBeacons(state) {
     let placeAbove = rect.top - boxH - 12 >= topSafeEdge;
     let top = placeAbove ? rect.top - boxH - 10 : Math.min(bottomSafeEdge - boxH, rect.bottom + 10);
 
-    // Prevent the 2 open popups from overlapping each other
     for (const prev of placedRects) {
       const horizOverlap = left < prev.right + 10 && left + boxW > prev.left - 10;
       const vertOverlap = top < prev.bottom + 10 && top + boxH > prev.top - 10;
@@ -435,7 +413,6 @@ function renderOpenPopupsAndBeacons(state) {
     });
   });
 
-  // 3. Bottom instruction & close pill
   const visibleOpenCount = openCalloutKeys.filter((k) =>
     activeTargets.some((t) => t.def.key === k)
   ).length;
