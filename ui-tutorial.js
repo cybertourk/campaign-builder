@@ -143,7 +143,7 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-user-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Open your User Settings menu to switch between Stone & Parchment themes, change Campaign Muse personality, adjust table text size, download a JSON backup, or sign out."
+        text: "Open your User Settings menu to switch between Stone & Parchment themes, change Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
       },
       {
         key: "ws-main-sheet",
@@ -194,7 +194,7 @@ function getCalloutDefinitionsForView(state) {
       key: "sys-settings",
       selector: "#open-user-settings-btn",
       title: "User Settings & GM Profile",
-      text: "Open User Settings to switch Stone / Parchment themes, customize your Campaign Muse personality, download a JSON backup, or sign out."
+      text: "Open User Settings to switch Stone / Parchment themes, customize your Campaign Muse personality, download or restore a JSON backup, or sign out."
     }
   ];
 }
@@ -230,6 +230,7 @@ function wireGlobalTutorialListeners() {
 
   window.addEventListener("resize", scheduleReposition);
   window.addEventListener("scroll", scheduleReposition, { passive: true });
+  document.addEventListener("scroll", scheduleReposition, { passive: true, capture: true });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && isTutorialActive) {
