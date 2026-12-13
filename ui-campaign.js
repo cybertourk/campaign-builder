@@ -449,6 +449,44 @@ export function renderCampaignWorkspace(container, state) {
     }
   });
 
+  const openBookmarksCount = getCampaignBookmarks(state.entities).filter((b) => !b.completed).length;
+
+  // Render Bookmarks & Read Tome / PDF inside the fixed top navigation bar
+  const topActionsSlot = document.getElementById("workspace-top-actions-slot");
+  if (topActionsSlot) {
+    topActionsSlot.innerHTML = `
+      <button type="button" id="top-bookmarks-todo-btn"
+        title="Open Campaign Bookmarks & To-Do List"
+        class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
+        <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+        <span class="hidden sm:inline">Bookmarks</span>
+        <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/90 text-amber-200 border border-amber-500/35">
+          ${openBookmarksCount}
+        </span>
+      </button>
+
+      <button type="button" id="open-reader-mode-btn"
+        title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
+        class="rpg-btn-secondary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+          isReaderMode ? "rpg-info-btn-active" : ""
+        }">
+        <i data-lucide="${isReaderMode ? "edit-3" : "book-open"}" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+        <span class="hidden sm:inline">${isReaderMode ? "Editor" : "Read Tome / PDF"}</span>
+      </button>
+    `;
+
+    topActionsSlot.querySelector("#top-bookmarks-todo-btn")?.addEventListener("click", () => {
+      openBookmarksTodoModal();
+    });
+
+    topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
+      isReaderMode = !isReaderMode;
+      renderCampaignWorkspace(container, state);
+      if (window.lucide) window.lucide.createIcons();
+      applyThemeToImages(container);
+    });
+  }
+
   if (isReaderMode) {
     renderCampaignReaderView(container, state, () => {
       isReaderMode = false;
@@ -486,9 +524,7 @@ export function renderCampaignWorkspace(container, state) {
 
   const promptProgress = getPromptProgress(state.entities);
   const codexCount = buildCodexRegistry(state.entities).length;
-  const openBookmarksCount = getCampaignBookmarks(state.entities).filter((b) => !b.completed).length;
   const progressionStats = getCampaignProgressionStats(state, resolvedChapters);
-  const isBulkEditMode = document.body.dataset.bulkEditMode === "true";
 
   const chapterEntities = state.entities.filter(
     (e) => e.type === currentChapter.id || e.type === currentChapter.label
@@ -496,7 +532,7 @@ export function renderCampaignWorkspace(container, state) {
   const activeEntity = chapterEntities[0] || null;
 
   container.innerHTML = `
-    <!-- Top Hierarchical Breadcrumb & Mode Controls -->
+    <!-- Top Hierarchical Breadcrumb -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
       <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
         <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
@@ -512,31 +548,6 @@ export function renderCampaignWorkspace(container, state) {
           ${escapeHtml(camp.title)}
         </span>
       </nav>
-
-      <div class="flex items-center gap-2 flex-wrap self-end lg:self-auto">
-        <button type="button" id="top-bookmarks-todo-btn"
-          title="Open Campaign Bookmarks & To-Do List"
-          class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-          <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-300"></i>
-          <span>Bookmarks</span>
-          <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/90 text-amber-200 border border-amber-500/35">
-            ${openBookmarksCount}
-          </span>
-        </button>
-
-        <button type="button" id="toggle-bulk-edit-btn"
-          title="Toggle between scannable formatted cards and raw edit boxes"
-          class="rpg-btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-          <i data-lucide="${isBulkEditMode ? "eye" : "edit-3"}" class="w-3.5 h-3.5 text-amber-300"></i>
-          <span>${isBulkEditMode ? "Formatted View" : "Edit All Boxes"}</span>
-        </button>
-
-        <button type="button" id="open-reader-mode-btn"
-          class="rpg-btn-secondary px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
-          <i data-lucide="book-open" class="w-3.5 h-3.5 text-amber-300"></i>
-          <span>Read Tome / PDF</span>
-        </button>
-      </div>
     </div>
 
     <!-- Guided Worldbuilding Prompt Banner -->
@@ -827,23 +838,6 @@ export function renderCampaignWorkspace(container, state) {
       entities: [],
       currentView: "campaigns"
     });
-  });
-
-  container.querySelector("#top-bookmarks-todo-btn")?.addEventListener("click", () => {
-    openBookmarksTodoModal();
-  });
-
-  container.querySelector("#toggle-bulk-edit-btn")?.addEventListener("click", () => {
-    const nextBulk = document.body.dataset.bulkEditMode !== "true";
-    document.body.dataset.bulkEditMode = nextBulk ? "true" : "false";
-    renderCampaignWorkspace(container, state);
-    if (window.lucide) window.lucide.createIcons();
-    applyThemeToImages(container);
-  });
-
-  container.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
-    isReaderMode = true;
-    renderCampaignWorkspace(container, state);
   });
 
   container.querySelector("#toggle-mobile-chapters-btn")?.addEventListener("click", () => {
