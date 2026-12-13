@@ -1,12 +1,14 @@
 // ui-auth.js
-// Renders the Login / Registration screen and the top-bar User Account controls
-// styled with the carved stone & arcane RPG asset pack.
+// Renders the Login / Registration screen and the unified top-bar GM Profile &
+// User Settings trigger button (which houses theme, guide personality, display name,
+// JSON backup, and Sign Out).
 
 import {
   loginWithEmail,
-  registerWithEmail,
-  logoutUser
+  registerWithEmail
 } from "./firebase-manager.js";
+import { getTheme, applyThemeToImages } from "./theme-manager.js";
+import { openUserSettingsModal } from "./ui-user-settings.js";
 
 /**
  * Renders the centered Login / Create Account screen when no user is signed in.
@@ -110,35 +112,50 @@ export function renderAuthView(container, state) {
 }
 
 /**
- * Renders the user badge and Sign Out button in the top navigation bar.
+ * Renders the unified GM Profile & User Settings button in the top navigation bar.
  */
 export function renderHeaderAuth(headerContainer, state) {
+  if (!headerContainer) return;
+  const isParchment = getTheme() === "parchment";
+  const gearSrc = isParchment
+    ? "./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
+    : "./GUI_Fantasy_RPG_Kit/settings-btn.png";
+
   if (!state.user) {
     headerContainer.innerHTML = `
-      <span class="rpg-slot-long text-xs text-slate-300 px-3 py-1.5 rounded-full flex items-center gap-1.5">
-        <img src="./GUI_Fantasy_RPG_Kit/key-icon.png" alt="" class="w-3.5 h-3.5 object-contain opacity-80" onerror="this.style.display='none'" />
-        <span>Not Signed In</span>
-      </span>
+      <button type="button" id="open-user-settings-btn"
+        title="Open Appearance & Theme Settings"
+        class="rpg-btn-secondary text-xs px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+        <img src="${gearSrc}" data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
+             alt="Settings" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
+        <span>Settings</span>
+      </button>
     `;
+    headerContainer.querySelector("#open-user-settings-btn")?.addEventListener("click", () => {
+      openUserSettingsModal("appearance");
+    });
+    applyThemeToImages(headerContainer);
     return;
   }
 
   headerContainer.innerHTML = `
-    <div class="flex items-center gap-3">
-      <div class="rpg-slot-long hidden sm:flex items-center gap-2 text-xs text-amber-100 px-3.5 py-1.5 rounded-full">
-        <img src="./GUI_Fantasy_RPG_Kit/star-icon.png" alt="" class="w-3.5 h-3.5 object-contain" onerror="this.style.display='none'" />
-        <span class="font-medium">${escapeHtml(state.user.displayName)}</span>
-      </div>
-      <button id="logout-btn" class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-        <i data-lucide="log-out" class="w-3.5 h-3.5 text-amber-300"></i>
-        <span>Sign Out</span>
-      </button>
-    </div>
+    <button type="button" id="open-user-settings-btn"
+      title="Open User Settings, Theme, Campaign Muse & Account"
+      class="rpg-btn-secondary text-xs px-2.5 sm:px-3.5 py-1.5 rounded-lg flex items-center gap-2">
+      <img src="./GUI_Fantasy_RPG_Kit/star-icon.png"
+           data-parchment-src="./Parchwood_UI_Kit/341-sun-ray.png"
+           alt="" class="w-3.5 h-3.5 object-contain shrink-0" onerror="this.style.display='none'" />
+      <span class="font-semibold max-w-[110px] sm:max-w-[160px] truncate">${escapeHtml(state.user.displayName)}</span>
+      <img src="${gearSrc}"
+           data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
+           alt="Settings" class="w-4 h-4 object-contain shrink-0 opacity-90" onerror="this.style.display='none'" />
+    </button>
   `;
 
-  headerContainer.querySelector("#logout-btn").addEventListener("click", () => {
-    logoutUser();
+  headerContainer.querySelector("#open-user-settings-btn")?.addEventListener("click", () => {
+    openUserSettingsModal();
   });
+  applyThemeToImages(headerContainer);
 }
 
 function escapeHtml(str) {
