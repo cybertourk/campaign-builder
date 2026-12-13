@@ -113,7 +113,19 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-bookmarks",
         selector: "#sidebar-bookmarks-todo-box",
         title: "Bookmarks & To-Do List",
-        text: "Click inside any text box and hit Bookmark (or Alt+B) to drop a titled, date-stamped reminder. Click any bookmark here to jump right back to that exact spot!"
+        text: "Click inside any text box and hit Bookmark (or Alt+B) to drop a titled, date-stamped reminder. Click any bookmark here (or in the top bar) to jump right back to that exact spot!"
+      },
+      {
+        key: "ws-top-bookmarks",
+        selector: "#top-bookmarks-todo-btn",
+        title: "Quick Bookmarks & To-Do",
+        text: "Open your campaign's full Bookmarks & To-Do reminder list from anywhere in the workspace."
+      },
+      {
+        key: "ws-top-reader",
+        selector: "#open-reader-mode-btn",
+        title: "Read-Only Campaign Tome & PDF",
+        text: "Switch to a clean book view of all populated chapters and export your entire campaign as a formatted multi-page PDF."
       },
       {
         key: "ws-guide",
