@@ -1,16 +1,17 @@
 // main.js
 // Master application entry point for RealmForge.
 // Connects centralized state, Firebase Authentication, theme management (Stone & Parchment),
-// the Campaign Muse guide settings, scannable sectional reading cards for populated fields,
-// universal field bookmarks & To-Do reminders, and the three-tier hierarchical UI views.
+// the Campaign Muse guide settings, unified User Settings & GM Profile modal,
+// scannable sectional reading cards, universal field bookmarks, and the 3-tier UI views.
 
 import { appState, subscribe } from "./state.js";
 import { initAuthListener } from "./firebase-manager.js";
 import { renderAuthView, renderHeaderAuth } from "./ui-auth.js";
 import { renderSystemsView, renderCampaignsView } from "./ui-systems.js";
 import { renderCampaignWorkspace } from "./ui-campaign.js";
-import { initTheme, renderThemeToggle, applyThemeToImages } from "./theme-manager.js";
-import { initGuideSettings, renderHeaderSettingsButton } from "./prompt-guide.js";
+import { initTheme, applyThemeToImages } from "./theme-manager.js";
+import { initGuideSettings } from "./prompt-guide.js";
+import { initUserSettings } from "./ui-user-settings.js";
 import { renderHeaderInfoButton, syncTutorialOverlays } from "./ui-tutorial.js";
 import {
   initCodexLinker,
@@ -25,8 +26,6 @@ import {
 const mainContainer = document.getElementById("app-main");
 const headerAuthContainer = document.getElementById("auth-status");
 const infoTourBtnContainer = document.getElementById("info-tour-btn-slot");
-const themeToggleContainer = document.getElementById("theme-toggle-slot");
-const settingsBtnContainer = document.getElementById("settings-btn-slot");
 
 // Fields that render best as visual pill chips when populated
 const CHIP_FIELD_NAMES = new Set([
@@ -153,7 +152,8 @@ export function enhanceWorkspaceForms(root = document.body) {
     if (
       ta.closest("#realmforge-prompt-modal") ||
       ta.closest("#realmforge-codex-modal") ||
-      ta.closest("#realmforge-bookmark-modal")
+      ta.closest("#realmforge-bookmark-modal") ||
+      ta.closest("#realmforge-user-settings-modal")
     ) {
       return;
     }
@@ -311,8 +311,6 @@ export function enhanceWorkspaceForms(root = document.body) {
 
 function renderApp(state) {
   renderHeaderInfoButton(infoTourBtnContainer);
-  renderHeaderSettingsButton(settingsBtnContainer);
-  renderThemeToggle(themeToggleContainer);
   renderHeaderAuth(headerAuthContainer, state);
 
   if (!mainContainer) return;
@@ -385,6 +383,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
 
 initTheme();
 initGuideSettings();
+initUserSettings();
 initCodexLinker();
 initBookmarkSystem();
 subscribe(renderApp);
