@@ -2,7 +2,8 @@
 // Manages persistent User Settings & GM Profile preferences in RealmForge,
 // rendering a Centered Tabbed Modal for Campaign Muse & Prompts, Appearance &
 // Readability (Stone/Parchment + Table Text Size), Codex & PDF Export defaults,
-// and GM Account & Data (Display Name editor, JSON Backup download, and Sign Out).
+// and GM Account & Data (Display Name editor, JSON Backup download, JSON Backup
+// upload/restore with preview & merge options, and Sign Out).
 
 import { appState, setState } from "./state.js";
 import { auth, db } from "./firebase-config.js";
@@ -12,9 +13,10 @@ import {
   setDoc,
   collection,
   getDocs,
+  addDoc,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { logoutUser } from "./firebase-manager.js";
+import { logoutUser, loadUserSystems } from "./firebase-manager.js";
 import { getTheme, setTheme, applyThemeToImages } from "./theme-manager.js";
 import {
   GUIDE_PERSONALITIES,
@@ -34,6 +36,12 @@ const DEFAULT_USER_SETTINGS = {
 
 let userSettings = { ...DEFAULT_USER_SETTINGS };
 let activeSettingsTab = "muse"; // 'muse' | 'appearance' | 'codex-export' | 'account'
+
+// Transient state for JSON backup file inspection & restore preview
+let pendingRestoreData = null;
+let pendingRestoreFileName = "";
+let pendingRestoreMode = "merge"; // 'merge' | 'new'
+let restoreErrorMessage = "";
 
 // ============================================================================
 // 1. PERSISTENCE & DOM ATTRIBUTE APPLICATION
@@ -88,7 +96,7 @@ export function applyUserSettingsToDocument() {
 }
 
 // ============================================================================
-// 2. ACCOUNT DISPLAY NAME UPDATE & FULL JSON BACKUP
+// 2. ACCOUNT DISPLAY NAME UPDATE, JSON BACKUP EXPORT & JSON BACKUP RESTORE
 // ============================================================================
 
 async function updateGmDisplayName(newName) {
@@ -175,7 +183,7 @@ async function downloadFullVaultBackup() {
           type: eData.type || "",
           title: eData.title || "",
           content: eData.content || "",
-          tags: eData.tags || [],
+          tags: Array.isArray(eData.tags) ? eData.tags : [],
           systemData: eData.systemData || {}
         });
       });
@@ -198,6 +206,191 @@ async function downloadFullVaultBackup() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Validates an uploaded RealmForge JSON backup file and computes summary counts.
+ */
+function parseAndValidateVaultBackup(rawText) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch (_e) {
+    throw new Error("That file is not valid JSON. Please choose a RealmForge .json backup file.");
+  }
+
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.systems)) {
+    throw new Error(
+      "Unrecognized backup format. Please select a RealmForge Vault Backup (.json) containing a 'systems' list."
+    );
+  }
+
+  if (parsed.systems.length === 0) {
+    throw new Error("This backup file contains 0 Game Systems—nothing to restore.");
+  }
+
+  let systemCount = 0;
+  let campaignCount = 0;
+  let entityCount = 0;
+
+  parsed.systems.forEach((sys) => {
+    if (!sys || typeof sys !== "object") return;
+    systemCount += 1;
+    const camps = Array.isArray(sys.campaigns) ? sys.campaigns : [];
+    camps.forEach((camp) => {
+      if (!camp || typeof camp !== "object") return;
+      campaignCount += 1;
+      const ents = Array.isArray(camp.entities) ? camp.entities : [];
+      entityCount += ents.length;
+    });
+  });
+
+  return {
+    raw: parsed,
+    exportedAt: parsed.exportedAt || "",
+    systemCount,
+    campaignCount,
+    entityCount
+  };
+}
+
+/**
+ * Writes the validated JSON backup back into the signed-in user's Firestore vault.
+ * Supports either merging campaigns into matching Game Systems or creating fresh
+ * restored Game Systems for every system in the backup.
+ */
+async function executeVaultBackupRestore(backupSummary, mode = "merge") {
+  const uid = appState.user?.uid;
+  if (!uid || !backupSummary?.raw?.systems) {
+    throw new Error("You must be signed in to restore a vault backup.");
+  }
+
+  const systemsRef = collection(db, "users", uid, "systems");
+  const existingSystemsSnap = await getDocs(systemsRef);
+  const existingSystems = existingSystemsSnap.docs.map((d) => ({
+    id: d.id,
+    ...d.data()
+  }));
+
+  let createdSystems = 0;
+  let restoredCampaigns = 0;
+  let restoredEntities = 0;
+
+  for (const sysItem of backupSummary.raw.systems) {
+    if (!sysItem || typeof sysItem !== "object") continue;
+
+    const cleanSysName = String(sysItem.name || "Restored System").trim();
+    const cleanTemplate = String(sysItem.templateType || "generic").trim() || "generic";
+    const cleanDesc = String(sysItem.description || "").trim();
+
+    let targetSystemId = null;
+
+    if (mode === "merge") {
+      const matched = existingSystems.find(
+        (s) =>
+          String(s.name || "").trim().toLowerCase() === cleanSysName.toLowerCase() &&
+          String(s.templateType || "generic") === cleanTemplate
+      );
+      if (matched) {
+        targetSystemId = matched.id;
+      }
+    }
+
+    if (!targetSystemId) {
+      const nameAlreadyUsed = existingSystems.some(
+        (s) => String(s.name || "").trim().toLowerCase() === cleanSysName.toLowerCase()
+      );
+      const finalSysName =
+        mode === "new" && nameAlreadyUsed ? `${cleanSysName} (Restored)` : cleanSysName;
+
+      const sysDocRef = await addDoc(systemsRef, {
+        name: finalSysName,
+        description: cleanDesc,
+        templateType: cleanTemplate,
+        accentColor: "indigo",
+        systemMeta: {},
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      targetSystemId = sysDocRef.id;
+      existingSystems.push({
+        id: targetSystemId,
+        name: finalSysName,
+        templateType: cleanTemplate
+      });
+      createdSystems += 1;
+    }
+
+    const campsRef = collection(db, "users", uid, "systems", targetSystemId, "campaigns");
+    const existingCampsSnap = await getDocs(campsRef);
+    const existingCampTitles = new Set(
+      existingCampsSnap.docs.map((d) =>
+        String(d.data().title || "")
+          .trim()
+          .toLowerCase()
+      )
+    );
+
+    const backupCampaigns = Array.isArray(sysItem.campaigns) ? sysItem.campaigns : [];
+    for (const campItem of backupCampaigns) {
+      if (!campItem || typeof campItem !== "object") continue;
+
+      const rawTitle = String(campItem.title || "Restored Campaign").trim();
+      const finalCampTitle = existingCampTitles.has(rawTitle.toLowerCase())
+        ? `${rawTitle} (Restored)`
+        : rawTitle;
+      existingCampTitles.add(finalCampTitle.toLowerCase());
+
+      const campDocRef = await addDoc(campsRef, {
+        title: finalCampTitle,
+        summary: String(campItem.summary || "").trim(),
+        status: String(campItem.status || "Active").trim() || "Active",
+        systemId: targetSystemId,
+        campaignMeta: {},
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      restoredCampaigns += 1;
+
+      const entitiesRef = collection(
+        db,
+        "users",
+        uid,
+        "systems",
+        targetSystemId,
+        "campaigns",
+        campDocRef.id,
+        "entities"
+      );
+
+      const backupEntities = Array.isArray(campItem.entities) ? campItem.entities : [];
+      for (const entItem of backupEntities) {
+        if (!entItem || typeof entItem !== "object") continue;
+
+        await addDoc(entitiesRef, {
+          type: String(entItem.type || "Session"),
+          title: String(entItem.title || "Untitled"),
+          content: String(entItem.content || ""),
+          tags: Array.isArray(entItem.tags) ? entItem.tags : [],
+          systemData:
+            entItem.systemData && typeof entItem.systemData === "object"
+              ? entItem.systemData
+              : {},
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        restoredEntities += 1;
+      }
+    }
+  }
+
+  await loadUserSystems();
+
+  return {
+    createdSystems,
+    restoredCampaigns,
+    restoredEntities
+  };
 }
 
 // ============================================================================
@@ -321,6 +514,9 @@ export function openUserSettingsModal(initialTab = null, onSettingsChanged = nul
     applyThemeToImages(modal);
 
     const closeModal = () => {
+      pendingRestoreData = null;
+      pendingRestoreFileName = "";
+      restoreErrorMessage = "";
       modal.classList.add("hidden");
       if (typeof onSettingsChanged === "function") {
         onSettingsChanged();
@@ -342,6 +538,9 @@ export function openUserSettingsModal(initialTab = null, onSettingsChanged = nul
 
     // Sign Out
     modal.querySelector("#usettings-signout-btn")?.addEventListener("click", async () => {
+      pendingRestoreData = null;
+      pendingRestoreFileName = "";
+      restoreErrorMessage = "";
       modal.classList.add("hidden");
       await logoutUser();
     });
@@ -441,6 +640,68 @@ export function openUserSettingsModal(initialTab = null, onSettingsChanged = nul
           btn.disabled = false;
           btn.textContent = "Download JSON Backup";
         }
+      }
+    });
+
+    // Upload / Restore JSON Backup file picker
+    const fileInput = modal.querySelector("#usettings-restore-file-input");
+    modal.querySelector("#usettings-choose-restore-btn")?.addEventListener("click", () => {
+      fileInput?.click();
+    });
+
+    fileInput?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      restoreErrorMessage = "";
+      pendingRestoreData = null;
+      pendingRestoreFileName = file.name;
+
+      try {
+        const text = await file.text();
+        pendingRestoreData = parseAndValidateVaultBackup(text);
+        renderModal();
+      } catch (err) {
+        restoreErrorMessage = err.message || "Could not read backup file.";
+        renderModal();
+      }
+    });
+
+    modal.querySelectorAll('input[name="usettings-restore-mode"]').forEach((radio) => {
+      radio.addEventListener("change", () => {
+        pendingRestoreMode = radio.value === "new" ? "new" : "merge";
+      });
+    });
+
+    modal.querySelector("#usettings-cancel-restore-btn")?.addEventListener("click", () => {
+      pendingRestoreData = null;
+      pendingRestoreFileName = "";
+      restoreErrorMessage = "";
+      renderModal();
+    });
+
+    modal.querySelector("#usettings-confirm-restore-btn")?.addEventListener("click", async () => {
+      if (!pendingRestoreData) return;
+      const confirmBtn = modal.querySelector("#usettings-confirm-restore-btn");
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Restoring Vault...";
+      }
+
+      try {
+        const result = await executeVaultBackupRestore(pendingRestoreData, pendingRestoreMode);
+        pendingRestoreData = null;
+        pendingRestoreFileName = "";
+        restoreErrorMessage = "";
+        renderModal(
+          `Vault restored! Added ${result.restoredCampaigns} campaign(s) and ${result.restoredEntities} chapter record(s)${
+            result.createdSystems > 0 ? ` across ${result.createdSystems} new Game System(s)` : ""
+          }.`
+        );
+      } catch (err) {
+        console.error("Vault restore failed:", err);
+        restoreErrorMessage = err.message || "Failed to restore backup.";
+        renderModal();
       }
     });
   };
@@ -627,12 +888,13 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
       if (!isSignedIn) {
         return `
           <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 text-xs text-slate-300">
-            Sign in to edit your GM Display Name or download a full JSON backup of your campaigns.
+            Sign in to edit your GM Display Name, download a JSON vault backup, or restore a backup file.
           </div>
         `;
       }
       return `
         <div class="space-y-4">
+          <!-- GM Display Name -->
           <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2.5">
             <label class="block text-xs font-bold uppercase tracking-wider text-amber-200">
               GM / Player Display Name
@@ -652,6 +914,7 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
             </p>
           </div>
 
+          <!-- Download JSON Backup -->
           <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-xs font-bold text-white">Export Full Campaign Vault Backup (.JSON)</div>
@@ -664,6 +927,100 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
               <i data-lucide="download" class="w-3.5 h-3.5"></i>
               <span>Download JSON Backup</span>
             </button>
+          </div>
+
+          <!-- Upload / Restore JSON Backup -->
+          <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-white">Restore / Import from JSON Backup (.JSON)</div>
+                <p class="text-[11px] text-slate-400 mt-0.5">
+                  Upload a previously downloaded RealmForge JSON backup file to restore your Game Systems, Campaigns, and Notes.
+                </p>
+              </div>
+              <input type="file" id="usettings-restore-file-input" accept=".json,application/json" class="hidden" />
+              <button type="button" id="usettings-choose-restore-btn"
+                class="rpg-btn-secondary px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5 shrink-0">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span>Upload JSON Backup</span>
+              </button>
+            </div>
+
+            ${
+              restoreErrorMessage
+                ? `<div class="p-2.5 rounded-lg bg-rose-950/80 border border-rose-700/70 text-rose-200 text-xs flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-400"></i>
+                    <span>${escapeHtml(restoreErrorMessage)}</span>
+                  </div>`
+                : ""
+            }
+
+            ${
+              pendingRestoreData
+                ? `
+                  <div class="p-3 rounded-xl bg-slate-900/90 border border-amber-500/45 space-y-3 text-xs">
+                    <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+                      <span class="font-bold text-amber-200 truncate">
+                        Ready to Restore: ${escapeHtml(pendingRestoreFileName)}
+                      </span>
+                      ${
+                        pendingRestoreData.exportedAt
+                          ? `<span class="text-[10.5px] text-slate-400">
+                              Exported ${escapeHtml(new Date(pendingRestoreData.exportedAt).toLocaleDateString())}
+                            </span>`
+                          : ""
+                      }
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                      <div class="p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                        <div class="font-bold text-white text-sm">${pendingRestoreData.systemCount}</div>
+                        <div class="text-[10.5px] text-slate-400">Game Systems</div>
+                      </div>
+                      <div class="p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                        <div class="font-bold text-white text-sm">${pendingRestoreData.campaignCount}</div>
+                        <div class="text-[10.5px] text-slate-400">Campaigns</div>
+                      </div>
+                      <div class="p-2 rounded-lg bg-slate-950/80 border border-slate-800">
+                        <div class="font-bold text-white text-sm">${pendingRestoreData.entityCount}</div>
+                        <div class="text-[10.5px] text-slate-400">Chapter Records</div>
+                      </div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                      <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="radio" name="usettings-restore-mode" value="merge"
+                          ${pendingRestoreMode === "merge" ? "checked" : ""}
+                          class="mt-0.5 text-amber-500 focus:ring-amber-500" />
+                        <span class="text-[11px] text-slate-200">
+                          <strong>Merge into matching Game Systems</strong> (adds campaigns into existing systems with the same name &amp; ruleset; duplicates are labeled <em>(Restored)</em>)
+                        </span>
+                      </label>
+                      <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="radio" name="usettings-restore-mode" value="new"
+                          ${pendingRestoreMode === "new" ? "checked" : ""}
+                          class="mt-0.5 text-amber-500 focus:ring-amber-500" />
+                        <span class="text-[11px] text-slate-200">
+                          <strong>Create separate new Game Systems</strong> (keeps your existing Game Systems completely separate)
+                        </span>
+                      </label>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                      <button type="button" id="usettings-cancel-restore-btn"
+                        class="rpg-btn-secondary px-3 py-1.5 text-xs rounded-lg">
+                        Cancel
+                      </button>
+                      <button type="button" id="usettings-confirm-restore-btn"
+                        class="rpg-btn-primary px-4 py-1.5 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                        <span>Confirm &amp; Restore Vault</span>
+                      </button>
+                    </div>
+                  </div>
+                `
+                : ""
+            }
           </div>
         </div>
       `;
