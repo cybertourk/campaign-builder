@@ -137,8 +137,6 @@ function autoResizeTextarea(ta) {
 export function enhanceWorkspaceForms(root = document.body) {
   if (!root) return;
 
-  const isBulkEdit = document.body.dataset.bulkEditMode === "true";
-
   // 1. Sectional Scannable Reading Cards + Auto-Grow Textareas
   root.querySelectorAll("textarea").forEach((ta) => {
     if (!ta.dataset.autoGrowWired) {
@@ -179,7 +177,7 @@ export function enhanceWorkspaceForms(root = document.body) {
     let doneBtn = parent.querySelector(":scope > .rpg-sectional-done-btn");
 
     const hasContent = Boolean(ta.value && ta.value.trim().length > 0);
-    const isActivelyEditing = ta.dataset.activelyEditing === "true" || isBulkEdit;
+    const isActivelyEditing = ta.dataset.activelyEditing === "true";
 
     if (!hasContent || isActivelyEditing) {
       ta.classList.remove("hidden");
@@ -188,7 +186,7 @@ export function enhanceWorkspaceForms(root = document.body) {
       }
       if (previewCard) previewCard.classList.add("hidden");
 
-      if (hasContent && !isBulkEdit) {
+      if (hasContent) {
         if (!doneBtn) {
           doneBtn = document.createElement("button");
           doneBtn.type = "button";
@@ -310,6 +308,14 @@ export function enhanceWorkspaceForms(root = document.body) {
 }
 
 function renderApp(state) {
+  const wsTopActionsSlot = document.getElementById("workspace-top-actions-slot");
+  if (
+    wsTopActionsSlot &&
+    (!state.user || state.currentView !== "workspace" || !state.activeSystem || !state.activeCampaign)
+  ) {
+    wsTopActionsSlot.innerHTML = "";
+  }
+
   renderHeaderInfoButton(infoTourBtnContainer);
   renderHeaderAuth(headerAuthContainer, state);
 
