@@ -140,10 +140,10 @@ function getCalloutDefinitionsForView(state) {
         text: "Move step-by-step through sections here, or manually override a section's status (Auto / ✓ Ready / ! Incomplete) and leave yourself a reminder note for why you overrode it."
       },
       {
-        key: "ws-view-modes",
-        selector: "#toggle-bulk-edit-btn",
-        title: "Formatted Cards & Read Tome",
-        text: "Toggle between scannable formatted cards and raw edit boxes, or click Read Tome / PDF to view and export the whole campaign."
+        key: "ws-user-settings",
+        selector: "#open-user-settings-btn",
+        title: "User Settings & GM Profile",
+        text: "Open your User Settings menu to switch between Stone & Parchment themes, change Campaign Muse personality, adjust table text size, download a JSON backup, or sign out."
       },
       {
         key: "ws-main-sheet",
@@ -170,9 +170,9 @@ function getCalloutDefinitionsForView(state) {
       },
       {
         key: "camp-settings",
-        selector: "#open-global-settings-btn",
-        title: "Guide & Theme Settings",
-        text: "Customize your Campaign Muse guide personality, prompt order, or switch between Stone (Dark) and Parchment (Light) themes."
+        selector: "#open-user-settings-btn",
+        title: "User Settings & GM Profile",
+        text: "Customize your Campaign Muse guide personality, switch between Stone (Dark) and Parchment (Light) themes, edit your GM name, or sign out."
       }
     ];
   }
@@ -192,9 +192,9 @@ function getCalloutDefinitionsForView(state) {
     },
     {
       key: "sys-settings",
-      selector: "#open-global-settings-btn",
-      title: "RealmForge Settings",
-      text: "Customize your Campaign Muse personality, prep order, or Stone / Parchment visual theme anytime."
+      selector: "#open-user-settings-btn",
+      title: "User Settings & GM Profile",
+      text: "Open User Settings to switch Stone / Parchment themes, customize your Campaign Muse personality, download a JSON backup, or sign out."
     }
   ];
 }
