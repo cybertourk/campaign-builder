@@ -15,8 +15,9 @@ import {
 } from "./system-rulesets.js";
 import { applyThemeToImages } from "./theme-manager.js";
 import { linkifyHtmlWithCodex } from "./codex-linker.js";
+import { getUserSettings } from "./ui-user-settings.js";
 
-let includeMediaInReader = true;
+let includeMediaInReader = null;
 
 /**
  * Renders the complete Read-Only Campaign Tome view inside `container`.
@@ -28,6 +29,10 @@ export function renderCampaignReaderView(container, state, onExitReader) {
   const sys = state.activeSystem;
   const camp = state.activeCampaign;
   if (!sys || !camp) return;
+
+  if (includeMediaInReader === null) {
+    includeMediaInReader = Boolean(getUserSettings().pdfIncludeMedia);
+  }
 
   const dndMode = isDnd5e(state);
   const pf1eMode = isPf1e(state);
@@ -688,7 +693,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
 
     let chapterNum = 0;
 
-    // 1. Daggerheart Campaign Frame
     if (dhMode && hasCampaignFrameContent(plot, setting)) {
       chapterNum += 1;
       const complexity = Math.max(1, Math.min(4, Number(plot.frameComplexity) || 1));
@@ -738,7 +742,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       pdf.writeField("Map Legend & Discovered Landmarks", plot.frameMapLandmarks);
     }
 
-    // 2. Premise, Core Conflict & Quests
     if (hasPlotContent(plot)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase I • The Spark & Story", "Premise, Core Conflict & Quests");
@@ -764,7 +767,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 3. Heroes & Party Roster
     if (Array.isArray(chars.characters) && chars.characters.length > 0) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase I • The Spark & Story", "Heroes & Party Roster");
@@ -900,7 +902,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
           }
 
           pdf.writeField("Class Features & Archetype Abilities", ch.classFeatures);
-          pdf.writeField("Feats & Character Traits", [ch.feats, ch.pf1eTrait1, ch.pf1eTrait2].filter(Boolean).join("\n"));
+          pdf.writeField("Feats & Starting Traits", [ch.feats, ch.pf1eTrait1, ch.pf1eTrait2].filter(Boolean).join("\n"));
           pdf.writeField("Racial Traits", ch.racialTraits);
           pdf.writeField("Spellcasting & Spells", ch.spellNotes);
           pdf.writeField("Backpack, Gear & Coinage", [ch.equipment, `Coin: ${ch.cp || 0} CP, ${ch.sp || 0} SP, ${ch.gp || 0} GP, ${ch.pp || 0} PP`].filter(Boolean).join("\n"));
@@ -949,7 +951,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 4. Cast of Characters
     if (hasNpcContent(npc)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Cast of Characters");
@@ -984,7 +985,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 5. Factions & Rivalries
     if (hasFactionContent(factions)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Factions & Rivalries");
@@ -1009,7 +1009,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 6. Villains & Threats
     if (hasEnemiesContent(enemies)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Villains & Threats");
@@ -1083,7 +1082,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 7. Atlas & Realms
     if (hasSettingContent(setting)) {
       chapterNum += 1;
       pdf.writeSectionHeader(
@@ -1141,7 +1139,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 8. Pantheons & Mythos
     if (hasDeitiesContent(deities)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase III • The Living World", "Pantheons & Mythos");
@@ -1164,7 +1161,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 9. Vault of Treasures
     if (hasItemsContent(items)) {
       chapterNum += 1;
       pdf.writeSectionHeader(
@@ -1236,7 +1232,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 10. Chronicle & Session Recaps
     if (Array.isArray(sessions.sessions) && sessions.sessions.length > 0) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Chronicle & Session Recaps");
@@ -1257,7 +1252,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
-    // 11. Encounter & Spotlight Board
     if (hasInitiativeContent(initiative)) {
       chapterNum += 1;
       pdf.writeSectionHeader(
@@ -1294,7 +1288,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       await pdf.tryEmbedImage(initiative.battleMapUrl);
     }
 
-    // 12. Wilderness & Road Events
     if (hasEncountersContent(encounters)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Wilderness & Road Events");
@@ -1305,7 +1298,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       );
     }
 
-    // 13. Journeys & Exploration Tables
     if (hasTravelContent(travel)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Journeys & Exploration Tables");
@@ -1345,7 +1337,6 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       });
     }
 
-    // 14. Appendix: Misc Notes
     if (miscNotesList.length > 0) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Appendix", "GM Scratchpads & Miscellaneous Notes");
@@ -2030,7 +2021,6 @@ function renderCharactersSection(characters, dndMode, pf1eMode, dhMode) {
         `;
       }
 
-      // D&D 5e / Universal Hero Card
       const attacks = Array.isArray(ch.attacks) ? ch.attacks.filter((a) => hasText(a.name)) : [];
       return `
         <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-4">
