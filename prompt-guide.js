@@ -1,13 +1,18 @@
 // prompt-guide.js
-// Interactive guided worldbuilding prompt system ("Campaign Muse") + Global Settings Menu.
+// Interactive guided worldbuilding prompt system ("Campaign Muse").
 // Interviews the GM one question at a time using selectable guide personalities
-// (defaulting to "The Enthusiastic Fan"), adapts to the active Game System ruleset
-// (such as D&D 5e), and auto-saves answers straight into the Campaign Planner chapters.
+// (configured inside User Settings), adapts to the active Game System ruleset,
+// and auto-saves answers straight into the Campaign Planner chapters.
 
-import { appState, setState } from "./state.js";
+import { appState } from "./state.js";
 import { createEntity, updateEntity } from "./firebase-manager.js";
-import { getTheme, setTheme, applyThemeToImages } from "./theme-manager.js";
+import { applyThemeToImages } from "./theme-manager.js";
 import { isDnd5e, isDaggerheart } from "./system-rulesets.js";
+import {
+  getUserSettings,
+  updateUserSettings,
+  openUserSettingsModal
+} from "./ui-user-settings.js";
 
 const GUIDE_SETTINGS_KEY = "realmforge_guide_settings";
 
@@ -72,7 +77,6 @@ let guideSettings = {
 let activeRound = 1;
 let activePromptIndex = 0;
 let activeSparkIndex = -1;
-let hideBannerForCampaignId = null;
 
 export function initGuideSettings() {
   try {
@@ -160,9 +164,7 @@ function extractWorldContext(entities = []) {
 // ============================================================================
 
 const PROMPT_TEMPLATES = [
-  // --------------------------------------------------------------------------
   // ROUND 1: CORE FOUNDATIONS & INITIAL HOOKS
-  // --------------------------------------------------------------------------
   {
     id: "dh-campaign-frame-pitch",
     round: 1,
@@ -281,7 +283,7 @@ const PROMPT_TEMPLATES = [
     namePlaceholder: "e.g., Oakhaven, Port Brass, Lantern's Rest",
     answerLabel: "First Impressions, Atmosphere & Notable Spots",
     answerPlaceholder: "Describe what it looks, smells, and feels like when the story opens—plus a landmark or two...",
-    getQuestion: (persona, ctx) => {
+    getQuestion: (persona) => {
       if (persona === "scholar") {
         return "Every great chronicle begins at a specific crossroads. What is the name of the settlement where our story opens, and what notable landmarks define its streets?";
       }
@@ -1287,9 +1289,7 @@ const PROMPT_TEMPLATES = [
     }
   },
 
-  // --------------------------------------------------------------------------
-  // ROUND 2: DEEP DIVE & PARTICULARS (UNLOCKS AFTER ROUND 1 IS COMPLETE)
-  // --------------------------------------------------------------------------
+  // ROUND 2: DEEP DIVE & PARTICULARS
   {
     id: "deep-dh-frame-principles",
     round: 2,
@@ -1311,7 +1311,7 @@ const PROMPT_TEMPLATES = [
         return `Now that${frameRef} is established, what guiding principles should govern players and GM at the table, and how do Communities and Ancestries inhabit this setting?`;
       }
       if (persona === "bard") {
-        return `Let's sharpen the spotlight on${frameRef}! WhatPlayer & GM Principles set the tone at your table, and how do different Communities and Ancestries fit into the story?`;
+        return `Let's sharpen the spotlight on${frameRef}! What Player & GM Principles set the tone at your table, and how do different Communities and Ancestries fit into the story?`;
       }
       return `Okay, round two—let's zoom in on${frameRef}!! What cool Player & GM Principles keep everyone on the same wavelength, and how do Daggerheart's Communities and Ancestries fit into this world?!`;
     },
@@ -2193,7 +2193,6 @@ export function getPromptProgress(entities = []) {
   const nextR1Idx = round1Items.findIndex((i) => !i.isAnswered);
   const nextR2Idx = round2Items.findIndex((i) => !i.isAnswered);
 
-  // Recommend Round 2 automatically once Round 1 is complete (until Round 2 also finishes)
   const recommendedRound = isRound1Complete && !isRound2Complete ? 2 : 1;
   const recommendedItems = recommendedRound === 2 ? round2Items : round1Items;
   const recommendedNextIdx =
@@ -2224,228 +2223,14 @@ export function getPromptProgress(entities = []) {
 }
 
 // ============================================================================
-// 4. HEADER SETTINGS BUTTON & GLOBAL SETTINGS MODAL
-// ============================================================================
-
-export function renderHeaderSettingsButton(container) {
-  if (!container) return;
-  const isParchment = getTheme() === "parchment";
-
-  container.innerHTML = `
-    <button type="button" id="open-global-settings-btn"
-      title="Worldbuilding Guide & Theme Settings"
-      class="rpg-btn-secondary text-xs px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-      <img src="${
-        isParchment
-          ? "./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
-          : "./GUI_Fantasy_RPG_Kit/settings-btn.png"
-      }" data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
-         alt="Settings" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
-      <span class="hidden sm:inline">Settings</span>
-    </button>
-  `;
-
-  container.querySelector("#open-global-settings-btn")?.addEventListener("click", () => {
-    openSettingsModal();
-  });
-}
-
-export function openSettingsModal(onSettingsSaved = null) {
-  let modal = document.getElementById("realmforge-settings-modal");
-  if (!modal) {
-    modal = document.createElement("div");
-    modal.id = "realmforge-settings-modal";
-    modal.className = "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
-    document.body.appendChild(modal);
-  }
-
-  const currentTheme = getTheme();
-
-  modal.innerHTML = `
-    <div class="rpg-panel-ornate rounded-2xl max-w-lg w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
-      <!-- Pinned Header -->
-      <div class="shrink-0">
-        <div class="flex items-center justify-between gap-3 mb-2">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="rpg-slot-small w-9 h-9 p-1 shrink-0">
-              <img src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
-                   data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
-                   alt="" class="w-5 h-5 object-contain" onerror="this.style.display='none'" />
-            </div>
-            <div class="min-w-0">
-              <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">RealmForge Settings</h2>
-              <p class="text-[11px] text-slate-400 truncate">Customize your Campaign Muse personality, prep order, and theme.</p>
-            </div>
-          </div>
-          <button type="button" id="close-settings-modal-btn" class="rpg-icon-btn w-7 h-7 shrink-0" title="Close">
-            <img src="./GUI_Fantasy_RPG_Kit/close-btn.png"
-                 data-parchment-src="./Parchwood_UI_Kit/038-round-crimson-close-button-with-cream-X.png"
-                 alt="Close" class="w-7 h-7 object-contain" onerror="this.outerHTML='<span class=\\'text-slate-400 hover:text-white\\'>✕</span>'" />
-          </button>
-        </div>
-        <div class="rpg-divider my-3"></div>
-      </div>
-
-      <!-- Inner Scrollable Options Body -->
-      <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 space-y-4">
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">
-            Campaign Muse Personality
-          </label>
-          <div class="space-y-2">
-            ${Object.values(GUIDE_PERSONALITIES)
-              .map((p) => {
-                const isSelected = guideSettings.personality === p.id;
-                return `
-                  <label class="flex items-start gap-3 p-2.5 sm:p-3 rounded-xl border cursor-pointer transition ${
-                    isSelected
-                      ? "bg-slate-950/90 border-amber-400/60"
-                      : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
-                  }">
-                    <input type="radio" name="guide-personality" value="${p.id}" ${isSelected ? "checked" : ""}
-                      class="mt-1 text-amber-500 focus:ring-amber-500" />
-                    <div class="rpg-slot-small w-8 h-8 p-1 shrink-0">
-                      <img src="${p.rpgIcon}" data-parchment-src="${p.parchmentIcon}" alt="" class="w-5 h-5 object-contain" onerror="this.style.display='none'" />
-                    </div>
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-xs sm:text-sm font-bold text-white">${escapeHtml(p.name)}</span>
-                        ${
-                          p.id === "fan"
-                            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40">Default</span>`
-                            : ""
-                        }
-                      </div>
-                      <p class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(p.tagline)}</p>
-                    </div>
-                  </label>
-                `;
-              })
-              .join("")}
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">
-            Guided Prompt Order
-          </label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            ${Object.values(PREP_PATHS)
-              .map((path) => {
-                const isSelected = guideSettings.prepPath === path.id;
-                return `
-                  <label class="flex items-start gap-2.5 p-2.5 sm:p-3 rounded-xl border cursor-pointer transition ${
-                    isSelected
-                      ? "bg-slate-950/90 border-amber-400/60"
-                      : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
-                  }">
-                    <input type="radio" name="guide-prep-path" value="${path.id}" ${isSelected ? "checked" : ""}
-                      class="mt-0.5 text-amber-500 focus:ring-amber-500" />
-                    <div>
-                      <div class="text-xs font-bold text-white">${escapeHtml(path.name)}</div>
-                      <p class="text-[11px] text-slate-300 mt-0.5 leading-snug">${escapeHtml(path.description)}</p>
-                    </div>
-                  </label>
-                `;
-              })
-              .join("")}
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">
-            Visual Theme
-          </label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button type="button" data-pick-theme="stone"
-              class="settings-theme-btn p-2.5 rounded-xl border text-left transition flex items-center gap-2.5 ${
-                currentTheme === "stone"
-                  ? "bg-slate-950/90 border-amber-400/60"
-                  : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
-              }">
-              <span class="w-4 h-4 rounded-full bg-slate-800 border border-amber-400/60 shrink-0"></span>
-              <div>
-                <div class="text-xs font-bold text-white">Stone (Dark)</div>
-                <div class="text-[10px] text-slate-400">Carved slate &amp; gold</div>
-              </div>
-            </button>
-            <button type="button" data-pick-theme="parchment"
-              class="settings-theme-btn p-2.5 rounded-xl border text-left transition flex items-center gap-2.5 ${
-                currentTheme === "parchment"
-                  ? "bg-slate-950/90 border-amber-400/60"
-                  : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
-              }">
-              <span class="w-4 h-4 rounded-full bg-amber-100 border border-amber-800/60 shrink-0"></span>
-              <div>
-                <div class="text-xs font-bold text-white">Parchment (Light)</div>
-                <div class="text-[10px] text-slate-400">Sunlit oak &amp; vellum</div>
-              </div>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Pinned Footer -->
-      <div class="shrink-0">
-        <div class="rpg-divider my-3"></div>
-        <div class="flex justify-end gap-2">
-          <button type="button" id="cancel-settings-modal-btn" class="rpg-btn-secondary px-4 py-2 text-xs font-medium rounded-lg">
-            Cancel
-          </button>
-          <button type="button" id="save-settings-modal-btn" class="rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg">
-            Save Settings
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
-
-  modal.classList.remove("hidden");
-  if (window.lucide) window.lucide.createIcons();
-  applyThemeToImages(modal);
-
-  const closeModal = () => modal.classList.add("hidden");
-
-  modal.querySelector("#close-settings-modal-btn")?.addEventListener("click", closeModal);
-  modal.querySelector("#cancel-settings-modal-btn")?.addEventListener("click", closeModal);
-
-  modal.querySelectorAll(".settings-theme-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextTheme = btn.getAttribute("data-pick-theme");
-      setTheme(nextTheme);
-      openSettingsModal(onSettingsSaved);
-    });
-  });
-
-  modal.querySelector("#save-settings-modal-btn")?.addEventListener("click", () => {
-    const selectedPersonality =
-      modal.querySelector('input[name="guide-personality"]:checked')?.value || "fan";
-    const selectedPath =
-      modal.querySelector('input[name="guide-prep-path"]:checked')?.value || "session1";
-
-    saveGuideSettings({
-      personality: selectedPersonality,
-      prepPath: selectedPath
-    });
-
-    closeModal();
-    if (typeof onSettingsSaved === "function") {
-      onSettingsSaved();
-    } else {
-      setState({});
-    }
-  });
-}
-
-// ============================================================================
-// 5. WORKSPACE "NEXT PROMPT" BANNER & INTERVIEW MODAL
+// 4. WORKSPACE "NEXT PROMPT" BANNER & INTERVIEW MODAL
 // ============================================================================
 
 export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) {
   if (!bannerSlot) return;
 
-  const campId = state.activeCampaign?.id;
-  if (hideBannerForCampaignId === campId) {
+  const prefs = getUserSettings();
+  if (!prefs.showPromptBanner) {
     bannerSlot.innerHTML = "";
     return;
   }
@@ -2494,11 +2279,7 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
             <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
             <span>${isRound2Banner ? "Answer Deep Dive" : "Answer Prompt"}</span>
           </button>
-          <button type="button" id="banner-guide-settings-btn" title="Change Guide Personality"
-            class="rpg-btn-secondary text-xs px-2.5 py-2 rounded-lg">
-            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-          </button>
-          <button type="button" id="dismiss-prompt-banner-btn" title="Hide Prompt Bar for Now"
+          <button type="button" id="dismiss-prompt-banner-btn" title="Hide Prompt Banner (Re-enable anytime in User Settings)"
             class="p-1.5 text-slate-400 hover:text-rose-400 rounded transition">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
@@ -2511,12 +2292,8 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
     openPromptInterviewModal(state, progress.nextUnansweredIndex, onJumpToChapter, progress.recommendedRound);
   });
 
-  bannerSlot.querySelector("#banner-guide-settings-btn")?.addEventListener("click", () => {
-    openSettingsModal(() => renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter));
-  });
-
   bannerSlot.querySelector("#dismiss-prompt-banner-btn")?.addEventListener("click", () => {
-    hideBannerForCampaignId = campId;
+    updateUserSettings({ showPromptBanner: false });
     bannerSlot.innerHTML = "";
   });
 }
@@ -2594,7 +2371,7 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" id="interview-settings-btn" title="Switch Guide Personality"
+              <button type="button" id="interview-settings-btn" title="Switch Guide Personality in User Settings"
                 class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1">
                 <i data-lucide="settings" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">Guide</span>
@@ -2762,7 +2539,7 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
     });
 
     modal.querySelector("#interview-settings-btn")?.addEventListener("click", () => {
-      openSettingsModal(() => renderModalContent());
+      openUserSettingsModal("muse", () => renderModalContent());
     });
 
     modal.querySelectorAll(".switch-prompt-round-btn").forEach((btn) => {
@@ -2835,7 +2612,6 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
 
         const updatedProgress = getPromptProgress(appState.entities);
 
-        // If Round 1 just finished, celebrate & auto-advance into Round 2 Deep Dive!
         if (activeRound === 1 && !wasRound1CompleteBefore && updatedProgress.isRound1Complete) {
           activeRound = 2;
           const nextR2 = updatedProgress.round2Items.findIndex((i) => !i.isAnswered);
