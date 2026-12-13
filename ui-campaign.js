@@ -1,10 +1,10 @@
 // ui-campaign.js
 // Renders Level 3: The Campaign Planner Workspace.
 // Organized into a 4-Phase Prep Structure for newer and veteran GMs alike,
-// featuring a Session 1 Readiness Milestone Guide, live collection entry counts,
-// Bookmarks & To-Do List, DM Section Overrides with optional reminder notes,
-// step-by-step progression bars, Read-Only Campaign Tome / PDF export,
-// Smart Codex Linker, and Campaign Muse prompts.
+// featuring a fixed left Campaign Tome sidebar, Session 1 Readiness Milestone Guide,
+// live collection entry counts, Bookmarks & To-Do List, DM Section Overrides with
+// optional reminder notes, step-by-step progression bars, Read-Only Campaign Tome /
+// PDF export, Smart Codex Linker, and Campaign Muse prompts.
 
 import {
   createEntity,
@@ -544,8 +544,9 @@ export function renderCampaignWorkspace(container, state) {
 
     <!-- 2-Column Campaign Tome Layout -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- Left Sidebar: Campaign Tome Navigation -->
-      <aside class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <!-- Fixed Left Sidebar on Desktop: Campaign Tome Navigation -->
+      <aside id="campaign-tome-sidebar"
+        class="lg:col-span-3 xl:col-span-3 lg:sticky lg:top-20 xl:top-24 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto rpg-sidebar-scroll rpg-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div>
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
