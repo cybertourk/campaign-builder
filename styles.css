@@ -3,7 +3,8 @@ RealmForge Dual-Theme Stylesheet: "Stone" (Dark) & "Parchment" (Light)
 Integrates GUI_Fantasy_RPG_Kit & Parchwood_UI_Kit with 9-slice frames,
 widescreen PC ergonomics, inner sheet sub-tabs, auto-grow inputs,
 mobile/tablet responsiveness, Print/PDF export, Smart Codex Linking,
-scannable sectional cards, Section Info ("i") glow, and Field Bookmarks.
+scannable sectional cards, Section Info ("i") glow, Field Bookmarks,
+and User Settings preferences.
 ============================================================================ */
 
 /* 1. Typography & Theme Tokens
@@ -1082,6 +1083,14 @@ html[data-theme="parchment"] .codex-inline-link:hover {
 background: rgba(139, 38, 29, 0.2) !important;
 }
 
+html[data-codex-underlines="false"] .codex-inline-link {
+background: transparent !important;
+border-bottom-color: transparent !important;
+padding: 0 !important;
+color: inherit !important;
+font-weight: inherit !important;
+}
+
 .codex-mentions-bar .codex-inline-link {
 border-bottom-style: solid;
 border-bottom-width: 1px;
@@ -1612,5 +1621,78 @@ box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
 .rpg-bookmark-flash {
 border-radius: 0.75rem;
 animation: rpgBookmarkTargetFlash 2.2s ease-out;
+}
+
+/* 18. Centered Tabbed User Settings Modal & Table Text Scaling
+---------------------------------------------------------------------------- */
+html[data-text-scale="compact"] {
+font-size: 14.5px;
+}
+
+html[data-text-scale="standard"] {
+font-size: 16px;
+}
+
+html[data-text-scale="large"] {
+font-size: 17.5px;
+}
+
+.rpg-settings-tabbar {
+padding: 0.35rem;
+border-radius: 0.75rem;
+background: rgba(11, 17, 32, 0.7);
+border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.rpg-settings-tab {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+gap: 0.4rem;
+padding: 0.45rem 0.65rem;
+border-radius: 0.55rem;
+font-size: 0.75rem;
+font-weight: 600;
+color: #cbd5e1;
+background: transparent;
+border: 1px solid transparent;
+cursor: pointer;
+transition: all 0.15s ease;
+}
+
+.rpg-settings-tab:hover {
+color: #fef3c7;
+background: rgba(15, 23, 42, 0.65);
+}
+
+.rpg-settings-tab.is-active {
+color: #fef3c7;
+background: linear-gradient(180deg, rgba(180, 120, 32, 0.45) 0%, rgba(120, 74, 16, 0.58) 100%);
+border-color: rgba(251, 191, 36, 0.75);
+box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="parchment"] .rpg-settings-tabbar {
+background: #ead5ae !important;
+border-color: rgba(133, 88, 46, 0.4) !important;
+}
+
+html[data-theme="parchment"] .rpg-settings-tab {
+color: #4a321e !important;
+}
+
+html[data-theme="parchment"] .rpg-settings-tab:hover {
+background: #fbf4e4 !important;
+color: #7c2218 !important;
+}
+
+html[data-theme="parchment"] .rpg-settings-tab.is-active {
+background: #8b261d !important;
+border-color: #5c1610 !important;
+color: #ffffff !important;
+}
+
+html[data-theme="parchment"] .rpg-settings-tab.is-active * {
+color: #ffffff !important;
 }
 
