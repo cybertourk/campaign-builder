@@ -1,10 +1,8 @@
 // ui-campaign.js
 // Renders Level 3: The Campaign Planner Workspace.
-// Organized into a 4-Phase Prep Structure for newer and veteran GMs alike,
-// featuring a fixed left Campaign Tome sidebar (with full-height background & border frame),
-// Session 1 Readiness Milestone Guide, live collection entry counts, Bookmarks & To-Do List,
-// DM Section Overrides with optional reminder notes, step-by-step progression bars,
-// Read-Only Campaign Tome / PDF export, Smart Codex Linker, and Campaign Muse prompts.
+// Supports both the 2-column 4-Phase Campaign Tome layout (for Stone & Parchment themes)
+// and a streamlined Single-Sheet Focused Layout with a slim right-edge icon dock
+// (and bottom dock on mobile) when "Simple UI" is selected in User Settings.
 
 import {
   createEntity,
@@ -12,8 +10,8 @@ import {
   deleteEntity
 } from "./firebase-manager.js";
 import { setState } from "./state.js";
-import { isDaggerheart, isDnd5e, getRulesetLabel } from "./system-rulesets.js";
-import { applyThemeToImages } from "./theme-manager.js";
+import { isDaggerheart, getRulesetLabel } from "./system-rulesets.js";
+import { getTheme, applyThemeToImages } from "./theme-manager.js";
 import { renderCampaignSettingChapter, SETTING_TABS } from "./chapter-setting.js";
 import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
 import { renderEncountersChapter, ENCOUNTERS_TABS } from "./chapter-encounters.js";
@@ -64,6 +62,8 @@ function getResolvedChapters(state) {
       id: "plot-adventures",
       phaseId: "phase-1",
       label: "Premise & Story Arcs",
+      shortLabel: "Story",
+      dockIcon: "flame",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/papyrus-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/171-parchment-experience-medallion-with-ochre-open-book-silhouette.png",
       sections: dhMode ? DAGGERHEART_PLOT_TABS : PLOT_TABS
@@ -72,6 +72,8 @@ function getResolvedChapters(state) {
       id: "character-sheets",
       phaseId: "phase-1",
       label: "Heroes & Party Roster",
+      shortLabel: "Heroes",
+      dockIcon: "user-check",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/potion-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/332-healing-bloom.png",
       sections: CHARACTERS_TABS
@@ -82,6 +84,8 @@ function getResolvedChapters(state) {
       id: "npc",
       phaseId: "phase-2",
       label: "Cast of Characters",
+      shortLabel: "NPCs",
+      dockIcon: "users",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/key-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/100-small-wooden-padlock-badge.png",
       sections: NPC_TABS
@@ -90,6 +94,8 @@ function getResolvedChapters(state) {
       id: "faction",
       phaseId: "phase-2",
       label: "Factions & Rivalries",
+      shortLabel: "Factions",
+      dockIcon: "shield",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/shield-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/338-protective-ward.png",
       sections: FACTIONS_TABS
@@ -98,6 +104,8 @@ function getResolvedChapters(state) {
       id: "enemies",
       phaseId: "phase-2",
       label: "Villains & Threats",
+      shortLabel: "Threats",
+      dockIcon: "skull",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/heart-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/115-crimson-boss-encounter-crest-with-a-horned-skull.png",
       sections: ENEMIES_TABS
@@ -108,6 +116,8 @@ function getResolvedChapters(state) {
       id: "campaign-setting",
       phaseId: "phase-3",
       label: "Atlas & Realms",
+      shortLabel: "Atlas",
+      dockIcon: "compass",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
       sections: SETTING_TABS
@@ -116,6 +126,8 @@ function getResolvedChapters(state) {
       id: "deities",
       phaseId: "phase-3",
       label: "Pantheons & Mythos",
+      shortLabel: "Deities",
+      dockIcon: "sun",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/star-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/341-sun-ray.png",
       sections: DEITIES_TABS
@@ -124,6 +136,8 @@ function getResolvedChapters(state) {
       id: "item-list",
       phaseId: "phase-3",
       label: "Vault of Treasures",
+      shortLabel: "Vault",
+      dockIcon: "package",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/coins-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/129-ochre-coin-stack-emblem-with-dark-engraved-diamond-symbols.png",
       sections: ITEMS_TABS
@@ -134,6 +148,8 @@ function getResolvedChapters(state) {
       id: "session-log",
       phaseId: "phase-4",
       label: "Chronicle & Recaps",
+      shortLabel: "Sessions",
+      dockIcon: "scroll-text",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/papyrus-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/171-parchment-experience-medallion-with-ochre-open-book-silhouette.png",
       sections: SESSION_LOG_TABS
@@ -142,6 +158,8 @@ function getResolvedChapters(state) {
       id: "initiative-tracker",
       phaseId: "phase-4",
       label: "Encounter & Spotlight Board",
+      shortLabel: "Combat",
+      dockIcon: "swords",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/sword-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/301-power-slash.png",
       sections: INITIATIVE_TABS
@@ -150,6 +168,8 @@ function getResolvedChapters(state) {
       id: "random-encounters",
       phaseId: "phase-4",
       label: "Wilderness & Road Events",
+      shortLabel: "Events",
+      dockIcon: "dices",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/bar-bottle.png",
       parchmentIcon: "./Parchwood_UI_Kit/351-trail-sense.png",
       sections: ENCOUNTERS_TABS
@@ -158,6 +178,8 @@ function getResolvedChapters(state) {
       id: "overland-travel",
       phaseId: "phase-4",
       label: "Journeys & Exploration",
+      shortLabel: "Travel",
+      dockIcon: "mountain",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/sack-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/112-parchment-reward-pouch-card-with-a-drawstring-pouch-illustration-and-blank-lower-field.png",
       sections: TRAVEL_TABS
@@ -169,6 +191,7 @@ let activeChapterId = "plot-adventures";
 const activeSectionMap = {};
 let mobileSidebarOpen = false;
 let isReaderMode = false;
+let showSimpleReadinessPopover = false;
 
 // ============================================================================
 // 2. SESSION 1 READINESS, LIVE COUNTS & DM SECTION OVERRIDES
@@ -409,7 +432,7 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 }
 
 // ============================================================================
-// 3. LEVEL 3 WORKSPACE RENDERER
+// 3. LEVEL 3 WORKSPACE RENDERER (FULL TOME SIDEBAR VS. SIMPLE UI RIGHT DOCK)
 // ============================================================================
 
 export function renderCampaignWorkspace(container, state) {
@@ -417,6 +440,7 @@ export function renderCampaignWorkspace(container, state) {
   const camp = state.activeCampaign;
   if (!sys || !camp) return;
 
+  const isSimpleUi = getTheme() === "simple";
   const resolvedChapters = getResolvedChapters(state);
 
   const jumpToChapterSection = (chapterId, sectionId = null) => {
@@ -426,6 +450,7 @@ export function renderCampaignWorkspace(container, state) {
       activeSectionMap[chapterId] = sectionId;
     }
     mobileSidebarOpen = false;
+    showSimpleReadinessPopover = false;
     renderCampaignWorkspace(container, state);
     if (window.lucide) window.lucide.createIcons();
     applyThemeToImages(container);
@@ -433,7 +458,6 @@ export function renderCampaignWorkspace(container, state) {
 
   setCodexNavigationHandler(jumpToChapterSection);
 
-  // Register bookmark jump and active chapter/section context
   configureBookmarkNavigation({
     onJumpToLocation: jumpToChapterSection,
     getLocationContext: () => {
@@ -531,140 +555,275 @@ export function renderCampaignWorkspace(container, state) {
   );
   const activeEntity = chapterEntities[0] || null;
 
-  container.innerHTML = `
-    <!-- Top Hierarchical Breadcrumb -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
-      <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
-        <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
-          Game Systems
-        </button>
-        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-        <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5">
-          <span>${escapeHtml(sys.name)}</span>
-          <span class="text-[10px] opacity-80">(${escapeHtml(getRulesetLabel(sys.templateType))})</span>
-        </button>
-        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-        <span class="rpg-slot-long px-3 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
-          ${escapeHtml(camp.title)}
-        </span>
-      </nav>
-    </div>
+  const fallbackWorkbookHtml = activeEntity
+    ? `
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <input type="text" id="edit-entity-title" value="${escapeHtml(activeEntity.title || "")}"
+            class="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-base font-bold text-white" />
+          <div class="flex items-center gap-2">
+            <button type="button" id="delete-entity-btn" class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg text-rose-300">
+              Delete
+            </button>
+            <button type="button" id="save-entity-btn" class="rpg-btn-primary text-xs px-4 py-1.5 rounded-lg font-semibold">
+              Save Note
+            </button>
+          </div>
+        </div>
+        <textarea id="edit-entity-content" rows="12"
+          class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed">${escapeHtml(activeEntity.content || "")}</textarea>
+      </div>
+    `
+    : `<div class="text-center py-16 text-slate-400 text-sm">Select a chapter to begin.</div>`;
 
-    <!-- Guided Worldbuilding Prompt Banner -->
-    <div id="workspace-prompt-banner-slot"></div>
+  // ==========================================================================
+  // LAYOUT A: SIMPLE UI (FOCUSED SINGLE-SHEET + SLIM RIGHT-EDGE ICON DOCK)
+  // ==========================================================================
+  if (isSimpleUi) {
+    container.innerHTML = `
+      <div class="max-w-5xl mx-auto">
+        <!-- Compact Top Utility Strip (Breadcrumbs + Quick Pill Tools) -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 mb-4">
+          <nav class="flex items-center gap-1.5 text-xs text-slate-300 flex-wrap">
+            <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
+              Systems
+            </button>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+            <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1">
+              <span>${escapeHtml(sys.name)}</span>
+            </button>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+            <span class="rpg-slot-long px-2.5 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
+              ${escapeHtml(camp.title)}
+            </span>
+          </nav>
 
-    <!-- 2-Column Campaign Tome Layout -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- Fixed Left Sidebar on Desktop: Outer Frame + Inner Scroll Container -->
-      <aside id="campaign-tome-sidebar"
-        class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4">
-        <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
-          <div>
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
-                  Campaign Tome
-                </div>
-                <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                  ${escapeHtml(camp.title)}
-                </h2>
-              </div>
-
-              <button type="button" id="toggle-mobile-chapters-btn"
-                class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
-                <i data-lucide="menu" class="w-3.5 h-3.5"></i>
-                <span>Chapters</span>
+          <!-- Compact Utility Pills replacing the heavy sidebar -->
+          <div class="flex items-center gap-2 flex-wrap">
+            <div class="relative">
+              <button type="button" id="simple-readiness-toggle-btn"
+                class="rpg-btn-secondary text-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 ${progressionStats.isSession1Ready ? "text-emerald-400" : "text-amber-300"}"></i>
+                <span>${
+                  progressionStats.isSession1Ready
+                    ? "Session 1 Ready ✓"
+                    : `Readiness ${progressionStats.session1Done}/${progressionStats.session1Total}`
+                }</span>
               </button>
-            </div>
 
-            <!-- Session 1 Readiness Milestone Guide (Switches to Living Tome Counts once Ready!) -->
-            <div id="session1-readiness-box" class="mt-2.5 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 space-y-2">
               ${
-                progressionStats.isSession1Ready
+                showSimpleReadinessPopover
                   ? `
-                    <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-                      <span class="text-emerald-400 flex items-center gap-1">
-                        <span>Session 1 Ready! ✓</span>
-                      </span>
-                      <span class="text-amber-300">Living Tome</span>
-                    </div>
-                    <div class="grid grid-cols-3 gap-1 text-center text-[10px]">
-                      <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
-                        <div class="font-bold text-white">${progressionStats.liveCounts.npcs}</div>
-                        <div class="text-slate-400">NPCs</div>
+                    <div id="session1-readiness-box"
+                      class="absolute right-0 mt-2 w-72 rpg-panel rounded-xl p-3.5 shadow-2xl z-30 space-y-2.5">
+                      <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
+                        <span class="text-slate-200">${
+                          progressionStats.isSession1Ready ? "Session 1 Ready! ✓" : "Session 1 Milestones"
+                        }</span>
+                        <span class="text-amber-300">${progressionStats.session1Done}/${progressionStats.session1Total}</span>
                       </div>
-                      <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
-                        <div class="font-bold text-white">${progressionStats.liveCounts.locations}</div>
-                        <div class="text-slate-400">Places</div>
-                      </div>
-                      <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
-                        <div class="font-bold text-white">${progressionStats.liveCounts.quests}</div>
-                        <div class="text-slate-400">Quests</div>
+                      <div class="space-y-1">
+                        ${progressionStats.milestones
+                          .map(
+                            (m) => `
+                          <button type="button" data-milestone-chap="${m.chapterId}" data-milestone-sec="${m.sectionId}"
+                            class="session1-milestone-btn w-full flex items-center justify-between gap-1.5 text-left text-xs px-2 py-1 rounded hover:bg-slate-800/80 transition ${
+                              m.done ? "text-emerald-300" : "text-slate-300"
+                            }">
+                            <span class="truncate">${escapeHtml(m.label)}</span>
+                            <span class="font-bold shrink-0">${m.done ? "✓" : "○"}</span>
+                          </button>
+                        `
+                          )
+                          .join("")}
                       </div>
                     </div>
                   `
-                  : `
-                    <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-                      <span class="text-slate-300">Session 1 Readiness</span>
-                      <span class="text-amber-300">${progressionStats.session1Done}/${progressionStats.session1Total} Goals</span>
-                    </div>
-                    <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
-                      <div class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: ${progressionStats.session1Percent}%"></div>
-                    </div>
-                    <div class="space-y-1 pt-0.5">
-                      ${progressionStats.milestones
-                        .map(
-                          (m) => `
-                        <button type="button" data-milestone-chap="${m.chapterId}" data-milestone-sec="${m.sectionId}"
-                          class="session1-milestone-btn w-full flex items-center justify-between gap-1.5 text-left text-[11px] px-1.5 py-0.5 rounded hover:bg-slate-900/80 transition ${
-                            m.done ? "text-emerald-300" : "text-slate-300"
-                          }">
-                          <span class="truncate">${escapeHtml(m.label)}</span>
-                          <span class="font-bold shrink-0">${m.done ? "✓" : "○"}</span>
-                        </button>
-                      `
-                        )
-                        .join("")}
-                    </div>
-                  `
+                  : ""
               }
             </div>
 
-            <!-- Bookmarks & To-Do List Card -->
-            ${renderSidebarBookmarksCard(state.entities)}
+            <button type="button" id="open-guide-interview-btn"
+              class="rpg-btn-secondary text-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i>
+              <span>Prompts</span>
+              <span class="text-[10px] opacity-80">${promptProgress.answeredCount}/${promptProgress.totalCount}</span>
+            </button>
 
-            <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
-            <div class="mt-2.5 space-y-2">
-              <button type="button" id="open-guide-interview-btn"
-                class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-                  <span class="truncate">Guide Me (Prompts)</span>
-                </span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
-                  ${promptProgress.answeredCount}/${promptProgress.totalCount}
-                </span>
-              </button>
-
-              <button type="button" id="open-codex-directory-btn"
-                class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
-                <span class="flex items-center gap-1.5 min-w-0">
-                  <i data-lucide="book-marked" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-                  <span class="truncate">Campaign Codex</span>
-                </span>
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
-                  ${codexCount}
-                </span>
-              </button>
-            </div>
+            <button type="button" id="open-codex-directory-btn"
+              class="rpg-btn-secondary text-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
+              <i data-lucide="book-marked" class="w-3.5 h-3.5 text-amber-300"></i>
+              <span>Codex</span>
+              <span class="text-[10px] opacity-80">${codexCount}</span>
+            </button>
           </div>
+        </div>
 
-          <div class="rpg-divider"></div>
+        <!-- Guided Worldbuilding Prompt Banner -->
+        <div id="workspace-prompt-banner-slot"></div>
 
-          <!-- 4-Phase Chapter List -->
-          <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
-            ${(() => {
-              return CAMPAIGN_PHASES.map((phase) => {
+        <!-- Single Centered Focused Workbook Sheet -->
+        <section id="chapter-main-pane" class="rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-8 min-h-[560px] flex flex-col">
+          ${fallbackWorkbookHtml}
+        </section>
+      </div>
+
+      <!-- Right-Edge Slim Chapter Icon Dock (Bottom Dock on Mobile, Hover Tooltips on Desktop) -->
+      <nav id="simple-right-dock" aria-label="Campaign Chapters">
+        ${resolvedChapters
+          .map((chap, idx) => {
+            const isSelected = chap.id === currentChapter.id;
+            const chapStatus = progressionStats.chapterStatusMap[chap.id] || "none";
+            return `
+              <button type="button" data-chapter-id="${chap.id}"
+                class="chapter-nav-btn simple-dock-item ${isSelected ? "active" : ""} ${
+              chapStatus === "ready" ? "completed" : ""
+            }">
+                <i data-lucide="${chap.dockIcon}" class="w-5 h-5"></i>
+                <span>${idx + 1}. ${escapeHtml(chap.label)}</span>
+              </button>
+            `;
+          })
+          .join("")}
+      </nav>
+    `;
+  } else {
+    // ========================================================================
+    // LAYOUT B: FULL 2-COLUMN 4-PHASE CAMPAIGN TOME (STONE & PARCHMENT)
+    // ========================================================================
+    container.innerHTML = `
+      <!-- Top Hierarchical Breadcrumb -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+        <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
+          <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
+            Game Systems
+          </button>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+          <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5">
+            <span>${escapeHtml(sys.name)}</span>
+            <span class="text-[10px] opacity-80">(${escapeHtml(getRulesetLabel(sys.templateType))})</span>
+          </button>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span class="rpg-slot-long px-3 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
+            ${escapeHtml(camp.title)}
+          </span>
+        </nav>
+      </div>
+
+      <!-- Guided Worldbuilding Prompt Banner -->
+      <div id="workspace-prompt-banner-slot"></div>
+
+      <!-- 2-Column Campaign Tome Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Fixed Left Sidebar on Desktop: Outer Frame + Inner Scroll Container -->
+        <aside id="campaign-tome-sidebar"
+          class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4">
+          <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
+                    Campaign Tome
+                  </div>
+                  <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
+                    ${escapeHtml(camp.title)}
+                  </h2>
+                </div>
+
+                <button type="button" id="toggle-mobile-chapters-btn"
+                  class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
+                  <i data-lucide="menu" class="w-3.5 h-3.5"></i>
+                  <span>Chapters</span>
+                </button>
+              </div>
+
+              <!-- Session 1 Readiness Milestone Guide -->
+              <div id="session1-readiness-box" class="mt-2.5 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 space-y-2">
+                ${
+                  progressionStats.isSession1Ready
+                    ? `
+                      <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                        <span class="text-emerald-400 flex items-center gap-1">
+                          <span>Session 1 Ready! ✓</span>
+                        </span>
+                        <span class="text-amber-300">Living Tome</span>
+                      </div>
+                      <div class="grid grid-cols-3 gap-1 text-center text-[10px]">
+                        <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
+                          <div class="font-bold text-white">${progressionStats.liveCounts.npcs}</div>
+                          <div class="text-slate-400">NPCs</div>
+                        </div>
+                        <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
+                          <div class="font-bold text-white">${progressionStats.liveCounts.locations}</div>
+                          <div class="text-slate-400">Places</div>
+                        </div>
+                        <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
+                          <div class="font-bold text-white">${progressionStats.liveCounts.quests}</div>
+                          <div class="text-slate-400">Quests</div>
+                        </div>
+                      </div>
+                    `
+                    : `
+                      <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                        <span class="text-slate-300">Session 1 Readiness</span>
+                        <span class="text-amber-300">${progressionStats.session1Done}/${progressionStats.session1Total} Goals</span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                        <div class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: ${progressionStats.session1Percent}%"></div>
+                      </div>
+                      <div class="space-y-1 pt-0.5">
+                        ${progressionStats.milestones
+                          .map(
+                            (m) => `
+                          <button type="button" data-milestone-chap="${m.chapterId}" data-milestone-sec="${m.sectionId}"
+                            class="session1-milestone-btn w-full flex items-center justify-between gap-1.5 text-left text-[11px] px-1.5 py-0.5 rounded hover:bg-slate-900/80 transition ${
+                              m.done ? "text-emerald-300" : "text-slate-300"
+                            }">
+                            <span class="truncate">${escapeHtml(m.label)}</span>
+                            <span class="font-bold shrink-0">${m.done ? "✓" : "○"}</span>
+                          </button>
+                        `
+                          )
+                          .join("")}
+                      </div>
+                    `
+                }
+              </div>
+
+              <!-- Bookmarks & To-Do List Card -->
+              ${renderSidebarBookmarksCard(state.entities)}
+
+              <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
+              <div class="mt-2.5 space-y-2">
+                <button type="button" id="open-guide-interview-btn"
+                  class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                  <span class="flex items-center gap-1.5 min-w-0">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                    <span class="truncate">Guide Me (Prompts)</span>
+                  </span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
+                    ${promptProgress.answeredCount}/${promptProgress.totalCount}
+                  </span>
+                </button>
+
+                <button type="button" id="open-codex-directory-btn"
+                  class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                  <span class="flex items-center gap-1.5 min-w-0">
+                    <i data-lucide="book-marked" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                    <span class="truncate">Campaign Codex</span>
+                  </span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
+                    ${codexCount}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div class="rpg-divider"></div>
+
+            <!-- 4-Phase Chapter List -->
+            <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
+              ${CAMPAIGN_PHASES.map((phase) => {
                 const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
                 return `
                   <div class="space-y-1">
@@ -790,41 +949,20 @@ export function renderCampaignWorkspace(container, state) {
                       .join("")}
                   </div>
                 `;
-              }).join("");
-            })()}
-          </nav>
-        </div>
-      </aside>
+              }).join("")}
+            </nav>
+          </div>
+        </aside>
 
-      <!-- Main Chapter Workbook Area -->
-      <section id="chapter-main-pane" class="lg:col-span-9 xl:col-span-9 rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-7 min-h-[540px] flex flex-col">
-        ${
-          activeEntity
-            ? `
-              <div class="space-y-4">
-                <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                  <input type="text" id="edit-entity-title" value="${escapeHtml(activeEntity.title || "")}"
-                    class="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-base font-bold text-white" />
-                  <div class="flex items-center gap-2">
-                    <button type="button" id="delete-entity-btn" class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg text-rose-300">
-                      Delete
-                    </button>
-                    <button type="button" id="save-entity-btn" class="rpg-btn-primary text-xs px-4 py-1.5 rounded-lg font-semibold">
-                      Save Note
-                    </button>
-                  </div>
-                </div>
-                <textarea id="edit-entity-content" rows="12"
-                  class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed">${escapeHtml(activeEntity.content || "")}</textarea>
-              </div>
-            `
-            : `<div class="text-center py-16 text-slate-400 text-sm">Select a chapter from the Campaign Tome to begin.</div>`
-        }
-      </section>
-    </div>
-  `;
+        <!-- Main Chapter Workbook Area -->
+        <section id="chapter-main-pane" class="lg:col-span-9 xl:col-span-9 rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-7 min-h-[540px] flex flex-col">
+          ${fallbackWorkbookHtml}
+        </section>
+      </div>
+    `;
+  }
 
-  // Wire top breadcrumbs & mode toggles
+  // Wire top breadcrumbs & Simple Readiness popover
   container.querySelector("#ws-to-systems")?.addEventListener("click", () => {
     setState({
       activeSystem: null,
@@ -840,6 +978,13 @@ export function renderCampaignWorkspace(container, state) {
       entities: [],
       currentView: "campaigns"
     });
+  });
+
+  container.querySelector("#simple-readiness-toggle-btn")?.addEventListener("click", () => {
+    showSimpleReadinessPopover = !showSimpleReadinessPopover;
+    renderCampaignWorkspace(container, state);
+    if (window.lucide) window.lucide.createIcons();
+    applyThemeToImages(container);
   });
 
   container.querySelector("#toggle-mobile-chapters-btn")?.addEventListener("click", () => {
@@ -863,13 +1008,14 @@ export function renderCampaignWorkspace(container, state) {
     openCodexDirectoryModal();
   });
 
-  // Wire Chapter & Nested Section Sidebar Buttons
+  // Wire Chapter Navigation (both 2-column sidebar & Simple UI right-edge dock)
   container.querySelectorAll(".chapter-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const chapId = btn.getAttribute("data-chapter-id");
       if (chapId) {
         activeChapterId = chapId;
         mobileSidebarOpen = false;
+        showSimpleReadinessPopover = false;
         renderCampaignWorkspace(container, state);
         if (window.lucide) window.lucide.createIcons();
         applyThemeToImages(container);
