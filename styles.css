@@ -1,8 +1,9 @@
 /* ============================================================================
 RealmForge Tri-Theme Stylesheet: "Stone" (Dark), "Parchment" (Light) & "Simple UI"
 Integrates GUI_Fantasy_RPG_Kit & Parchwood_UI_Kit with 9-slice frames alongside
-a clean, distraction-free Simple UI mode inspired by minimalist obsidian-and-gold
-character sheets, widescreen PC ergonomics, inner sheet sub-tabs, auto-grow inputs,
+a clean, distraction-free Simple UI mode featuring a single-sheet focused layout
+and slim right-edge chapter icon dock (with hover tooltips on desktop and bottom
+dock on mobile), widescreen PC ergonomics, inner sheet sub-tabs, auto-grow inputs,
 Print/PDF export, Smart Codex Linking, scannable sectional cards, Section Info ("i")
 glow, Field Bookmarks, User Settings preferences, and fixed top & left navigation.
 ============================================================================ */
@@ -38,18 +39,16 @@ html[data-theme="parchment"] {
 }
 
 html[data-theme="simple"] {
---rpg-bg-base: #050505;
---rpg-text-primary: #f0e6d2;
---rpg-text-muted: #b4ab9c;
---rpg-accent: #d4af37;
---rpg-crimson: #990f0f;
---rpg-crimson-bright: #cf1b1b;
---rpg-input-bg: #08080a;
---rpg-input-border: #3f3f46;
+--rpg-bg-base: #0b1120;
+--rpg-text-primary: #f8fafc;
+--rpg-text-muted: #cbd5e1;
+--rpg-accent: #fbbf24;
+--rpg-input-bg: rgba(11, 17, 32, 0.82);
+--rpg-input-border: rgba(148, 163, 184, 0.26);
 --rpg-input-text: #f8fafc;
 }
 
-/* 2. Page Backdrop (Stone Dark, Parchment Oak & Simple Obsidian)
+/* 2. Page Backdrop (Stone Dark, Parchment Oak & Simple Focused Slate)
 ---------------------------------------------------------------------------- */
 body.rpg-stone-body {
 background-color: #0b1120;
@@ -74,10 +73,18 @@ color: #26170c;
 }
 
 html[data-theme="simple"] body.rpg-stone-body {
-background-color: #050505;
-background-image: radial-gradient(circle at 50% 0%, #1a0404 0%, #050505 76%);
+background-color: #0b1120;
+background-image: radial-gradient(circle at 50% 0%, rgba(30, 41, 59, 0.65) 0%, #090d16 78%);
 background-attachment: fixed;
-color: #f0e6d2;
+color: #f8fafc;
+padding-bottom: 4.5rem;
+}
+
+@media (min-width: 768px) {
+html[data-theme="simple"] body.rpg-stone-body {
+padding-bottom: 1.5rem;
+padding-right: 4.25rem;
+}
 }
 
 /* 3. Fixed Top Navigation Bar
@@ -110,14 +117,9 @@ text-shadow: 0 1px 3px rgba(34, 17, 5, 0.85);
 }
 
 html[data-theme="simple"] .rpg-topbar {
-background: linear-gradient(180deg, rgba(16, 16, 19, 0.96) 0%, rgba(7, 7, 9, 0.98) 100%);
-border-bottom: 1px solid #6b1414;
-box-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
-}
-
-html[data-theme="simple"] .rpg-topbar .font-rpg-display {
-color: #f0e6d2 !important;
-letter-spacing: 0.08em;
+background: rgba(11, 17, 32, 0.95);
+border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
 }
 
 /* 4. Carved Stone, Parchment & Simple Panels
@@ -231,13 +233,13 @@ border-image-width: 20px;
 border-image-repeat: round;
 }
 
-/* Simple UI Panels: Zero 9-slice images, crisp 1px borders, clean obsidian fill */
+/* Simple UI Panels: Zero 9-slice ornate textures, clean 1px slate border */
 html[data-theme="simple"] .rpg-panel,
 html[data-theme="simple"] .rpg-panel-ornate {
-background: rgba(12, 12, 15, 0.94) !important;
-border: 1px solid #36363e !important;
+background: rgba(15, 23, 42, 0.88) !important;
+border: 1px solid rgba(148, 163, 184, 0.22) !important;
 border-image: none !important;
-box-shadow: 0 12px 32px rgba(0, 0, 0, 0.78) !important;
+box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
 }
 
 html[data-theme="simple"] .rpg-panel::before,
@@ -270,10 +272,6 @@ padding-right: 0.2rem;
 html[data-theme="parchment"] .rpg-sidebar-scroll-inner {
 max-height: calc(100vh - 10rem);
 }
-
-html[data-theme="simple"] .rpg-sidebar-scroll-inner {
-max-height: calc(100vh - 7.75rem);
-}
 }
 
 .rpg-sidebar-scroll::-webkit-scrollbar {
@@ -289,8 +287,128 @@ html[data-theme="parchment"] .rpg-sidebar-scroll::-webkit-scrollbar-thumb {
 background: rgba(139, 38, 29, 0.45);
 }
 
-html[data-theme="simple"] .rpg-sidebar-scroll::-webkit-scrollbar-thumb {
-background: #3f3f46;
+/* 4B. Simple UI Slim Right-Edge Chapter Icon Dock (Bottom Bar on Mobile)
+---------------------------------------------------------------------------- */
+#simple-right-dock {
+position: fixed;
+bottom: 0;
+left: 0;
+width: 100%;
+background: rgba(11, 17, 32, 0.96);
+border-top: 1px solid rgba(148, 163, 184, 0.24);
+z-index: 35;
+display: flex;
+justify-content: space-around;
+align-items: center;
+padding: 0.35rem 0.25rem;
+overflow-x: auto;
+}
+
+.simple-dock-item {
+position: relative;
+display: flex;
+align-items: center;
+justify-content: center;
+width: 36px;
+height: 36px;
+border-radius: 0.55rem;
+color: #94a3b8;
+border: 1px solid transparent;
+background: transparent;
+cursor: pointer;
+transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+shrink: 0;
+}
+
+.simple-dock-item span {
+display: none;
+}
+
+.simple-dock-item:hover {
+color: #fef3c7;
+background: rgba(30, 41, 59, 0.85);
+}
+
+.simple-dock-item.active {
+color: #fef3c7;
+background: rgba(180, 120, 32, 0.35);
+border-color: rgba(251, 191, 36, 0.75);
+}
+
+.simple-dock-item.completed {
+border-color: rgba(52, 211, 153, 0.55);
+}
+
+@media (min-width: 768px) {
+#simple-right-dock {
+top: 50%;
+bottom: auto;
+left: auto;
+right: 0;
+width: auto;
+height: auto;
+transform: translateY(-50%);
+flex-direction: column;
+background: transparent;
+border: none;
+gap: 0.35rem;
+padding: 0.5rem 0;
+overflow: visible;
+}
+
+.simple-dock-item {
+background: rgba(15, 23, 42, 0.94);
+border: 1px solid rgba(148, 163, 184, 0.24);
+border-right: none;
+border-radius: 8px 0 0 8px;
+width: 44px;
+height: 40px;
+box-shadow: -3px 3px 10px rgba(0, 0, 0, 0.4);
+margin-right: -3px;
+}
+
+.simple-dock-item:hover {
+width: 52px;
+background: rgba(30, 41, 59, 0.98);
+border-color: rgba(251, 191, 36, 0.75);
+margin-right: 0;
+color: #fef3c7;
+}
+
+.simple-dock-item.active {
+width: 54px;
+background: linear-gradient(180deg, rgba(180, 120, 32, 0.5) 0%, rgba(120, 74, 16, 0.65) 100%);
+border-color: #fbbf24;
+color: #fef3c7;
+box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+z-index: 10;
+margin-right: 0;
+}
+
+.simple-dock-item span {
+display: block;
+position: absolute;
+right: 118%;
+top: 50%;
+transform: translateY(-50%) translateX(8px);
+background: #0b1120;
+color: #fde68a;
+padding: 0.35rem 0.7rem;
+border: 1px solid rgba(251, 191, 36, 0.7);
+border-radius: 0.45rem;
+font-size: 0.72rem;
+font-weight: 600;
+white-space: nowrap;
+opacity: 0;
+pointer-events: none;
+transition: all 0.2s ease;
+box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.simple-dock-item:hover span {
+opacity: 1;
+transform: translateY(-50%) translateX(0);
+}
 }
 
 /* 5. Interactive Cards (Game Systems & Campaigns Grid)
@@ -362,10 +480,10 @@ box-shadow: 0 10px 22px rgba(139, 38, 29, 0.22), 0 6px 14px rgba(74, 44, 18, 0.2
 }
 
 html[data-theme="simple"] .rpg-card {
-background: rgba(14, 14, 17, 0.94) !important;
-border: 1px solid #3a3a42 !important;
+background: rgba(15, 23, 42, 0.88) !important;
+border: 1px solid rgba(148, 163, 184, 0.24) !important;
 border-image: none !important;
-box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65) !important;
+box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
 }
 
 html[data-theme="simple"] .rpg-card::before,
@@ -374,9 +492,7 @@ display: none !important;
 }
 
 html[data-theme="simple"] .rpg-card:hover {
-border-color: #d4af37 !important;
-background: rgba(24, 18, 18, 0.96) !important;
-box-shadow: 0 8px 24px rgba(175, 0, 0, 0.22), 0 0 0 1px rgba(212, 175, 55, 0.35) !important;
+border-color: rgba(251, 191, 36, 0.65) !important;
 }
 
 /* 6. Icon Sockets & Long Pill Capsules
@@ -461,8 +577,8 @@ display: none !important;
 html[data-theme="simple"] .rpg-slot-big,
 html[data-theme="simple"] .rpg-slot-medium,
 html[data-theme="simple"] .rpg-slot-small {
-background: #141418;
-border: 1px solid #4a4a52;
+background: rgba(15, 23, 42, 0.9);
+border: 1px solid rgba(148, 163, 184, 0.25);
 border-radius: 0.5rem;
 }
 
@@ -492,11 +608,11 @@ font-weight: 600;
 }
 
 html[data-theme="simple"] .rpg-slot-long {
-padding: 0.22rem 0.7rem;
-border: 1px solid rgba(212, 175, 55, 0.55) !important;
+padding: 0.2rem 0.65rem;
+border: 1px solid rgba(251, 191, 36, 0.45) !important;
 border-image: none !important;
-background: rgba(18, 18, 22, 0.92) !important;
-color: #d4af37 !important;
+background: rgba(15, 23, 42, 0.85) !important;
+color: #fde68a !important;
 border-radius: 999px;
 }
 
@@ -548,20 +664,17 @@ color: #ffffff !important;
 }
 
 html[data-theme="simple"] .rpg-btn-primary {
-padding: 0.42rem 0.9rem;
-border: 1px solid #d4af37 !important;
+padding: 0.4rem 0.85rem;
+border: 1px solid rgba(251, 191, 36, 0.75) !important;
 border-image: none !important;
-background: #990f0f !important;
-color: #ffffff !important;
-border-radius: 0.45rem;
+background: linear-gradient(180deg, rgba(180, 120, 32, 0.45) 0%, rgba(120, 74, 16, 0.6) 100%) !important;
+color: #fef3c7 !important;
+border-radius: 0.5rem;
 text-shadow: none;
-box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
 html[data-theme="simple"] .rpg-btn-primary:hover:not(:disabled) {
-filter: none;
-background: #b81414 !important;
-box-shadow: 0 0 12px rgba(175, 0, 0, 0.45);
+filter: brightness(1.12);
 }
 
 .rpg-btn-secondary {
@@ -601,19 +714,18 @@ color: #2b180a !important;
 }
 
 html[data-theme="simple"] .rpg-btn-secondary {
-padding: 0.38rem 0.8rem;
-border: 1px solid #4a4a52 !important;
+padding: 0.36rem 0.78rem;
+border: 1px solid rgba(148, 163, 184, 0.28) !important;
 border-image: none !important;
-background: rgba(255, 255, 255, 0.04) !important;
-color: #f0e6d2 !important;
-border-radius: 0.45rem;
+background: rgba(15, 23, 42, 0.75) !important;
+color: #f1f5f9 !important;
+border-radius: 0.5rem;
 }
 
 html[data-theme="simple"] .rpg-btn-secondary:hover:not(:disabled) {
 filter: none;
-background: rgba(255, 255, 255, 0.09) !important;
-border-color: #d4af37 !important;
-color: #ffffff !important;
+border-color: rgba(251, 191, 36, 0.6) !important;
+color: #fef3c7 !important;
 }
 
 .rpg-icon-btn {
@@ -697,28 +809,6 @@ html[data-theme="parchment"] .rpg-subtab-btn.is-active * {
 color: #ffffff !important;
 }
 
-html[data-theme="simple"] .rpg-subtab-bar {
-background: #0c0c0f !important;
-border-color: #2f2f37 !important;
-}
-
-html[data-theme="simple"] .rpg-subtab-btn {
-background: rgba(255, 255, 255, 0.03) !important;
-border-color: #3a3a42 !important;
-color: #b4ab9c !important;
-}
-
-html[data-theme="simple"] .rpg-subtab-btn:hover {
-border-color: #d4af37 !important;
-color: #f0e6d2 !important;
-}
-
-html[data-theme="simple"] .rpg-subtab-btn.is-active {
-background: #990f0f !important;
-border-color: #d4af37 !important;
-color: #ffffff !important;
-}
-
 .rpg-collapse-toggle {
 width: 100%;
 display: flex;
@@ -751,7 +841,7 @@ opacity: 1;
 html[data-theme="simple"] .rpg-divider {
 height: 1px;
 background-image: none;
-border-top: 1px solid #2e2e36;
+border-top: 1px solid rgba(148, 163, 184, 0.2);
 opacity: 1;
 }
 
@@ -803,19 +893,19 @@ url('./Parchwood_UI_Kit/051-empty-dark-wood-horizontal-progress-track.png');
 html[data-theme="simple"] .rpg-bar-hp {
 height: 4px;
 background-image: none;
-background-color: #990f0f;
+background-color: #10b981;
 }
 
 html[data-theme="simple"] .rpg-bar-mana {
 height: 4px;
 background-image: none;
-background-color: #d4af37;
+background-color: #6366f1;
 }
 
 html[data-theme="simple"] .rpg-bar-stamina {
 height: 4px;
 background-image: none;
-background-color: #b45309;
+background-color: #f59e0b;
 }
 
 /* 10. Form Controls, Auto-Grow Textareas & Unclipped Placeholders
@@ -883,12 +973,7 @@ html[data-theme="parchment"] textarea::placeholder {
 color: #8a6c4e !important;
 }
 
-html[data-theme="simple"] input::placeholder,
-html[data-theme="simple"] textarea::placeholder {
-color: #6b665e !important;
-}
-
-/* 11. Parchment & Simple Theme Typography, Sub-Panels & Utility Overrides
+/* 11. Parchment Theme Typography, Sub-Panels & Utility Overrides
 ---------------------------------------------------------------------------- */
 html[data-theme="parchment"] .rpg-panel h1,
 html[data-theme="parchment"] .rpg-panel h2,
@@ -1001,27 +1086,6 @@ background-size: 32px 32px;
 border-color: rgba(133, 88, 46, 0.5) !important;
 }
 
-/* Simple UI Warm Ivory & Gold Typography Accents */
-html[data-theme="simple"] .rpg-panel h1,
-html[data-theme="simple"] .rpg-panel h2,
-html[data-theme="simple"] .rpg-panel-ornate h1,
-html[data-theme="simple"] .rpg-panel-ornate h2 {
-font-family: 'Cinzel', Georgia, serif;
-color: #f0e6d2 !important;
-letter-spacing: 0.04em;
-}
-
-html[data-theme="simple"] .rpg-panel .text-amber-100,
-html[data-theme="simple"] .rpg-panel .text-amber-200,
-html[data-theme="simple"] .rpg-panel .text-amber-300,
-html[data-theme="simple"] .rpg-panel-ornate .text-amber-100,
-html[data-theme="simple"] .rpg-panel-ornate .text-amber-200,
-html[data-theme="simple"] .rpg-panel-ornate .text-amber-300,
-html[data-theme="simple"] .rpg-panel-ornate .text-indigo-300,
-html[data-theme="simple"] .rpg-panel-ornate .text-indigo-400 {
-color: #d4af37 !important;
-}
-
 /* 12. Custom Scrollbars & Modal Inner Scroll Body
 ---------------------------------------------------------------------------- */
 .rpg-modal-body {
@@ -1058,19 +1122,6 @@ border-radius: 4px;
 
 html[data-theme="parchment"] ::-webkit-scrollbar-thumb:hover {
 background: rgba(139, 38, 29, 0.75);
-}
-
-html[data-theme="simple"] ::-webkit-scrollbar-track {
-background: #050505;
-}
-
-html[data-theme="simple"] ::-webkit-scrollbar-thumb {
-background: #333338;
-border-radius: 4px;
-}
-
-html[data-theme="simple"] ::-webkit-scrollbar-thumb:hover {
-background: #990f0f;
 }
 
 /* 13. Mobile & Tablet Responsive Adjustments (overflow-x: clip preserves sticky!)
@@ -1234,9 +1285,11 @@ background-image: none !important;
 color: #111827 !important;
 font-size: 10.5pt;
 line-height: 1.45;
+padding: 0 !important;
 }
 
 header.rpg-topbar,
+#simple-right-dock,
 .no-print {
 display: none !important;
 }
@@ -1357,18 +1410,6 @@ html[data-theme="parchment"] .codex-inline-link:hover {
 background: rgba(139, 38, 29, 0.2) !important;
 }
 
-html[data-theme="simple"] .codex-inline-link {
-color: #d4af37 !important;
-background: rgba(212, 175, 55, 0.1) !important;
-border-bottom: 1px dashed rgba(212, 175, 55, 0.55) !important;
-}
-
-html[data-theme="simple"] .codex-inline-link:hover {
-background: rgba(212, 175, 55, 0.22) !important;
-color: #ffffff !important;
-border-bottom-style: solid !important;
-}
-
 html[data-codex-underlines="false"] .codex-inline-link {
 background: transparent !important;
 border-bottom-color: transparent !important;
@@ -1474,23 +1515,6 @@ color: #ffffff !important;
 }
 
 html[data-theme="parchment"] .rpg-step-pill.is-current * {
-color: #ffffff !important;
-}
-
-html[data-theme="simple"] .rpg-progression-stepper {
-background: #0d0d10 !important;
-border-color: #2f2f37 !important;
-}
-
-html[data-theme="simple"] .rpg-step-pill {
-background: #141418 !important;
-border-color: #3a3a42 !important;
-color: #b4ab9c !important;
-}
-
-html[data-theme="simple"] .rpg-step-pill.is-current {
-background: #990f0f !important;
-border-color: #d4af37 !important;
 color: #ffffff !important;
 }
 
@@ -1622,37 +1646,6 @@ border-color: rgba(139, 38, 29, 0.42) !important;
 color: #7c2218 !important;
 }
 
-html[data-theme="simple"] .rpg-sectional-read-card {
-background: #0d0d10 !important;
-border: 1px solid #32323a !important;
-border-left: 3px solid #d4af37 !important;
-}
-
-html[data-theme="simple"] .rpg-sectional-read-card:hover {
-background: #141418 !important;
-border-color: #d4af37 !important;
-}
-
-html[data-theme="simple"] .rpg-sectional-read-body {
-color: #f0e6d2 !important;
-}
-
-html[data-theme="simple"] .rpg-lead-in {
-color: #d4af37 !important;
-}
-
-html[data-theme="simple"] .rpg-sectional-edit-hint {
-background: #18181d !important;
-border-color: #4a4a52 !important;
-color: #d4af37 !important;
-}
-
-html[data-theme="simple"] .rpg-formatted-chip {
-background: rgba(153, 15, 15, 0.2) !important;
-border-color: #d4af37 !important;
-color: #f0e6d2 !important;
-}
-
 .rpg-override-pill {
 display: inline-flex;
 align-items: center;
@@ -1732,12 +1725,6 @@ html[data-theme="parchment"] .rpg-info-letter-badge {
 color: #ffffff !important;
 background: #8b261d !important;
 border-color: #5c1610 !important;
-}
-
-html[data-theme="simple"] .rpg-info-letter-badge {
-color: #ffffff !important;
-background: #990f0f !important;
-border-color: #d4af37 !important;
 }
 
 @keyframes rpgInfoTargetPulse {
@@ -1889,13 +1876,6 @@ background: #fffdf8 !important;
 border-color: #8b261d !important;
 }
 
-html[data-theme="simple"] .rpg-info-callout {
-background: #0a0a0c !important;
-border: 1px solid #d4af37 !important;
-box-shadow: 0 12px 28px rgba(0, 0, 0, 0.88) !important;
-color: #f0e6d2 !important;
-}
-
 /* 17. Universal Field Bookmarks & To-Do List Styling
 ---------------------------------------------------------------------------- */
 .rpg-bookmark-float-pill {
@@ -1927,12 +1907,6 @@ background: #8b261d !important;
 border-color: #5c1610 !important;
 }
 
-html[data-theme="simple"] .rpg-bookmark-float-pill {
-color: #ffffff !important;
-background: #990f0f !important;
-border-color: #d4af37 !important;
-}
-
 .rpg-field-bookmark-badge {
 display: inline-flex;
 align-items: center;
@@ -1957,12 +1931,6 @@ html[data-theme="parchment"] .rpg-field-bookmark-badge {
 color: #7c2218 !important;
 background: #fef3c7 !important;
 border-color: rgba(139, 38, 29, 0.45) !important;
-}
-
-html[data-theme="simple"] .rpg-field-bookmark-badge {
-color: #d4af37 !important;
-background: rgba(153, 15, 15, 0.25) !important;
-border-color: #d4af37 !important;
 }
 
 @keyframes rpgBookmarkTargetFlash {
@@ -2052,25 +2020,5 @@ color: #ffffff !important;
 }
 
 html[data-theme="parchment"] .rpg-settings-tab.is-active * {
-color: #ffffff !important;
-}
-
-html[data-theme="simple"] .rpg-settings-tabbar {
-background: #0a0a0c !important;
-border-color: #2f2f37 !important;
-}
-
-html[data-theme="simple"] .rpg-settings-tab {
-color: #b4ab9c !important;
-}
-
-html[data-theme="simple"] .rpg-settings-tab:hover {
-background: #16161b !important;
-color: #f0e6d2 !important;
-}
-
-html[data-theme="simple"] .rpg-settings-tab.is-active {
-background: #990f0f !important;
-border-color: #d4af37 !important;
 color: #ffffff !important;
 }
