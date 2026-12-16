@@ -1108,7 +1108,7 @@ export function renderCampaignWorkspace(container, state) {
       stepperBar.className = "rpg-progression-stepper mb-5 space-y-3";
       stepperBar.innerHTML = `
         ${
-          currentSecList.length > 1
+          isSimpleUi && currentSecList.length > 1
             ? `
               <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -1159,7 +1159,7 @@ export function renderCampaignWorkspace(container, state) {
         }
 
         <!-- DM Section Readiness Override & Optional Reminder Note -->
-        <div class="${currentSecList.length > 1 ? "pt-2.5 border-t border-slate-800/80" : ""} flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div class="${isSimpleUi && currentSecList.length > 1 ? "pt-2.5 border-t border-slate-800/80" : ""} flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2 flex-wrap">
             ${statusBadgeHtml}
             <div class="inline-flex items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 text-[11px]">
