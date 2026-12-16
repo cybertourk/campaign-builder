@@ -1,8 +1,8 @@
 // ui-tutorial.js
 // Renders a top-bar "i" (Info) button that illuminates each explained UI area
 // with a pulsing attention glow and a clickable corner "i" circle button.
-// Supports the top-bar GM Tools popup menu, the 2-column Campaign Tome sidebar,
-// and Simple UI's slim right-edge dock.
+// Supports the top-bar GM Tools popup menu and the 2-column Campaign Tome sidebar
+// across Stone, Parchment, and Simple UI themes.
 
 import { appState } from "./state.js";
 import { applyThemeToImages } from "./theme-manager.js";
@@ -111,9 +111,9 @@ function getCalloutDefinitionsForView(state) {
       },
       {
         key: "ws-chapters",
-        selector: "#campaign-chapters-nav, #simple-right-dock",
+        selector: "#campaign-chapters-nav",
         title: "Campaign Chapters Navigation",
-        text: "Switch seamlessly between all 12 campaign chapters—starting right at the top of the 4-Phase Campaign Tome sidebar or via Simple UI's slim right-edge icon dock."
+        text: "Switch seamlessly between all 12 campaign chapters—starting right at the top of the 4-Phase Campaign Tome sidebar."
       },
       {
         key: "ws-stepper-override",
@@ -125,7 +125,7 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-user-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Open User Settings to switch between Stone, Parchment, and Simple UI Focused Layout, change Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
+        text: "Open User Settings to switch between Stone, Parchment, and Simple UI, change Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
       },
       {
         key: "ws-main-sheet",
@@ -154,7 +154,7 @@ function getCalloutDefinitionsForView(state) {
         key: "camp-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Customize your Campaign Muse guide personality, switch between Stone, Parchment, and Simple UI Focused Layout, edit your GM name, or sign out."
+        text: "Customize your Campaign Muse guide personality, switch between Stone, Parchment, and Simple UI, edit your GM name, or sign out."
       }
     ];
   }
@@ -176,7 +176,7 @@ function getCalloutDefinitionsForView(state) {
       key: "sys-settings",
       selector: "#open-user-settings-btn",
       title: "User Settings & GM Profile",
-      text: "Open User Settings to switch Stone, Parchment, and Simple UI Focused Layout, customize your Campaign Muse personality, download or restore a JSON backup, or sign out."
+      text: "Open User Settings to switch between Stone, Parchment, and Simple UI, customize your Campaign Muse personality, download or restore a JSON backup, or sign out."
     }
   ];
 }
