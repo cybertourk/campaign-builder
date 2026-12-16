@@ -646,32 +646,21 @@ function renderTopBarWorkspaceControls(
                   ${codexCount}
                 </span>
               </button>
+
+              <button type="button" id="open-reader-mode-btn"
+                title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
+                class="rpg-btn-primary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="${isReaderMode ? "edit-3" : "book-open"}" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                  <span class="truncate">${isReaderMode ? "Back to Chapter Editor" : "Read Tome / Export PDF"}</span>
+                </span>
+                <span class="text-[10px] opacity-85 shrink-0">↗</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
     </div>
-
-    <!-- Quick Bookmarks Modal Trigger -->
-    <button type="button" id="top-bookmarks-todo-btn"
-      title="Open Full Campaign Bookmarks & To-Do List"
-      class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
-      <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-      <span class="hidden md:inline">Bookmarks</span>
-      <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/90 text-amber-200 border border-amber-500/35">
-        ${openBookmarksCount}
-      </span>
-    </button>
-
-    <!-- Read-Only Campaign Tome & Direct PDF Export -->
-    <button type="button" id="open-reader-mode-btn"
-      title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
-      class="rpg-btn-secondary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
-        isReaderMode ? "rpg-info-btn-active" : ""
-      }">
-      <i data-lucide="${isReaderMode ? "edit-3" : "book-open"}" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-      <span class="hidden sm:inline">${isReaderMode ? "Editor" : "Read Tome / PDF"}</span>
-    </button>
   `;
 
   // Wire GM Tools popover toggle & internal controls
@@ -723,14 +712,9 @@ function renderTopBarWorkspaceControls(
     openCodexDirectoryModal();
   });
 
-  topActionsSlot.querySelector("#top-bookmarks-todo-btn")?.addEventListener("click", () => {
-    isGmToolsOpen = false;
-    popoverEl?.classList.add("hidden");
-    openBookmarksTodoModal();
-  });
-
   topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
     isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
     isReaderMode = !isReaderMode;
     renderCampaignWorkspace(container, state);
     if (window.lucide) window.lucide.createIcons();
