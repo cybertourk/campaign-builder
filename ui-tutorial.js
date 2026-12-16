@@ -1,7 +1,8 @@
 // ui-tutorial.js
 // Renders a top-bar "i" (Info) button that illuminates each explained UI area
 // with a pulsing attention glow and a clickable corner "i" circle button.
-// Supports both the 2-column Campaign Tome sidebar and Simple UI's slim right-edge dock.
+// Supports the top-bar GM Tools popup menu, the 2-column Campaign Tome sidebar,
+// and Simple UI's slim right-edge dock.
 
 import { appState } from "./state.js";
 import { applyThemeToImages } from "./theme-manager.js";
@@ -103,22 +104,16 @@ function getCalloutDefinitionsForView(state) {
   if (state.currentView === "workspace" && state.activeCampaign) {
     return [
       {
-        key: "ws-readiness",
-        selector: "#session1-readiness-box, #simple-readiness-toggle-btn",
-        title: "Session 1 Readiness & Live Counts",
-        text: "This is the Readiness area where your progress is tracked. Click any milestone to jump straight to that sheet, or view live counts once ready."
-      },
-      {
-        key: "ws-bookmarks",
-        selector: "#sidebar-bookmarks-todo-box",
-        title: "Bookmarks & To-Do List",
-        text: "Click inside any text box and hit Bookmark (or Alt+B) to drop a titled, date-stamped reminder. Click any bookmark here (or in the top bar) to jump right back to that exact spot!"
+        key: "ws-gm-tools",
+        selector: "#gm-tools-toggle-btn",
+        title: "GM Tools & ★ Notifications",
+        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), and Campaign Codex. The ★ counter tracks open bookmarks, incomplete Session 1 goals, and flagged sections."
       },
       {
         key: "ws-top-bookmarks",
         selector: "#top-bookmarks-todo-btn",
         title: "Quick Bookmarks & To-Do",
-        text: "Open your campaign's full Bookmarks & To-Do reminder list from anywhere in the workspace."
+        text: "Click inside any text box and hit Bookmark (or Alt+B) to drop a titled, date-stamped reminder. Open your full Bookmarks & To-Do list here anytime."
       },
       {
         key: "ws-top-reader",
@@ -127,22 +122,10 @@ function getCalloutDefinitionsForView(state) {
         text: "Switch to a clean book view of all populated chapters and export your entire campaign as a formatted multi-page PDF."
       },
       {
-        key: "ws-guide",
-        selector: "#open-guide-interview-btn",
-        title: "Guide Me (Campaign Muse)",
-        text: "Answer one worldbuilding prompt at a time (Round 1 Foundations & Round 2 Deep Dive) and your answers auto-save into the right chapter."
-      },
-      {
-        key: "ws-codex",
-        selector: "#open-codex-directory-btn",
-        title: "Campaign Codex",
-        text: "This is the Campaign Codex where your linked codex entries can be viewed. Highlight any name in your notes and right-click (or press Ctrl+Shift+C) to define & link it!"
-      },
-      {
         key: "ws-chapters",
         selector: "#campaign-chapters-nav, #simple-right-dock",
         title: "Campaign Chapters Navigation",
-        text: "Switch seamlessly between all 12 campaign chapters—via the 4-Phase Campaign Tome sidebar or Simple UI's slim right-edge icon dock."
+        text: "Switch seamlessly between all 12 campaign chapters—starting right at the top of the 4-Phase Campaign Tome sidebar or via Simple UI's slim right-edge icon dock."
       },
       {
         key: "ws-stepper-override",
