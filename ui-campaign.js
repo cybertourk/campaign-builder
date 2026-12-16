@@ -1,8 +1,9 @@
 // ui-campaign.js
 // Renders Level 3: The Campaign Planner Workspace.
-// Supports both the 2-column 4-Phase Campaign Tome layout (for Stone & Parchment themes)
-// and a streamlined Single-Sheet Focused Layout with a slim right-edge icon dock
-// (and bottom dock on mobile) when "Simple UI" is selected in User Settings.
+// Features a top-bar "GM Tools" popup menu with a star notification counter
+// (open Bookmarks + incomplete Session 1 goals + DM-flagged Incomplete areas),
+// allowing the 4-Phase Campaign Tome navigation to begin right at the top of
+// the left sidebar (or slim right-edge icon dock in Simple UI mode).
 
 import {
   createEntity,
@@ -191,7 +192,8 @@ let activeChapterId = "plot-adventures";
 const activeSectionMap = {};
 let mobileSidebarOpen = false;
 let isReaderMode = false;
-let showSimpleReadinessPopover = false;
+let isGmToolsOpen = false;
+let gmToolsDismissWired = false;
 
 // ============================================================================
 // 2. SESSION 1 READINESS, LIVE COUNTS & DM SECTION OVERRIDES
@@ -320,6 +322,7 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 
   const chapterStatusMap = {};
   const chapterNoteMap = {};
+  const incompleteSectionsList = [];
 
   resolvedChapters.forEach((chap) => {
     const secs = chap.sections || [];
@@ -330,11 +333,19 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     secs.forEach((sec) => {
       const key = `${chap.id}:${sec.id}`;
       const ov = overridesMap?.[key];
-      if (ov?.note && ov.note.trim()) {
-        notes.push(`${sec.label}: ${ov.note.trim()}`);
+      const trimmedNote = ov?.note ? ov.note.trim() : "";
+      if (trimmedNote) {
+        notes.push(`${sec.label}: ${trimmedNote}`);
       }
       if (sectionIncompleteMap[key]) {
         hasFlaggedIncomplete = true;
+        incompleteSectionsList.push({
+          chapterId: chap.id,
+          chapterLabel: chap.label,
+          sectionId: sec.id,
+          sectionLabel: sec.label,
+          note: trimmedNote
+        });
       } else if (sec.id !== "misc-notes" && sec.id !== "examples" && sectionDoneMap[key]) {
         hasReady = true;
       }
@@ -397,6 +408,7 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 
   const session1Done = milestones.filter((m) => m.done).length;
   const session1Total = milestones.length;
+  const session1Remaining = session1Total - session1Done;
   const session1Percent = Math.round((session1Done / session1Total) * 100);
   const isSession1Ready = session1Done === session1Total;
 
@@ -422,9 +434,11 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     overridesMap,
     chapterStatusMap,
     chapterNoteMap,
+    incompleteSectionsList,
     milestones,
     session1Done,
     session1Total,
+    session1Remaining,
     session1Percent,
     isSession1Ready,
     liveCounts
@@ -432,7 +446,300 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 }
 
 // ============================================================================
-// 3. LEVEL 3 WORKSPACE RENDERER (FULL TOME SIDEBAR VS. SIMPLE UI RIGHT DOCK)
+// 3. TOP-BAR "GM TOOLS" POPUP MENU (WITH STAR NOTIFICATION COUNTER)
+// ============================================================================
+
+function ensureGmToolsDismissListener() {
+  if (gmToolsDismissWired || typeof document === "undefined") return;
+  gmToolsDismissWired = true;
+
+  document.addEventListener("click", (e) => {
+    if (!isGmToolsOpen) return;
+    if (e.target.closest("#gm-tools-wrapper")) return;
+    isGmToolsOpen = false;
+    document.getElementById("gm-tools-popover")?.classList.add("hidden");
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isGmToolsOpen) {
+      isGmToolsOpen = false;
+      document.getElementById("gm-tools-popover")?.classList.add("hidden");
+    }
+  });
+}
+
+function renderTopBarWorkspaceControls(
+  topActionsSlot,
+  container,
+  state,
+  progressionStats,
+  promptProgress,
+  codexCount,
+  openBookmarksCount,
+  jumpToChapterSection
+) {
+  if (!topActionsSlot) return;
+  ensureGmToolsDismissListener();
+
+  const incompleteCount = progressionStats.incompleteSectionsList.length;
+  const session1RemCount = progressionStats.session1Remaining;
+  const totalStarCount = openBookmarksCount + session1RemCount + incompleteCount;
+
+  const breakdownParts = [
+    `${openBookmarksCount} open bookmark${openBookmarksCount === 1 ? "" : "s"}`,
+    `${session1RemCount} Session 1 goal${session1RemCount === 1 ? "" : "s"} left`,
+    `${incompleteCount} area${incompleteCount === 1 ? "" : "s"} marked incomplete`
+  ];
+
+  topActionsSlot.innerHTML = `
+    <!-- GM Tools Dropdown Trigger with Star Notification Badge -->
+    <div id="gm-tools-wrapper" class="relative">
+      <button type="button" id="gm-tools-toggle-btn"
+        aria-expanded="${isGmToolsOpen ? "true" : "false"}"
+        title="GM Tools: ${escapeHtml(breakdownParts.join(" • "))}"
+        class="rpg-btn-secondary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+          isGmToolsOpen ? "rpg-info-btn-active" : ""
+        }">
+        <i data-lucide="compass" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+        <span>GM Tools</span>
+        <span class="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+          totalStarCount > 0
+            ? "bg-amber-500/25 text-amber-200 border border-amber-400/70"
+            : "bg-slate-950/90 text-emerald-300 border border-emerald-600/50"
+        }">
+          <span aria-hidden="true">★</span>
+          <span>${totalStarCount}</span>
+        </span>
+      </button>
+
+      <!-- GM Tools Popover Panel -->
+      <div id="gm-tools-popover"
+        class="${isGmToolsOpen ? "" : "hidden"} fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-[640px] max-w-[96vw] rpg-panel-ornate rounded-2xl p-4 sm:p-5 shadow-2xl z-50 max-h-[82vh] overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-amber-300 font-bold text-sm">★ GM Tools &amp; Campaign Prep</span>
+            <span class="text-[11px] text-slate-400">(${totalStarCount} active item${totalStarCount === 1 ? "" : "s"})</span>
+          </div>
+          <button type="button" id="close-gm-tools-btn" class="rpg-icon-btn w-6 h-6" title="Close GM Tools">
+            <img src="./GUI_Fantasy_RPG_Kit/close-btn.png"
+                 data-parchment-src="./Parchwood_UI_Kit/038-round-crimson-close-button-with-cream-X.png"
+                 alt="Close" class="w-6 h-6 object-contain" onerror="this.outerHTML='<span class=\\'text-slate-400 hover:text-white text-xs\\'>✕</span>'" />
+          </button>
+        </div>
+
+        <!-- 2-Column Grid inside GM Tools -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+          <!-- Left Column: Session 1 Readiness + Areas Marked Incomplete -->
+          <div class="space-y-3">
+            <div id="session1-readiness-box" class="p-3 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
+              ${
+                progressionStats.isSession1Ready
+                  ? `
+                    <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                      <span class="text-emerald-400">Session 1 Ready! ✓</span>
+                      <span class="text-amber-300">Living Tome</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                      <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
+                        <div class="font-bold text-white">${progressionStats.liveCounts.npcs}</div>
+                        <div class="text-slate-400">NPCs</div>
+                      </div>
+                      <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
+                        <div class="font-bold text-white">${progressionStats.liveCounts.locations}</div>
+                        <div class="text-slate-400">Places</div>
+                      </div>
+                      <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
+                        <div class="font-bold text-white">${progressionStats.liveCounts.quests}</div>
+                        <div class="text-slate-400">Quests</div>
+                      </div>
+                    </div>
+                  `
+                  : `
+                    <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                      <span class="text-slate-300">Session 1 Readiness</span>
+                      <span class="text-amber-300">${progressionStats.session1Done}/${progressionStats.session1Total} Goals</span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                      <div class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: ${progressionStats.session1Percent}%"></div>
+                    </div>
+                    <div class="space-y-1 pt-0.5">
+                      ${progressionStats.milestones
+                        .map(
+                          (m) => `
+                        <button type="button" data-milestone-chap="${m.chapterId}" data-milestone-sec="${m.sectionId}"
+                          class="session1-milestone-btn w-full flex items-center justify-between gap-1.5 text-left text-[11px] px-2 py-1 rounded hover:bg-slate-900/80 transition ${
+                            m.done ? "text-emerald-300" : "text-slate-300"
+                          }">
+                          <span class="truncate">${escapeHtml(m.label)}</span>
+                          <span class="font-bold shrink-0">${m.done ? "✓" : "○"}</span>
+                        </button>
+                      `
+                        )
+                        .join("")}
+                    </div>
+                  `
+              }
+            </div>
+
+            <!-- Areas Marked Incomplete by DM -->
+            <div class="p-3 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
+                  <span>! Areas Marked Incomplete</span>
+                </span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-amber-200 border border-amber-500/30 font-semibold">
+                  ${incompleteCount}
+                </span>
+              </div>
+
+              ${
+                incompleteCount === 0
+                  ? `<p class="text-[11px] text-slate-400">No sections are currently flagged as <strong>! Incomplete</strong>.</p>`
+                  : `<div class="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                      ${progressionStats.incompleteSectionsList
+                        .map(
+                          (item) => `
+                        <button type="button" data-inc-chap="${item.chapterId}" data-inc-sec="${item.sectionId}"
+                          class="gm-tools-incomplete-jump w-full text-left p-2 rounded-lg bg-slate-900/85 border border-amber-500/35 hover:border-amber-400 transition">
+                          <div class="text-[11px] font-semibold text-amber-200 truncate">
+                            ${escapeHtml(item.chapterLabel)} › ${escapeHtml(item.sectionLabel)}
+                          </div>
+                          ${
+                            item.note
+                              ? `<div class="text-[10px] text-slate-300 truncate mt-0.5">"${escapeHtml(item.note)}"</div>`
+                              : ""
+                          }
+                        </button>
+                      `
+                        )
+                        .join("")}
+                    </div>`
+              }
+            </div>
+          </div>
+
+          <!-- Right Column: Bookmarks & To-Do + Prompts & Codex Launchers -->
+          <div class="space-y-3">
+            <div class="-mt-2.5">
+              ${renderSidebarBookmarksCard(state.entities)}
+            </div>
+
+            <div class="space-y-2">
+              <button type="button" id="open-guide-interview-btn"
+                class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                  <span class="truncate">Guide Me (Prompts)</span>
+                </span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
+                  ${promptProgress.answeredCount}/${promptProgress.totalCount}
+                </span>
+              </button>
+
+              <button type="button" id="open-codex-directory-btn"
+                class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="book-marked" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                  <span class="truncate">Campaign Codex</span>
+                </span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
+                  ${codexCount}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Bookmarks Modal Trigger -->
+    <button type="button" id="top-bookmarks-todo-btn"
+      title="Open Full Campaign Bookmarks & To-Do List"
+      class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
+      <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+      <span class="hidden md:inline">Bookmarks</span>
+      <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/90 text-amber-200 border border-amber-500/35">
+        ${openBookmarksCount}
+      </span>
+    </button>
+
+    <!-- Read-Only Campaign Tome & Direct PDF Export -->
+    <button type="button" id="open-reader-mode-btn"
+      title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
+      class="rpg-btn-secondary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+        isReaderMode ? "rpg-info-btn-active" : ""
+      }">
+      <i data-lucide="${isReaderMode ? "edit-3" : "book-open"}" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+      <span class="hidden sm:inline">${isReaderMode ? "Editor" : "Read Tome / PDF"}</span>
+    </button>
+  `;
+
+  // Wire GM Tools popover toggle & internal controls
+  const popoverEl = topActionsSlot.querySelector("#gm-tools-popover");
+  topActionsSlot.querySelector("#gm-tools-toggle-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    isGmToolsOpen = !isGmToolsOpen;
+    if (popoverEl) {
+      popoverEl.classList.toggle("hidden", !isGmToolsOpen);
+    }
+    if (window.lucide) window.lucide.createIcons();
+    applyThemeToImages(topActionsSlot);
+  });
+
+  topActionsSlot.querySelector("#close-gm-tools-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
+  });
+
+  wireSidebarBookmarkControls(topActionsSlot);
+
+  topActionsSlot.querySelectorAll(".session1-milestone-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mChap = btn.getAttribute("data-milestone-chap");
+      const mSec = btn.getAttribute("data-milestone-sec");
+      isGmToolsOpen = false;
+      if (mChap) jumpToChapterSection(mChap, mSec);
+    });
+  });
+
+  topActionsSlot.querySelectorAll(".gm-tools-incomplete-jump").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const chapId = btn.getAttribute("data-inc-chap");
+      const secId = btn.getAttribute("data-inc-sec");
+      isGmToolsOpen = false;
+      if (chapId) jumpToChapterSection(chapId, secId);
+    });
+  });
+
+  topActionsSlot.querySelector("#open-guide-interview-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
+    openPromptInterviewModal(state, null, jumpToChapterSection);
+  });
+
+  topActionsSlot.querySelector("#open-codex-directory-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
+    openCodexDirectoryModal();
+  });
+
+  topActionsSlot.querySelector("#top-bookmarks-todo-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
+    openBookmarksTodoModal();
+  });
+
+  topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    isReaderMode = !isReaderMode;
+    renderCampaignWorkspace(container, state);
+    if (window.lucide) window.lucide.createIcons();
+    applyThemeToImages(container);
+  });
+}
+
+// ============================================================================
+// 4. LEVEL 3 WORKSPACE RENDERER (CLEAN SIDEBAR NAVIGATION + FOCUSED WORKBOOK)
 // ============================================================================
 
 export function renderCampaignWorkspace(container, state) {
@@ -445,12 +752,12 @@ export function renderCampaignWorkspace(container, state) {
 
   const jumpToChapterSection = (chapterId, sectionId = null) => {
     isReaderMode = false;
+    isGmToolsOpen = false;
     activeChapterId = chapterId;
     if (sectionId) {
       activeSectionMap[chapterId] = sectionId;
     }
     mobileSidebarOpen = false;
-    showSimpleReadinessPopover = false;
     renderCampaignWorkspace(container, state);
     if (window.lucide) window.lucide.createIcons();
     applyThemeToImages(container);
@@ -474,42 +781,22 @@ export function renderCampaignWorkspace(container, state) {
   });
 
   const openBookmarksCount = getCampaignBookmarks(state.entities).filter((b) => !b.completed).length;
+  const promptProgress = getPromptProgress(state.entities);
+  const codexCount = buildCodexRegistry(state.entities).length;
+  const progressionStats = getCampaignProgressionStats(state, resolvedChapters);
 
-  // Render Bookmarks & Read Tome / PDF inside the fixed top navigation bar
+  // Render GM Tools (with Star counter), Bookmarks & Read Tome / PDF inside the fixed top bar
   const topActionsSlot = document.getElementById("workspace-top-actions-slot");
-  if (topActionsSlot) {
-    topActionsSlot.innerHTML = `
-      <button type="button" id="top-bookmarks-todo-btn"
-        title="Open Campaign Bookmarks & To-Do List"
-        class="rpg-btn-secondary px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5">
-        <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-        <span class="hidden sm:inline">Bookmarks</span>
-        <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/90 text-amber-200 border border-amber-500/35">
-          ${openBookmarksCount}
-        </span>
-      </button>
-
-      <button type="button" id="open-reader-mode-btn"
-        title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
-        class="rpg-btn-secondary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
-          isReaderMode ? "rpg-info-btn-active" : ""
-        }">
-        <i data-lucide="${isReaderMode ? "edit-3" : "book-open"}" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-        <span class="hidden sm:inline">${isReaderMode ? "Editor" : "Read Tome / PDF"}</span>
-      </button>
-    `;
-
-    topActionsSlot.querySelector("#top-bookmarks-todo-btn")?.addEventListener("click", () => {
-      openBookmarksTodoModal();
-    });
-
-    topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
-      isReaderMode = !isReaderMode;
-      renderCampaignWorkspace(container, state);
-      if (window.lucide) window.lucide.createIcons();
-      applyThemeToImages(container);
-    });
-  }
+  renderTopBarWorkspaceControls(
+    topActionsSlot,
+    container,
+    state,
+    progressionStats,
+    promptProgress,
+    codexCount,
+    openBookmarksCount,
+    jumpToChapterSection
+  );
 
   if (isReaderMode) {
     renderCampaignReaderView(container, state, () => {
@@ -546,10 +833,6 @@ export function renderCampaignWorkspace(container, state) {
   const charsDoc = state.entities.find((e) => e.type === "character-sheets")?.systemData || {};
   const sessionsDoc = state.entities.find((e) => e.type === "session-log")?.systemData || {};
 
-  const promptProgress = getPromptProgress(state.entities);
-  const codexCount = buildCodexRegistry(state.entities).length;
-  const progressionStats = getCampaignProgressionStats(state, resolvedChapters);
-
   const chapterEntities = state.entities.filter(
     (e) => e.type === currentChapter.id || e.type === currentChapter.label
   );
@@ -582,8 +865,8 @@ export function renderCampaignWorkspace(container, state) {
   if (isSimpleUi) {
     container.innerHTML = `
       <div class="max-w-5xl mx-auto">
-        <!-- Compact Top Utility Strip (Breadcrumbs + Quick Pill Tools) -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 mb-4">
+        <!-- Compact Top Breadcrumb Strip -->
+        <div class="flex items-center justify-between gap-2.5 mb-4 flex-wrap">
           <nav class="flex items-center gap-1.5 text-xs text-slate-300 flex-wrap">
             <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
               Systems
@@ -597,66 +880,6 @@ export function renderCampaignWorkspace(container, state) {
               ${escapeHtml(camp.title)}
             </span>
           </nav>
-
-          <!-- Compact Utility Pills replacing the heavy sidebar -->
-          <div class="flex items-center gap-2 flex-wrap">
-            <div class="relative">
-              <button type="button" id="simple-readiness-toggle-btn"
-                class="rpg-btn-secondary text-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
-                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 ${progressionStats.isSession1Ready ? "text-emerald-400" : "text-amber-300"}"></i>
-                <span>${
-                  progressionStats.isSession1Ready
-                    ? "Session 1 Ready ✓"
-                    : `Readiness ${progressionStats.session1Done}/${progressionStats.session1Total}`
-                }</span>
-              </button>
-
-              ${
-                showSimpleReadinessPopover
-                  ? `
-                    <div id="session1-readiness-box"
-                      class="absolute right-0 mt-2 w-72 rpg-panel rounded-xl p-3.5 shadow-2xl z-30 space-y-2.5">
-                      <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
-                        <span class="text-slate-200">${
-                          progressionStats.isSession1Ready ? "Session 1 Ready! ✓" : "Session 1 Milestones"
-                        }</span>
-                        <span class="text-amber-300">${progressionStats.session1Done}/${progressionStats.session1Total}</span>
-                      </div>
-                      <div class="space-y-1">
-                        ${progressionStats.milestones
-                          .map(
-                            (m) => `
-                          <button type="button" data-milestone-chap="${m.chapterId}" data-milestone-sec="${m.sectionId}"
-                            class="session1-milestone-btn w-full flex items-center justify-between gap-1.5 text-left text-xs px-2 py-1 rounded hover:bg-slate-800/80 transition ${
-                              m.done ? "text-emerald-300" : "text-slate-300"
-                            }">
-                            <span class="truncate">${escapeHtml(m.label)}</span>
-                            <span class="font-bold shrink-0">${m.done ? "✓" : "○"}</span>
-                          </button>
-                        `
-                          )
-                          .join("")}
-                      </div>
-                    </div>
-                  `
-                  : ""
-              }
-            </div>
-
-            <button type="button" id="open-guide-interview-btn"
-              class="rpg-btn-secondary text-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i>
-              <span>Prompts</span>
-              <span class="text-[10px] opacity-80">${promptProgress.answeredCount}/${promptProgress.totalCount}</span>
-            </button>
-
-            <button type="button" id="open-codex-directory-btn"
-              class="rpg-btn-secondary text-xs px-2.5 py-1 rounded-lg inline-flex items-center gap-1.5">
-              <i data-lucide="book-marked" class="w-3.5 h-3.5 text-amber-300"></i>
-              <span>Codex</span>
-              <span class="text-[10px] opacity-80">${codexCount}</span>
-            </button>
-          </div>
         </div>
 
         <!-- Guided Worldbuilding Prompt Banner -->
@@ -689,7 +912,7 @@ export function renderCampaignWorkspace(container, state) {
     `;
   } else {
     // ========================================================================
-    // LAYOUT B: FULL 2-COLUMN 4-PHASE CAMPAIGN TOME (STONE & PARCHMENT)
+    // LAYOUT B: FULL 2-COLUMN 4-PHASE CAMPAIGN TOME (NAVIGATION AT THE TOP!)
     // ========================================================================
     container.innerHTML = `
       <!-- Top Hierarchical Breadcrumb -->
@@ -715,119 +938,36 @@ export function renderCampaignWorkspace(container, state) {
 
       <!-- 2-Column Campaign Tome Layout -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <!-- Fixed Left Sidebar on Desktop: Outer Frame + Inner Scroll Container -->
+        <!-- Fixed Left Sidebar on Desktop: Navigation Starts Immediately at the Top -->
         <aside id="campaign-tome-sidebar"
           class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4">
           <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
-                    Campaign Tome
-                  </div>
-                  <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                    ${escapeHtml(camp.title)}
-                  </h2>
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
+                  Campaign Tome
                 </div>
-
-                <button type="button" id="toggle-mobile-chapters-btn"
-                  class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
-                  <i data-lucide="menu" class="w-3.5 h-3.5"></i>
-                  <span>Chapters</span>
-                </button>
+                <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
+                  ${escapeHtml(camp.title)}
+                </h2>
               </div>
 
-              <!-- Session 1 Readiness Milestone Guide -->
-              <div id="session1-readiness-box" class="mt-2.5 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 space-y-2">
-                ${
-                  progressionStats.isSession1Ready
-                    ? `
-                      <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-                        <span class="text-emerald-400 flex items-center gap-1">
-                          <span>Session 1 Ready! ✓</span>
-                        </span>
-                        <span class="text-amber-300">Living Tome</span>
-                      </div>
-                      <div class="grid grid-cols-3 gap-1 text-center text-[10px]">
-                        <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
-                          <div class="font-bold text-white">${progressionStats.liveCounts.npcs}</div>
-                          <div class="text-slate-400">NPCs</div>
-                        </div>
-                        <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
-                          <div class="font-bold text-white">${progressionStats.liveCounts.locations}</div>
-                          <div class="text-slate-400">Places</div>
-                        </div>
-                        <div class="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800">
-                          <div class="font-bold text-white">${progressionStats.liveCounts.quests}</div>
-                          <div class="text-slate-400">Quests</div>
-                        </div>
-                      </div>
-                    `
-                    : `
-                      <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
-                        <span class="text-slate-300">Session 1 Readiness</span>
-                        <span class="text-amber-300">${progressionStats.session1Done}/${progressionStats.session1Total} Goals</span>
-                      </div>
-                      <div class="w-full h-1.5 rounded-full bg-slate-900 overflow-hidden">
-                        <div class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width: ${progressionStats.session1Percent}%"></div>
-                      </div>
-                      <div class="space-y-1 pt-0.5">
-                        ${progressionStats.milestones
-                          .map(
-                            (m) => `
-                          <button type="button" data-milestone-chap="${m.chapterId}" data-milestone-sec="${m.sectionId}"
-                            class="session1-milestone-btn w-full flex items-center justify-between gap-1.5 text-left text-[11px] px-1.5 py-0.5 rounded hover:bg-slate-900/80 transition ${
-                              m.done ? "text-emerald-300" : "text-slate-300"
-                            }">
-                            <span class="truncate">${escapeHtml(m.label)}</span>
-                            <span class="font-bold shrink-0">${m.done ? "✓" : "○"}</span>
-                          </button>
-                        `
-                          )
-                          .join("")}
-                      </div>
-                    `
-                }
-              </div>
-
-              <!-- Bookmarks & To-Do List Card -->
-              ${renderSidebarBookmarksCard(state.entities)}
-
-              <!-- Launch Guided Worldbuilding Interview & Codex Buttons -->
-              <div class="mt-2.5 space-y-2">
-                <button type="button" id="open-guide-interview-btn"
-                  class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-1.5 min-w-0">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-                    <span class="truncate">Guide Me (Prompts)</span>
-                  </span>
-                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
-                    ${promptProgress.answeredCount}/${promptProgress.totalCount}
-                  </span>
-                </button>
-
-                <button type="button" id="open-codex-directory-btn"
-                  class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
-                  <span class="flex items-center gap-1.5 min-w-0">
-                    <i data-lucide="book-marked" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-                    <span class="truncate">Campaign Codex</span>
-                  </span>
-                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
-                    ${codexCount}
-                  </span>
-                </button>
-              </div>
+              <button type="button" id="toggle-mobile-chapters-btn"
+                class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
+                <i data-lucide="menu" class="w-3.5 h-3.5"></i>
+                <span>Chapters</span>
+              </button>
             </div>
 
             <div class="rpg-divider"></div>
 
-            <!-- 4-Phase Chapter List -->
+            <!-- 4-Phase Chapter List Starting Directly at the Top -->
             <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
               ${CAMPAIGN_PHASES.map((phase) => {
                 const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
                 return `
                   <div class="space-y-1">
-                    <div class="px-2 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
+                    <div class="px-2 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
                       ${escapeHtml(phase.label)}
                     </div>
                     ${phaseChapters
@@ -962,7 +1102,7 @@ export function renderCampaignWorkspace(container, state) {
     `;
   }
 
-  // Wire top breadcrumbs & Simple Readiness popover
+  // Wire top breadcrumbs
   container.querySelector("#ws-to-systems")?.addEventListener("click", () => {
     setState({
       activeSystem: null,
@@ -980,13 +1120,6 @@ export function renderCampaignWorkspace(container, state) {
     });
   });
 
-  container.querySelector("#simple-readiness-toggle-btn")?.addEventListener("click", () => {
-    showSimpleReadinessPopover = !showSimpleReadinessPopover;
-    renderCampaignWorkspace(container, state);
-    if (window.lucide) window.lucide.createIcons();
-    applyThemeToImages(container);
-  });
-
   container.querySelector("#toggle-mobile-chapters-btn")?.addEventListener("click", () => {
     mobileSidebarOpen = !mobileSidebarOpen;
     const navEl = container.querySelector("#campaign-chapters-nav");
@@ -995,18 +1128,9 @@ export function renderCampaignWorkspace(container, state) {
     }
   });
 
-  // Render Guided Prompt Banner & Wire Sidebar Buttons
+  // Render Guided Prompt Banner
   const bannerSlot = container.querySelector("#workspace-prompt-banner-slot");
   renderWorkspacePromptBanner(bannerSlot, state, jumpToChapterSection);
-  wireSidebarBookmarkControls(container);
-
-  container.querySelector("#open-guide-interview-btn")?.addEventListener("click", () => {
-    openPromptInterviewModal(state, null, jumpToChapterSection);
-  });
-
-  container.querySelector("#open-codex-directory-btn")?.addEventListener("click", () => {
-    openCodexDirectoryModal();
-  });
 
   // Wire Chapter Navigation (both 2-column sidebar & Simple UI right-edge dock)
   container.querySelectorAll(".chapter-nav-btn").forEach((btn) => {
@@ -1015,7 +1139,7 @@ export function renderCampaignWorkspace(container, state) {
       if (chapId) {
         activeChapterId = chapId;
         mobileSidebarOpen = false;
-        showSimpleReadinessPopover = false;
+        isGmToolsOpen = false;
         renderCampaignWorkspace(container, state);
         if (window.lucide) window.lucide.createIcons();
         applyThemeToImages(container);
@@ -1078,7 +1202,7 @@ export function renderCampaignWorkspace(container, state) {
         break;
     }
 
-    // Inject Step-by-Step Sectional Progression Trail + DM Section Override & Reminder Bar
+    // Inject Step-by-Step Sectional Progression Trail (Simple UI) + DM Section Override & Reminder Bar
     if (currentSecList.length > 0 && currentSecObj) {
       const activeStepIdx = Math.max(
         0,
@@ -1284,14 +1408,6 @@ export function renderCampaignWorkspace(container, state) {
       });
     }
   }
-
-  container.querySelectorAll(".session1-milestone-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const mChap = btn.getAttribute("data-milestone-chap");
-      const mSec = btn.getAttribute("data-milestone-sec");
-      if (mChap) jumpToChapterSection(mChap, mSec);
-    });
-  });
 
   const fallbackSaveBtn = container.querySelector("#save-entity-btn");
   const fallbackTitleInput = container.querySelector("#edit-entity-title");
