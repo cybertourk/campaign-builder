@@ -832,8 +832,8 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
                 }">
                 <span class="w-5 h-5 rounded-full bg-slate-900 border-2 border-sky-400/70 shrink-0 mt-0.5"></span>
                 <div>
-                  <div class="text-xs sm:text-sm font-bold text-white">Simple UI (Focused)</div>
-                  <div class="text-[11px] text-slate-300 mt-0.5">Single centered sheet + slim right-edge icon dock</div>
+                  <div class="text-xs sm:text-sm font-bold text-white">Simple UI (Clean)</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Same 2-column tome layout without ornate UI graphics</div>
                 </div>
               </button>
             </div>
