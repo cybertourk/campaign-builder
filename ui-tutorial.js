@@ -107,19 +107,7 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-gm-tools",
         selector: "#gm-tools-toggle-btn",
         title: "GM Tools & ★ Notifications",
-        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), and Campaign Codex. The ★ counter tracks open bookmarks, incomplete Session 1 goals, and flagged sections."
-      },
-      {
-        key: "ws-top-bookmarks",
-        selector: "#top-bookmarks-todo-btn",
-        title: "Quick Bookmarks & To-Do",
-        text: "Click inside any text box and hit Bookmark (or Alt+B) to drop a titled, date-stamped reminder. Open your full Bookmarks & To-Do list here anytime."
-      },
-      {
-        key: "ws-top-reader",
-        selector: "#open-reader-mode-btn",
-        title: "Read-Only Campaign Tome & PDF",
-        text: "Switch to a clean book view of all populated chapters and export your entire campaign as a formatted multi-page PDF."
+        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), Campaign Codex, and Read Tome / PDF Export. The ★ counter tracks open bookmarks, incomplete Session 1 goals, and flagged sections."
       },
       {
         key: "ws-chapters",
