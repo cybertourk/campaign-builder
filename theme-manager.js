@@ -1,11 +1,11 @@
 // theme-manager.js
-// Manages switching between "stone" (Dark) and "parchment" (Light) UI themes,
-// persists preference in localStorage, renders the header toggle button,
-// injects late-cascade Parchment light-mode surface overrides after Tailwind CDN,
-// and swaps GUI_Fantasy_RPG_Kit icons to Parchwood_UI_Kit icons automatically.
+// Manages switching between "stone" (Dark), "parchment" (Light), and "simple" (Minimalist Focused)
+// UI themes, persists preference in localStorage, injects late-cascade theme surface overrides
+// after Tailwind CDN, and swaps GUI_Fantasy_RPG_Kit icons to Parchwood_UI_Kit icons when in Parchment mode.
 
 const THEME_STORAGE_KEY = "realmforge_ui_theme";
-const DYNAMIC_STYLE_ID = "realmforge-parchment-cascade-guard";
+const PARCHMENT_STYLE_ID = "realmforge-parchment-cascade-guard";
+const SIMPLE_STYLE_ID = "realmforge-simple-cascade-guard";
 
 // Default mapping from Stone kit filenames to Parchwood_UI_Kit filenames
 const STONE_TO_PARCHMENT_MAP = {
@@ -29,18 +29,18 @@ let currentTheme = "stone";
 let observerStarted = false;
 
 /**
- * Appends a high-priority <style> block at the very end of <head> so that
+ * Appends high-priority <style> blocks at the very end of <head> so that
  * Tailwind Play CDN's dynamically injected utility classes never override
- * warm parchment surfaces with dark slate backgrounds.
+ * Parchment light-mode surfaces or Simple UI obsidian-charcoal surfaces.
  */
-function ensureParchmentCascadeGuard() {
+function ensureThemeCascadeGuards() {
   if (typeof document === "undefined" || !document.head) return;
 
-  let styleEl = document.getElementById(DYNAMIC_STYLE_ID);
-  if (!styleEl) {
-    styleEl = document.createElement("style");
-    styleEl.id = DYNAMIC_STYLE_ID;
-    styleEl.textContent = `
+  let parchmentStyleEl = document.getElementById(PARCHMENT_STYLE_ID);
+  if (!parchmentStyleEl) {
+    parchmentStyleEl = document.createElement("style");
+    parchmentStyleEl.id = PARCHMENT_STYLE_ID;
+    parchmentStyleEl.textContent = `
       html[data-theme="parchment"] .rpg-panel [class*="bg-slate-9"],
       html[data-theme="parchment"] .rpg-panel-ornate [class*="bg-slate-9"],
       html[data-theme="parchment"] .rpg-workspace-pane [class*="bg-slate-9"] {
@@ -94,10 +94,75 @@ function ensureParchmentCascadeGuard() {
     `;
   }
 
-  // Keep it as the last child of <head> so it always wins after Tailwind CDN updates
-  if (document.head.lastElementChild !== styleEl) {
-    document.head.appendChild(styleEl);
+  let simpleStyleEl = document.getElementById(SIMPLE_STYLE_ID);
+  if (!simpleStyleEl) {
+    simpleStyleEl = document.createElement("style");
+    simpleStyleEl.id = SIMPLE_STYLE_ID;
+    simpleStyleEl.textContent = `
+      html[data-theme="simple"] .rpg-panel [class*="bg-slate-9"],
+      html[data-theme="simple"] .rpg-panel-ornate [class*="bg-slate-9"],
+      html[data-theme="simple"] .rpg-workspace-pane [class*="bg-slate-9"] {
+        background-color: #0d0d10 !important;
+        border-color: #2c2c33 !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel [class*="bg-slate-8"],
+      html[data-theme="simple"] .rpg-panel-ornate [class*="bg-slate-8"],
+      html[data-theme="simple"] .rpg-workspace-pane [class*="bg-slate-8"] {
+        background-color: #17171c !important;
+        border-color: #3a3a42 !important;
+        color: #f0e6d2 !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel-ornate [class*="bg-slate-9"] [class*="bg-slate-9"] {
+        background-color: #08080a !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel-ornate .bg-indigo-600 {
+        background-color: #990f0f !important;
+        border: 1px solid #d4af37 !important;
+        color: #ffffff !important;
+        box-shadow: none !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel-ornate .bg-indigo-600:hover {
+        background-color: #b81414 !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel-ornate .bg-indigo-600\\/20,
+      html[data-theme="simple"] .rpg-panel-ornate [class*="bg-indigo-9"] {
+        background-color: rgba(153, 15, 15, 0.16) !important;
+        border-color: rgba(212, 175, 55, 0.4) !important;
+        color: #f0e6d2 !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel input:not([type="checkbox"]):not([type="radio"]),
+      html[data-theme="simple"] .rpg-panel textarea,
+      html[data-theme="simple"] .rpg-panel select,
+      html[data-theme="simple"] .rpg-panel-ornate input:not([type="checkbox"]):not([type="radio"]),
+      html[data-theme="simple"] .rpg-panel-ornate textarea,
+      html[data-theme="simple"] .rpg-panel-ornate select {
+        background-color: #08080a !important;
+        border: 1px solid #383840 !important;
+        border-bottom: 1px solid #52525b !important;
+        color: #f8fafc !important;
+      }
+
+      html[data-theme="simple"] .rpg-panel input:focus,
+      html[data-theme="simple"] .rpg-panel textarea:focus,
+      html[data-theme="simple"] .rpg-panel select:focus,
+      html[data-theme="simple"] .rpg-panel-ornate input:focus,
+      html[data-theme="simple"] .rpg-panel-ornate textarea:focus,
+      html[data-theme="simple"] .rpg-panel-ornate select:focus {
+        border-color: #d4af37 !important;
+        background-color: rgba(255, 255, 255, 0.04) !important;
+        box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35) !important;
+      }
+    `;
   }
+
+  document.head.appendChild(parchmentStyleEl);
+  document.head.appendChild(simpleStyleEl);
 }
 
 /**
@@ -107,15 +172,15 @@ function ensureParchmentCascadeGuard() {
 export function initTheme() {
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "parchment" || saved === "stone") {
+    if (saved === "parchment" || saved === "stone" || saved === "simple") {
       currentTheme = saved;
     }
-  } catch (e) {
+  } catch (_e) {
     currentTheme = "stone";
   }
 
   document.documentElement.setAttribute("data-theme", currentTheme);
-  ensureParchmentCascadeGuard();
+  ensureThemeCascadeGuards();
   applyThemeToImages(document.body);
 
   if (!observerStarted && typeof MutationObserver !== "undefined") {
@@ -128,7 +193,7 @@ export function initTheme() {
         themeSyncScheduled = false;
         observer.disconnect();
         try {
-          ensureParchmentCascadeGuard();
+          ensureThemeCascadeGuards();
           applyThemeToImages(document.body);
         } finally {
           observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -144,19 +209,20 @@ export function getTheme() {
 }
 
 /**
- * Applies a theme ("stone" or "parchment"), persists it, and updates the UI.
+ * Applies a theme ("stone", "parchment", or "simple"), persists it, and updates the UI.
  */
 export function setTheme(theme) {
-  currentTheme = theme === "parchment" ? "parchment" : "stone";
+  currentTheme =
+    theme === "parchment" ? "parchment" : theme === "simple" ? "simple" : "stone";
   document.documentElement.setAttribute("data-theme", currentTheme);
 
   try {
     localStorage.setItem(THEME_STORAGE_KEY, currentTheme);
-  } catch (e) {
+  } catch (_e) {
     // Ignore storage errors in restricted contexts
   }
 
-  ensureParchmentCascadeGuard();
+  ensureThemeCascadeGuards();
   applyThemeToImages(document.body);
 
   const toggleContainer = document.getElementById("theme-toggle-slot");
@@ -166,12 +232,18 @@ export function setTheme(theme) {
 }
 
 export function toggleTheme() {
-  setTheme(currentTheme === "stone" ? "parchment" : "stone");
+  const next =
+    currentTheme === "stone"
+      ? "parchment"
+      : currentTheme === "parchment"
+      ? "simple"
+      : "stone";
+  setTheme(next);
 }
 
 /**
  * Swaps any GUI_Fantasy_RPG_Kit image inside `root` to its Parchwood_UI_Kit
- * counterpart when "parchment" mode is active, and restores it for "stone".
+ * counterpart when "parchment" mode is active, and restores clean icons for "stone" & "simple".
  */
 export function applyThemeToImages(root = document.body) {
   if (!root) return;
@@ -180,7 +252,6 @@ export function applyThemeToImages(root = document.body) {
   images.forEach((img) => {
     const rawSrc = img.getAttribute("src") || "";
 
-    // Capture original Stone source once
     if (!img.dataset.stoneSrc && rawSrc.includes("GUI_Fantasy_RPG_Kit/")) {
       img.dataset.stoneSrc = rawSrc;
     }
@@ -209,22 +280,22 @@ export function applyThemeToImages(root = document.body) {
 }
 
 /**
- * Renders the Stone / Parchment switcher button in the top navigation bar.
+ * Optional quick theme switcher button if mounted in a slot.
  */
 export function renderThemeToggle(container) {
   if (!container) return;
-  const isParchment = currentTheme === "parchment";
+  const label =
+    currentTheme === "parchment"
+      ? "Parchment"
+      : currentTheme === "simple"
+      ? "Simple UI"
+      : "Stone";
 
   container.innerHTML = `
     <button type="button" id="theme-switch-btn"
-      title="Switch between Stone (Dark) and Parchment (Light) themes"
+      title="Cycle between Stone (Dark), Parchment (Light), and Simple UI themes"
       class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-      <img src="${
-        isParchment
-          ? "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png"
-          : "./GUI_Fantasy_RPG_Kit/settings-btn.png"
-      }" alt="" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
-      <span>${isParchment ? "Parchment" : "Stone"}</span>
+      <span>${label}</span>
     </button>
   `;
 
