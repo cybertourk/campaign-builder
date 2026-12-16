@@ -201,20 +201,29 @@ border-image-width: 20px;
 border-image-repeat: round;
 }
 
-/* Fixed Left Side Navigation Bar Scroll & Sticky Behavior */
+/* Fixed Left Side Navigation Bar: Outer sticky frame + inner scroll container
+so ::before background & ::after border-image always cover 100% of the panel */
 @media (min-width: 1024px) {
 #campaign-tome-sidebar {
 position: sticky;
 top: 5rem;
-max-height: calc(100vh - 5.75rem);
-overflow-y: auto;
-overflow-x: hidden;
-overscroll-behavior: contain;
+overflow: visible !important;
 }
 
 html[data-theme="parchment"] #campaign-tome-sidebar {
 top: 5.75rem;
-max-height: calc(100vh - 6.5rem);
+}
+
+.rpg-sidebar-scroll-inner {
+max-height: calc(100vh - 9.25rem);
+overflow-y: auto;
+overflow-x: hidden;
+overscroll-behavior: contain;
+padding-right: 0.2rem;
+}
+
+html[data-theme="parchment"] .rpg-sidebar-scroll-inner {
+max-height: calc(100vh - 10rem);
 }
 }
 
