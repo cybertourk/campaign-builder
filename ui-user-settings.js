@@ -1,7 +1,7 @@
 // ui-user-settings.js
 // Manages persistent User Settings & GM Profile preferences in RealmForge,
 // rendering a Centered Tabbed Modal for Campaign Muse & Prompts, Appearance &
-// Readability (Stone/Parchment + Table Text Size), Codex & PDF Export defaults,
+// Readability (Stone, Parchment & Simple UI + Table Text Size), Codex & PDF Export defaults,
 // and GM Account & Data (Display Name editor, JSON Backup download, JSON Backup
 // upload/restore with preview & merge options, and Sign Out).
 
@@ -208,9 +208,6 @@ async function downloadFullVaultBackup() {
   URL.revokeObjectURL(url);
 }
 
-/**
- * Validates an uploaded RealmForge JSON backup file and computes summary counts.
- */
 function parseAndValidateVaultBackup(rawText) {
   let parsed = null;
   try {
@@ -254,11 +251,6 @@ function parseAndValidateVaultBackup(rawText) {
   };
 }
 
-/**
- * Writes the validated JSON backup back into the signed-in user's Firestore vault.
- * Supports either merging campaigns into matching Game Systems or creating fresh
- * restored Game Systems for every system in the backup.
- */
 async function executeVaultBackupRestore(backupSummary, mode = "merge") {
   const uid = appState.user?.uid;
   if (!uid || !backupSummary?.raw?.systems) {
@@ -574,7 +566,13 @@ export function openUserSettingsModal(initialTab = null, onSettingsChanged = nul
       btn.addEventListener("click", () => {
         const chosenTheme = btn.getAttribute("data-pick-theme");
         setTheme(chosenTheme);
-        renderModal(`Switched theme to ${chosenTheme === "parchment" ? "Parchment (Light)" : "Stone (Dark)"}.`);
+        const label =
+          chosenTheme === "parchment"
+            ? "Parchment (Light)"
+            : chosenTheme === "simple"
+            ? "Simple UI (Focused)"
+            : "Stone (Dark)";
+        renderModal(`Switched theme to ${label}.`);
       });
     });
 
@@ -796,32 +794,45 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
         <div class="space-y-4">
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">
-              Visual Theme (Stone &amp; Parchment)
+              Visual Theme (Stone, Parchment &amp; Simple UI)
             </label>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button type="button" data-pick-theme="stone"
-                class="usettings-theme-pick p-3.5 rounded-xl border text-left transition flex items-center gap-3 ${
+                class="usettings-theme-pick p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
                   currentTheme === "stone"
                     ? "bg-slate-950/90 border-amber-400/70"
                     : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
                 }">
-                <span class="w-6 h-6 rounded-full bg-slate-800 border-2 border-amber-400/70 shrink-0"></span>
+                <span class="w-5 h-5 rounded-full bg-slate-800 border-2 border-amber-400/70 shrink-0 mt-0.5"></span>
                 <div>
                   <div class="text-xs sm:text-sm font-bold text-white">Stone (Dark)</div>
-                  <div class="text-[11px] text-slate-300">Carved slate panels &amp; warm gold accents</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Carved slate panels &amp; warm gold accents</div>
                 </div>
               </button>
 
               <button type="button" data-pick-theme="parchment"
-                class="usettings-theme-pick p-3.5 rounded-xl border text-left transition flex items-center gap-3 ${
+                class="usettings-theme-pick p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
                   currentTheme === "parchment"
                     ? "bg-slate-950/90 border-amber-400/70"
                     : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
                 }">
-                <span class="w-6 h-6 rounded-full bg-amber-100 border-2 border-amber-800/70 shrink-0"></span>
+                <span class="w-5 h-5 rounded-full bg-amber-100 border-2 border-amber-800/70 shrink-0 mt-0.5"></span>
                 <div>
                   <div class="text-xs sm:text-sm font-bold text-white">Parchment (Light)</div>
-                  <div class="text-[11px] text-slate-300">Sunlit oak tabletop &amp; stitched vellum</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Sunlit oak tabletop &amp; stitched vellum</div>
+                </div>
+              </button>
+
+              <button type="button" data-pick-theme="simple"
+                class="usettings-theme-pick p-3.5 rounded-xl border text-left transition flex items-start gap-3 ${
+                  currentTheme === "simple"
+                    ? "bg-slate-950/90 border-amber-400/70"
+                    : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
+                }">
+                <span class="w-5 h-5 rounded-full bg-neutral-950 border-2 border-red-700 shrink-0 mt-0.5"></span>
+                <div>
+                  <div class="text-xs sm:text-sm font-bold text-white">Simple UI (Focused)</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Clean obsidian borders &amp; crimson-gold accents</div>
                 </div>
               </button>
             </div>
@@ -894,7 +905,6 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
       }
       return `
         <div class="space-y-4">
-          <!-- GM Display Name -->
           <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2.5">
             <label class="block text-xs font-bold uppercase tracking-wider text-amber-200">
               GM / Player Display Name
@@ -914,7 +924,6 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
             </p>
           </div>
 
-          <!-- Download JSON Backup -->
           <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-xs font-bold text-white">Export Full Campaign Vault Backup (.JSON)</div>
@@ -929,7 +938,6 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
             </button>
           </div>
 
-          <!-- Upload / Restore JSON Backup -->
           <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
