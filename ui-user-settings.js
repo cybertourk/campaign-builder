@@ -1,9 +1,10 @@
 // ui-user-settings.js
 // Manages persistent User Settings & GM Profile preferences in RealmForge,
 // rendering a Centered Tabbed Modal for Campaign Muse & Prompts, Appearance &
-// Readability (Stone, Parchment & Simple UI + Table Text Size), Codex & PDF Export defaults,
-// and GM Account & Data (Display Name editor, JSON Backup download, JSON Backup
-// upload/restore with preview & merge options, and Sign Out).
+// Readability (Stone, Parchment & Simple UI Focused Layout + Table Text Size),
+// Codex & PDF Export defaults, and GM Account & Data (Display Name editor,
+// JSON Backup download, JSON Backup upload/restore with preview & merge options,
+// and Sign Out).
 
 import { appState, setState } from "./state.js";
 import { auth, db } from "./firebase-config.js";
@@ -434,7 +435,7 @@ export function openUserSettingsModal(initialTab = null, onSettingsChanged = nul
                   ${
                     isSignedIn
                       ? `Signed in as ${escapeHtml(appState.user.displayName)} (${escapeHtml(appState.user.email || "")})`
-                      : "Customize your visual theme and reading preferences."
+                      : "Customize your visual layout, theme, and reading preferences."
                   }
                 </p>
               </div>
@@ -570,9 +571,9 @@ export function openUserSettingsModal(initialTab = null, onSettingsChanged = nul
           chosenTheme === "parchment"
             ? "Parchment (Light)"
             : chosenTheme === "simple"
-            ? "Simple UI (Focused)"
+            ? "Simple UI (Focused Layout)"
             : "Stone (Dark)";
-        renderModal(`Switched theme to ${label}.`);
+        renderModal(`Switched to ${label}.`);
       });
     });
 
@@ -780,7 +781,7 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
             <div>
               <div class="text-xs font-bold text-white">Show Top Prompt Banner in Workspace</div>
               <p class="text-[11px] text-slate-400 mt-0.5">
-                Displays the next Campaign Muse prompt at the top of your campaign workspace (you can still launch prompts anytime from the sidebar).
+                Displays the next Campaign Muse prompt at the top of your campaign workspace (you can still launch prompts anytime).
               </p>
             </div>
             <input type="checkbox" id="usettings-toggle-banner" ${settings.showPromptBanner ? "checked" : ""}
@@ -794,7 +795,7 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
         <div class="space-y-4">
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">
-              Visual Theme (Stone, Parchment &amp; Simple UI)
+              Workspace Layout &amp; Visual Theme
             </label>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button type="button" data-pick-theme="stone"
@@ -806,7 +807,7 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
                 <span class="w-5 h-5 rounded-full bg-slate-800 border-2 border-amber-400/70 shrink-0 mt-0.5"></span>
                 <div>
                   <div class="text-xs sm:text-sm font-bold text-white">Stone (Dark)</div>
-                  <div class="text-[11px] text-slate-300 mt-0.5">Carved slate panels &amp; warm gold accents</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Full sidebar tome with carved slate frames</div>
                 </div>
               </button>
 
@@ -819,7 +820,7 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
                 <span class="w-5 h-5 rounded-full bg-amber-100 border-2 border-amber-800/70 shrink-0 mt-0.5"></span>
                 <div>
                   <div class="text-xs sm:text-sm font-bold text-white">Parchment (Light)</div>
-                  <div class="text-[11px] text-slate-300 mt-0.5">Sunlit oak tabletop &amp; stitched vellum</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Full sidebar tome on sunlit oak &amp; vellum</div>
                 </div>
               </button>
 
@@ -829,10 +830,10 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
                     ? "bg-slate-950/90 border-amber-400/70"
                     : "bg-slate-950/50 border-slate-800 hover:border-slate-700"
                 }">
-                <span class="w-5 h-5 rounded-full bg-neutral-950 border-2 border-red-700 shrink-0 mt-0.5"></span>
+                <span class="w-5 h-5 rounded-full bg-slate-900 border-2 border-sky-400/70 shrink-0 mt-0.5"></span>
                 <div>
                   <div class="text-xs sm:text-sm font-bold text-white">Simple UI (Focused)</div>
-                  <div class="text-[11px] text-slate-300 mt-0.5">Clean obsidian borders &amp; crimson-gold accents</div>
+                  <div class="text-[11px] text-slate-300 mt-0.5">Single centered sheet + slim right-edge icon dock</div>
                 </div>
               </button>
             </div>
