@@ -147,8 +147,8 @@ function getCalloutDefinitionsForView(state) {
       {
         key: "ws-stepper-override",
         selector: ".rpg-progression-stepper",
-        title: "Step Trail & Manual DM Override",
-        text: "Move step-by-step through sections here, or manually override a section's status (Auto / ✓ Ready / ! Incomplete) and leave yourself a reminder note for why you overrode it."
+        title: "Manual DM Override & Reminder Note",
+        text: "Manually override this section's readiness status (Auto / ✓ Ready / ! Incomplete) and leave yourself a reminder note for why you overrode it."
       },
       {
         key: "ws-user-settings",
