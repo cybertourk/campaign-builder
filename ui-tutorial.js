@@ -1,8 +1,7 @@
 // ui-tutorial.js
 // Renders a top-bar "i" (Info) button that illuminates each explained UI area
 // with a pulsing attention glow and a clickable corner "i" circle button.
-// Popups ONLY open when you click/tap a glowing box's "i" circle (never on mouseover),
-// and remain capped at 2 open popups on desktop (1 on mobile) so callouts never overlap.
+// Supports both the 2-column Campaign Tome sidebar and Simple UI's slim right-edge dock.
 
 import { appState } from "./state.js";
 import { applyThemeToImages } from "./theme-manager.js";
@@ -105,7 +104,7 @@ function getCalloutDefinitionsForView(state) {
     return [
       {
         key: "ws-readiness",
-        selector: "#session1-readiness-box",
+        selector: "#session1-readiness-box, #simple-readiness-toggle-btn",
         title: "Session 1 Readiness & Live Counts",
         text: "This is the Readiness area where your progress is tracked. Click any milestone to jump straight to that sheet, or view live counts once ready."
       },
@@ -141,9 +140,9 @@ function getCalloutDefinitionsForView(state) {
       },
       {
         key: "ws-chapters",
-        selector: "#campaign-chapters-nav",
-        title: "4-Phase Campaign Tome",
-        text: "Navigate your campaign in 4 progressive phases—from Phase I (The Spark & Story) through Phase IV (At the Table)."
+        selector: "#campaign-chapters-nav, #simple-right-dock",
+        title: "Campaign Chapters Navigation",
+        text: "Switch seamlessly between all 12 campaign chapters—via the 4-Phase Campaign Tome sidebar or Simple UI's slim right-edge icon dock."
       },
       {
         key: "ws-stepper-override",
@@ -155,7 +154,7 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-user-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Open User Settings to switch between Stone, Parchment, and Simple UI themes, change Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
+        text: "Open User Settings to switch between Stone, Parchment, and Simple UI Focused Layout, change Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
       },
       {
         key: "ws-main-sheet",
@@ -178,13 +177,13 @@ function getCalloutDefinitionsForView(state) {
         key: "camp-card",
         selector: ".campaign-card",
         title: "Open Campaign Tome",
-        text: "Click any campaign card to enter its 4-Phase Campaign Planner workspace."
+        text: "Click any campaign card to enter its Campaign Planner workspace."
       },
       {
         key: "camp-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Customize your Campaign Muse guide personality, switch between Stone, Parchment, and Simple UI themes, edit your GM name, or sign out."
+        text: "Customize your Campaign Muse guide personality, switch between Stone, Parchment, and Simple UI Focused Layout, edit your GM name, or sign out."
       }
     ];
   }
@@ -206,7 +205,7 @@ function getCalloutDefinitionsForView(state) {
       key: "sys-settings",
       selector: "#open-user-settings-btn",
       title: "User Settings & GM Profile",
-      text: "Open User Settings to switch Stone, Parchment, and Simple UI themes, customize your Campaign Muse personality, download or restore a JSON backup, or sign out."
+      text: "Open User Settings to switch Stone, Parchment, and Simple UI Focused Layout, customize your Campaign Muse personality, download or restore a JSON backup, or sign out."
     }
   ];
 }
