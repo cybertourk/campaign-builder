@@ -731,7 +731,6 @@ export function renderCampaignWorkspace(container, state) {
   const camp = state.activeCampaign;
   if (!sys || !camp) return;
 
-  const isSimpleUi = getTheme() === "simple";
   const resolvedChapters = getResolvedChapters(state);
 
   const jumpToChapterSection = (chapterId, sectionId = null) => {
@@ -844,247 +843,194 @@ export function renderCampaignWorkspace(container, state) {
     : `<div class="text-center py-16 text-slate-400 text-sm">Select a chapter to begin.</div>`;
 
   // ==========================================================================
-  // LAYOUT A: SIMPLE UI (FOCUSED SINGLE-SHEET + SLIM RIGHT-EDGE ICON DOCK)
+  // UNIFIED 2-COLUMN 4-PHASE CAMPAIGN TOME (STONE, PARCHMENT & SIMPLE UI)
   // ==========================================================================
-  if (isSimpleUi) {
-    container.innerHTML = `
-      <div class="max-w-5xl mx-auto">
-        <!-- Compact Top Breadcrumb Strip -->
-        <div class="flex items-center justify-between gap-2.5 mb-4 flex-wrap">
-          <nav class="flex items-center gap-1.5 text-xs text-slate-300 flex-wrap">
-            <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
-              Systems
-            </button>
-            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-            <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1">
-              <span>${escapeHtml(sys.name)}</span>
-            </button>
-            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-            <span class="rpg-slot-long px-2.5 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
-              ${escapeHtml(camp.title)}
-            </span>
-          </nav>
-        </div>
-
-        <!-- Guided Worldbuilding Prompt Banner -->
-        <div id="workspace-prompt-banner-slot"></div>
-
-        <!-- Single Centered Focused Workbook Sheet -->
-        <section id="chapter-main-pane" class="rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-8 min-h-[560px] flex flex-col">
-          ${fallbackWorkbookHtml}
-        </section>
-      </div>
-
-      <!-- Right-Edge Slim Chapter Icon Dock (Bottom Dock on Mobile, Hover Tooltips on Desktop) -->
-      <nav id="simple-right-dock" aria-label="Campaign Chapters">
-        ${resolvedChapters
-          .map((chap, idx) => {
-            const isSelected = chap.id === currentChapter.id;
-            const chapStatus = progressionStats.chapterStatusMap[chap.id] || "none";
-            return `
-              <button type="button" data-chapter-id="${chap.id}"
-                class="chapter-nav-btn simple-dock-item ${isSelected ? "active" : ""} ${
-              chapStatus === "ready" ? "completed" : ""
-            }">
-                <i data-lucide="${chap.dockIcon}" class="w-5 h-5"></i>
-                <span>${idx + 1}. ${escapeHtml(chap.label)}</span>
-              </button>
-            `;
-          })
-          .join("")}
+  container.innerHTML = `
+    <!-- Top Hierarchical Breadcrumb -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+      <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
+        <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
+          Game Systems
+        </button>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+        <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5">
+          <span>${escapeHtml(sys.name)}</span>
+          <span class="text-[10px] opacity-80">(${escapeHtml(getRulesetLabel(sys.templateType))})</span>
+        </button>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
+        <span class="rpg-slot-long px-3 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
+          ${escapeHtml(camp.title)}
+        </span>
       </nav>
-    `;
-  } else {
-    // ========================================================================
-    // LAYOUT B: FULL 2-COLUMN 4-PHASE CAMPAIGN TOME (NAVIGATION AT THE TOP!)
-    // ========================================================================
-    container.innerHTML = `
-      <!-- Top Hierarchical Breadcrumb -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
-        <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
-          <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
-            Game Systems
-          </button>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-          <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5">
-            <span>${escapeHtml(sys.name)}</span>
-            <span class="text-[10px] opacity-80">(${escapeHtml(getRulesetLabel(sys.templateType))})</span>
-          </button>
-          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-          <span class="rpg-slot-long px-3 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
-            ${escapeHtml(camp.title)}
-          </span>
-        </nav>
-      </div>
+    </div>
 
-      <!-- Guided Worldbuilding Prompt Banner -->
-      <div id="workspace-prompt-banner-slot"></div>
+    <!-- Guided Worldbuilding Prompt Banner -->
+    <div id="workspace-prompt-banner-slot"></div>
 
-      <!-- 2-Column Campaign Tome Layout -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <!-- Fixed Left Sidebar on Desktop: Navigation Starts Immediately at the Top -->
-        <aside id="campaign-tome-sidebar"
-          class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4">
-          <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
-                  Campaign Tome
-                </div>
-                <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                  ${escapeHtml(camp.title)}
-                </h2>
+    <!-- 2-Column Campaign Tome Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Fixed Left Sidebar on Desktop: Navigation Starts Immediately at the Top -->
+      <aside id="campaign-tome-sidebar"
+        class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4">
+        <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
+                Campaign Tome
               </div>
-
-              <button type="button" id="toggle-mobile-chapters-btn"
-                class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
-                <i data-lucide="menu" class="w-3.5 h-3.5"></i>
-                <span>Chapters</span>
-              </button>
+              <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
+                ${escapeHtml(camp.title)}
+              </h2>
             </div>
 
-            <div class="rpg-divider"></div>
-
-            <!-- 4-Phase Chapter List Starting Directly at the Top -->
-            <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
-              ${CAMPAIGN_PHASES.map((phase) => {
-                const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
-                return `
-                  <div class="space-y-1">
-                    <div class="px-2 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
-                      ${escapeHtml(phase.label)}
-                    </div>
-                    ${phaseChapters
-                      .map((chap) => {
-                        const idx = resolvedChapters.findIndex((c) => c.id === chap.id);
-                        const isSelected = chap.id === currentChapter.id;
-                        const chapStatus = progressionStats.chapterStatusMap[chap.id] || "none";
-                        const chapTooltip = progressionStats.chapterNoteMap[chap.id] || "";
-                        const sections = chap.sections || [];
-                        const activeSecId = activeSectionMap[chap.id] || sections[0]?.id;
-                        const count = state.entities.filter(
-                          (e) => e.type === chap.id || e.type === chap.label
-                        ).length;
-
-                        return `
-                          <div class="rpg-sidebar-group rounded-lg ${isSelected ? "bg-slate-950/75 border border-amber-500/30 pb-1.5 shadow-inner" : ""}">
-                            <button data-chapter-id="${chap.id}" ${chapTooltip ? `title="${escapeHtml(chapTooltip)}"` : ""} class="chapter-nav-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium transition ${
-                              isSelected
-                                ? "rpg-btn-primary text-amber-100 font-semibold"
-                                : "text-slate-300 hover:bg-slate-900/80 hover:text-amber-100"
-                            }">
-                              <span class="flex items-center gap-2 min-w-0">
-                                <span class="rpg-slot-small w-6 h-6 p-0.5 shrink-0">
-                                  <img src="${chap.rpgIcon}" data-parchment-src="${chap.parchmentIcon}" alt="" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
-                                </span>
-                                <span class="truncate">${idx + 1}. ${escapeHtml(chap.label)}</span>
-                              </span>
-                              <span class="flex items-center gap-1 shrink-0">
-                                ${
-                                  chapStatus === "incomplete"
-                                    ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-950/90 text-amber-200 border border-amber-500/70 font-bold" title="${escapeHtml(chapTooltip || "Marked Incomplete by DM")}">!</span>`
-                                    : chapStatus === "ready" && !isSelected
-                                    ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 font-bold" title="${escapeHtml(chapTooltip || "Ready")}">✓</span>`
-                                    : ""
-                                }
-                                ${
-                                  count > 0 && sections.length === 0
-                                    ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${
-                                        isSelected
-                                          ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
-                                          : "bg-slate-800 text-slate-400"
-                                      }">${count}</span>`
-                                    : ""
-                                }
-                                ${
-                                  sections.length > 0
-                                    ? `<i data-lucide="${isSelected ? "chevron-down" : "chevron-right"}" class="w-3.5 h-3.5 opacity-85"></i>`
-                                    : ""
-                                }
-                              </span>
-                            </button>
-
-                            ${
-                              isSelected && sections.length > 0
-                                ? `
-                                  <div class="mt-1.5 mx-1.5 pl-2 border-l border-amber-500/30 space-y-1">
-                                    ${sections
-                                      .map((sec) => {
-                                        const isSecActive = sec.id === activeSecId;
-                                        const secKey = `${chap.id}:${sec.id}`;
-                                        const isSecDone = Boolean(progressionStats.sectionDoneMap[secKey]);
-                                        const isSecIncomplete = Boolean(progressionStats.sectionIncompleteMap[secKey]);
-                                        const secOvNote = progressionStats.overridesMap?.[secKey]?.note || "";
-                                        let secCount = 0;
-                                        if (sec.id === "kingdoms") secCount = (settingDoc.kingdoms || []).length;
-                                        if (sec.id === "towns") secCount = (settingDoc.towns || []).length;
-                                        if (sec.id === "markets") secCount = (settingDoc.markets || []).length;
-                                        if (sec.id === "campaign-frame" && (plotDoc.frameName || plotDoc.framePitch)) secCount = 1;
-                                        if (sec.id === "adventures") secCount = (plotDoc.adventures || []).length;
-                                        if (sec.id === "encounter-tables") secCount = (encountersDoc.rows || []).length;
-                                        if (sec.id === "bestiary") secCount = (enemiesDoc.enemies || []).length;
-                                        if (sec.id === "deity-profiles") secCount = (deitiesDoc.deities || []).length;
-                                        if (sec.id === "faction-profiles") secCount = (factionsDoc.factions || []).length;
-                                        if (sec.id === "key-npcs") secCount = (npcDoc.keyNpcs || []).length;
-                                        if (sec.id === "minor-npcs") secCount = (npcDoc.minorNpcs || []).length;
-                                        if (sec.id === "general-items") secCount = (itemsDoc.items || []).length;
-                                        if (sec.id === "armor-list") secCount = (itemsDoc.armor || []).length;
-                                        if (sec.id === "weapon-list") secCount = (itemsDoc.weapons || []).length;
-                                        if (sec.id === "spell-list") secCount = (itemsDoc.spells || []).length;
-                                        if (sec.id === "party-roster") secCount = (charsDoc.characters || []).length;
-                                        if (sec.id === "session-entries") secCount = (sessionsDoc.sessions || []).length;
-
-                                        return `
-                                          <button type="button" data-chapter-id="${chap.id}" data-section-id="${sec.id}"
-                                            ${secOvNote ? `title="Reminder: ${escapeHtml(secOvNote)}"` : ""}
-                                            class="chapter-section-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md text-left text-[11px] transition ${
-                                              isSecActive
-                                                ? "rpg-slot-long text-amber-200 font-semibold"
-                                                : "text-slate-400 hover:text-amber-100 hover:bg-slate-900/70"
-                                            }">
-                                            <span class="flex items-center gap-1.5 min-w-0">
-                                              ${
-                                                isSecIncomplete
-                                                  ? `<span class="text-amber-300 font-bold text-[11px] shrink-0" title="Marked Incomplete">!</span>`
-                                                  : isSecDone
-                                                  ? `<span class="text-emerald-400 font-bold text-[10px] shrink-0">✓</span>`
-                                                  : `<i data-lucide="${sec.icon}" class="w-3.5 h-3.5 shrink-0 ${
-                                                      isSecActive ? "text-amber-300" : "text-slate-500"
-                                                    }"></i>`
-                                              }
-                                              <span class="truncate">${escapeHtml(sec.label)}</span>
-                                            </span>
-                                            ${
-                                              secCount > 0
-                                                ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-950/90 text-amber-200/90 border border-amber-500/30 shrink-0">${secCount}</span>`
-                                                : ""
-                                            }
-                                          </button>
-                                        `;
-                                      })
-                                      .join("")}
-                                  </div>
-                                `
-                                : ""
-                            }
-                          </div>
-                        `;
-                      })
-                      .join("")}
-                  </div>
-                `;
-              }).join("")}
-            </nav>
+            <button type="button" id="toggle-mobile-chapters-btn"
+              class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
+              <i data-lucide="menu" class="w-3.5 h-3.5"></i>
+              <span>Chapters</span>
+            </button>
           </div>
-        </aside>
 
-        <!-- Main Chapter Workbook Area -->
-        <section id="chapter-main-pane" class="lg:col-span-9 xl:col-span-9 rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-7 min-h-[540px] flex flex-col">
-          ${fallbackWorkbookHtml}
-        </section>
-      </div>
-    `;
-  }
+          <div class="rpg-divider"></div>
+
+          <!-- 4-Phase Chapter List Starting Directly at the Top -->
+          <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
+            ${CAMPAIGN_PHASES.map((phase) => {
+              const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
+              return `
+                <div class="space-y-1">
+                  <div class="px-2 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
+                    ${escapeHtml(phase.label)}
+                  </div>
+                  ${phaseChapters
+                    .map((chap) => {
+                      const idx = resolvedChapters.findIndex((c) => c.id === chap.id);
+                      const isSelected = chap.id === currentChapter.id;
+                      const chapStatus = progressionStats.chapterStatusMap[chap.id] || "none";
+                      const chapTooltip = progressionStats.chapterNoteMap[chap.id] || "";
+                      const sections = chap.sections || [];
+                      const activeSecId = activeSectionMap[chap.id] || sections[0]?.id;
+                      const count = state.entities.filter(
+                        (e) => e.type === chap.id || e.type === chap.label
+                      ).length;
+
+                      return `
+                        <div class="rpg-sidebar-group rounded-lg ${isSelected ? "bg-slate-950/75 border border-amber-500/30 pb-1.5 shadow-inner" : ""}">
+                          <button data-chapter-id="${chap.id}" ${chapTooltip ? `title="${escapeHtml(chapTooltip)}"` : ""} class="chapter-nav-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium transition ${
+                            isSelected
+                              ? "rpg-btn-primary text-amber-100 font-semibold"
+                              : "text-slate-300 hover:bg-slate-900/80 hover:text-amber-100"
+                          }">
+                            <span class="flex items-center gap-2 min-w-0">
+                              <span class="rpg-slot-small w-6 h-6 p-0.5 shrink-0">
+                                <img src="${chap.rpgIcon}" data-parchment-src="${chap.parchmentIcon}" alt="" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
+                              </span>
+                              <span class="truncate">${idx + 1}. ${escapeHtml(chap.label)}</span>
+                            </span>
+                            <span class="flex items-center gap-1 shrink-0">
+                              ${
+                                chapStatus === "incomplete"
+                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-950/90 text-amber-200 border border-amber-500/70 font-bold" title="${escapeHtml(chapTooltip || "Marked Incomplete by DM")}">!</span>`
+                                  : chapStatus === "ready" && !isSelected
+                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 font-bold" title="${escapeHtml(chapTooltip || "Ready")}">✓</span>`
+                                  : ""
+                              }
+                              ${
+                                count > 0 && sections.length === 0
+                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${
+                                      isSelected
+                                        ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
+                                        : "bg-slate-800 text-slate-400"
+                                    }">${count}</span>`
+                                  : ""
+                              }
+                              ${
+                                sections.length > 0
+                                  ? `<i data-lucide="${isSelected ? "chevron-down" : "chevron-right"}" class="w-3.5 h-3.5 opacity-85"></i>`
+                                  : ""
+                              }
+                            </span>
+                          </button>
+
+                          ${
+                            isSelected && sections.length > 0
+                              ? `
+                                <div class="mt-1.5 mx-1.5 pl-2 border-l border-amber-500/30 space-y-1">
+                                  ${sections
+                                    .map((sec) => {
+                                      const isSecActive = sec.id === activeSecId;
+                                      const secKey = `${chap.id}:${sec.id}`;
+                                      const isSecDone = Boolean(progressionStats.sectionDoneMap[secKey]);
+                                      const isSecIncomplete = Boolean(progressionStats.sectionIncompleteMap[secKey]);
+                                      const secOvNote = progressionStats.overridesMap?.[secKey]?.note || "";
+                                      let secCount = 0;
+                                      if (sec.id === "kingdoms") secCount = (settingDoc.kingdoms || []).length;
+                                      if (sec.id === "towns") secCount = (settingDoc.towns || []).length;
+                                      if (sec.id === "markets") secCount = (settingDoc.markets || []).length;
+                                      if (sec.id === "campaign-frame" && (plotDoc.frameName || plotDoc.framePitch)) secCount = 1;
+                                      if (sec.id === "adventures") secCount = (plotDoc.adventures || []).length;
+                                      if (sec.id === "encounter-tables") secCount = (encountersDoc.rows || []).length;
+                                      if (sec.id === "bestiary") secCount = (enemiesDoc.enemies || []).length;
+                                      if (sec.id === "deity-profiles") secCount = (deitiesDoc.deities || []).length;
+                                      if (sec.id === "faction-profiles") secCount = (factionsDoc.factions || []).length;
+                                      if (sec.id === "key-npcs") secCount = (npcDoc.keyNpcs || []).length;
+                                      if (sec.id === "minor-npcs") secCount = (npcDoc.minorNpcs || []).length;
+                                      if (sec.id === "general-items") secCount = (itemsDoc.items || []).length;
+                                      if (sec.id === "armor-list") secCount = (itemsDoc.armor || []).length;
+                                      if (sec.id === "weapon-list") secCount = (itemsDoc.weapons || []).length;
+                                      if (sec.id === "spell-list") secCount = (itemsDoc.spells || []).length;
+                                      if (sec.id === "party-roster") secCount = (charsDoc.characters || []).length;
+                                      if (sec.id === "session-entries") secCount = (sessionsDoc.sessions || []).length;
+
+                                      return `
+                                        <button type="button" data-chapter-id="${chap.id}" data-section-id="${sec.id}"
+                                          ${secOvNote ? `title="Reminder: ${escapeHtml(secOvNote)}"` : ""}
+                                          class="chapter-section-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md text-left text-[11px] transition ${
+                                            isSecActive
+                                              ? "rpg-slot-long text-amber-200 font-semibold"
+                                              : "text-slate-400 hover:text-amber-100 hover:bg-slate-900/70"
+                                          }">
+                                          <span class="flex items-center gap-1.5 min-w-0">
+                                            ${
+                                              isSecIncomplete
+                                                ? `<span class="text-amber-300 font-bold text-[11px] shrink-0" title="Marked Incomplete">!</span>`
+                                                : isSecDone
+                                                ? `<span class="text-emerald-400 font-bold text-[10px] shrink-0">✓</span>`
+                                                : `<i data-lucide="${sec.icon}" class="w-3.5 h-3.5 shrink-0 ${
+                                                    isSecActive ? "text-amber-300" : "text-slate-500"
+                                                  }"></i>`
+                                            }
+                                            <span class="truncate">${escapeHtml(sec.label)}</span>
+                                          </span>
+                                          ${
+                                            secCount > 0
+                                              ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-950/90 text-amber-200/90 border border-amber-500/30 shrink-0">${secCount}</span>`
+                                              : ""
+                                          }
+                                        </button>
+                                      `;
+                                    })
+                                    .join("")}
+                                </div>
+                              `
+                              : ""
+                          }
+                        </div>
+                      `;
+                    })
+                    .join("")}
+                </div>
+              `;
+            }).join("")}
+          </nav>
+        </div>
+      </aside>
+
+      <!-- Main Chapter Workbook Area -->
+      <section id="chapter-main-pane" class="lg:col-span-9 xl:col-span-9 rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-7 min-h-[540px] flex flex-col">
+        ${fallbackWorkbookHtml}
+      </section>
+    </div>
+  `;
 
   // Wire top breadcrumbs
   container.querySelector("#ws-to-systems")?.addEventListener("click", () => {
@@ -1192,8 +1138,6 @@ export function renderCampaignWorkspace(container, state) {
         0,
         currentSecList.findIndex((s) => s.id === currentSecId)
       );
-      const nextStepObj = currentSecList[activeStepIdx + 1] || null;
-      const nextChapterObj = resolvedChapters[currentChapterIndex + 1] || null;
       const activeSectionKey = `${currentChapter.id}:${currentSecObj.id}`;
       const activeOverride = progressionStats.overridesMap?.[activeSectionKey] || {
         status: "auto",
@@ -1213,61 +1157,10 @@ export function renderCampaignWorkspace(container, state) {
           : `<span class="rpg-override-pill">Auto: Not Started</span>`;
 
       const stepperBar = document.createElement("div");
-      stepperBar.className = "rpg-progression-stepper mb-5 space-y-3";
+      stepperBar.className = "rpg-progression-stepper mb-5";
       stepperBar.innerHTML = `
-        ${
-          isSimpleUi && currentSecList.length > 1
-            ? `
-              <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  ${currentSecList
-                    .map((sec, sIdx) => {
-                      const sKey = `${currentChapter.id}:${sec.id}`;
-                      const isCur = sec.id === currentSecId;
-                      const isDone = Boolean(progressionStats.sectionDoneMap[sKey]);
-                      const isInc = Boolean(progressionStats.sectionIncompleteMap[sKey]);
-                      return `
-                        <button type="button" data-step-sec-id="${sec.id}"
-                          class="workspace-step-pill rpg-step-pill ${
-                            isCur ? "is-current" : isInc ? "is-incomplete" : isDone ? "is-done" : ""
-                          }">
-                          <span class="rpg-step-num">${isInc ? "!" : isDone ? "✓" : sIdx + 1}</span>
-                          <span>${escapeHtml(sec.label)}</span>
-                        </button>
-                        ${
-                          sIdx < currentSecList.length - 1
-                            ? `<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600 shrink-0"></i>`
-                            : ""
-                        }
-                      `;
-                    })
-                    .join("")}
-                </div>
-
-                <div class="flex items-center gap-2 shrink-0 self-end xl:self-auto">
-                  ${
-                    nextStepObj
-                      ? `<button type="button" id="workspace-next-step-btn"
-                          class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
-                          <span>Next: ${escapeHtml(nextStepObj.label)}</span>
-                          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                        </button>`
-                      : nextChapterObj
-                      ? `<button type="button" id="workspace-next-chapter-btn"
-                          class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5">
-                          <span>Next Chapter: ${escapeHtml(nextChapterObj.label)}</span>
-                          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                        </button>`
-                      : ""
-                  }
-                </div>
-              </div>
-            `
-            : ""
-        }
-
         <!-- DM Section Readiness Override & Optional Reminder Note -->
-        <div class="${isSimpleUi && currentSecList.length > 1 ? "pt-2.5 border-t border-slate-800/80" : ""} flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2 flex-wrap">
             ${statusBadgeHtml}
             <div class="inline-flex items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 text-[11px]">
