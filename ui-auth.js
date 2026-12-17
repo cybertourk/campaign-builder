@@ -19,26 +19,26 @@ export function renderAuthView(container, state) {
   const currentTheme = getTheme();
 
   container.innerHTML = `
-    <div class="max-w-6xl mx-auto mt-2 sm:mt-6 pb-8">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+    <div class="w-full max-w-[1680px] mx-auto mt-1 sm:mt-2 pb-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
         <!-- Left Column: Welcome Overview, Core Features & Live Theme Preview -->
-        <section class="lg:col-span-7 space-y-5">
+        <section class="lg:col-span-8 xl:col-span-9 space-y-4">
           <!-- Hero Welcome Card -->
-          <div class="rpg-panel-ornate rounded-2xl p-6 sm:p-8 space-y-4">
+          <div class="rpg-panel-ornate rounded-2xl p-5 sm:p-6 space-y-3.5">
             <div class="flex items-start gap-4">
-              <div class="rpg-slot-big w-16 h-16 p-2 shrink-0 hidden sm:inline-flex">
+              <div class="rpg-slot-big w-14 h-14 p-1.5 shrink-0 hidden sm:inline-flex">
                 <img src="./GUI_Fantasy_RPG_Kit/papyrus-icon.png"
                      data-parchment-src="./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png"
-                     alt="RealmForge" class="w-10 h-10 object-contain drop-shadow" onerror="this.style.display='none'" />
+                     alt="RealmForge" class="w-9 h-9 object-contain drop-shadow" onerror="this.style.display='none'" />
               </div>
-              <div class="min-w-0 space-y-2">
+              <div class="min-w-0 space-y-1.5">
                 <span class="rpg-slot-long inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full">
                   Welcome to RealmForge
                 </span>
-                <h1 class="font-rpg-display text-2xl sm:text-3xl font-extrabold text-amber-100 leading-tight">
+                <h1 class="font-rpg-display text-xl sm:text-2xl xl:text-3xl font-extrabold text-amber-100 leading-tight">
                   Your All-in-One Tabletop RPG Campaign Planner
                 </h1>
-                <p class="text-slate-300 text-sm leading-relaxed">
+                <p class="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-4xl">
                   RealmForge keeps your worlds, characters, factions, monsters, session logs, and combat notes in one organized cloud vault. Whether you run <strong>D&amp;D 5e</strong>, <strong>Pathfinder 1e</strong>, <strong>Daggerheart</strong>, or your own <strong>System-Agnostic</strong> homebrew, everything stays connected and table-ready.
                 </p>
               </div>
@@ -46,17 +46,17 @@ export function renderAuthView(container, state) {
 
             <div class="rpg-divider"></div>
 
-            <!-- Basic Functions Overview Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
+            <!-- Basic Functions Overview Grid (4-across on widescreen PC) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1.5">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="layers" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>4-Phase Campaign Tome</span>
                 </div>
-                <p class="text-xs text-slate-300 leading-relaxed">
+                <p class="text-[11px] text-slate-300 leading-snug">
                   Organize every detail of your campaign into four clear prep phases so you never lose track of a note at the table:
                 </p>
-                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                <ul class="text-[11px] text-slate-300 space-y-0.5 pl-4 list-disc">
                   <li><strong>Phase I • Story:</strong> Premise, central conflict, quests &amp; party hero sheets.</li>
                   <li><strong>Phase II • Cast:</strong> Major/local NPCs, factions, rivals &amp; monster statblocks.</li>
                   <li><strong>Phase III • World:</strong> Atlas maps, kingdoms, towns, shops, deities &amp; treasures.</li>
@@ -64,15 +64,15 @@ export function renderAuthView(container, state) {
                 </ul>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
+              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1.5">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="sparkles" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>Campaign Muse Prompts</span>
                 </div>
-                <p class="text-xs text-slate-300 leading-relaxed">
+                <p class="text-[11px] text-slate-300 leading-snug">
                   Beat writer's block with a guided worldbuilding interview that builds your campaign one question at a time.
                 </p>
-                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                <ul class="text-[11px] text-slate-300 space-y-0.5 pl-4 list-disc">
                   <li><strong>2 Prep Paths:</strong> Start with <em>Session 1 First</em> or <em>Big Picture First</em>.</li>
                   <li><strong>3 Guide Personas:</strong> Enthusiastic Fan, Grand Archivist, or Fireside Bard.</li>
                   <li><strong>Auto-Filed Answers:</strong> Responses save straight into the matching chapter sheet.</li>
@@ -80,15 +80,15 @@ export function renderAuthView(container, state) {
                 </ul>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
+              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1.5">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="book-marked" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>Smart Codex &amp; Bookmarks</span>
                 </div>
-                <p class="text-xs text-slate-300 leading-relaxed">
+                <p class="text-[11px] text-slate-300 leading-snug">
                   Connect your entire campaign like a living wiki and track every loose thread with zero manual cross-referencing.
                 </p>
-                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                <ul class="text-[11px] text-slate-300 space-y-0.5 pl-4 list-disc">
                   <li><strong>Highlight &amp; Define:</strong> Right-click any name to add it to your Codex.</li>
                   <li><strong>Auto-Linking:</strong> Defined terms link automatically with full backlink dossiers.</li>
                   <li><strong>Field Bookmarks:</strong> Press <kbd class="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[10px]">Alt+B</kbd> in any text box to drop a To-Do reminder.</li>
@@ -96,15 +96,15 @@ export function renderAuthView(container, state) {
                 </ul>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
+              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1.5">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="file-down" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>PDF Tome &amp; JSON Backups</span>
                 </div>
-                <p class="text-xs text-slate-300 leading-relaxed">
+                <p class="text-[11px] text-slate-300 leading-snug">
                   Keep your campaign readable, shareable, and permanently backed up outside the browser whenever you want.
                 </p>
-                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                <ul class="text-[11px] text-slate-300 space-y-0.5 pl-4 list-disc">
                   <li><strong>Read-Only Tome:</strong> View all populated chapters in a clean book format.</li>
                   <li><strong>Direct PDF Export:</strong> Download a formatted multi-page PDF with optional maps.</li>
                   <li><strong>JSON Vault Backup:</strong> Export every system, campaign &amp; chapter to one file.</li>
@@ -114,7 +114,7 @@ export function renderAuthView(container, state) {
             </div>
 
             <!-- Built-In Ruleset Support Strip -->
-            <div class="p-3.5 rounded-xl bg-slate-950/55 border border-slate-800 space-y-2">
+            <div class="p-3 rounded-xl bg-slate-950/55 border border-slate-800 space-y-1.5">
               <div class="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                 <i data-lucide="shield" class="w-3.5 h-3.5"></i>
                 <span>Built-In Ruleset Support</span>
@@ -141,7 +141,7 @@ export function renderAuthView(container, state) {
           </div>
 
           <!-- Interactive UI Style Preview Card -->
-          <div class="rpg-panel rounded-2xl p-5 sm:p-6 space-y-3.5">
+          <div class="rpg-panel rounded-2xl p-4 sm:p-5 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <div class="flex items-center gap-2">
                 <i data-lucide="palette" class="w-4 h-4 text-amber-300 shrink-0"></i>
@@ -156,7 +156,7 @@ export function renderAuthView(container, state) {
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <button type="button" data-welcome-theme="stone"
-                class="welcome-theme-btn p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                class="welcome-theme-btn p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 ${
                   currentTheme === "stone"
                     ? "bg-slate-950/90 border-amber-400/75"
                     : "bg-slate-950/45 border-slate-800 hover:border-slate-700"
@@ -169,7 +169,7 @@ export function renderAuthView(container, state) {
               </button>
 
               <button type="button" data-welcome-theme="parchment"
-                class="welcome-theme-btn p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                class="welcome-theme-btn p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 ${
                   currentTheme === "parchment"
                     ? "bg-slate-950/90 border-amber-400/75"
                     : "bg-slate-950/45 border-slate-800 hover:border-slate-700"
@@ -182,7 +182,7 @@ export function renderAuthView(container, state) {
               </button>
 
               <button type="button" data-welcome-theme="simple"
-                class="welcome-theme-btn p-3 rounded-xl border text-left transition flex items-start gap-2.5 ${
+                class="welcome-theme-btn p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 ${
                   currentTheme === "simple"
                     ? "bg-slate-950/90 border-amber-400/75"
                     : "bg-slate-950/45 border-slate-800 hover:border-slate-700"
@@ -194,12 +194,12 @@ export function renderAuthView(container, state) {
                 </div>
               </button>
             </div>
-
-            <p class="text-[11px] text-slate-400 leading-relaxed">
-              Click any option above to preview how RealmForge looks right now. Once you sign in, you can switch between <strong>Stone</strong>, <strong>Parchment</strong>, and <strong>Simple UI</strong> (plus text size and prompt preferences) anytime in the top-right <strong>User Settings</strong> menu.
-            </p>
           </div>
         </section>
+
+        <!-- Right Column: Sign In / Create Account Vault Card -->
+        <aside class="lg:col-span-4 xl:col-span-3">
+          <div class="rpg-panel-ornate rounded-2xl p-5 sm:p-6">
 
         <!-- Right Column: Sign In / Create Account Vault Card -->
         <aside class="lg:col-span-5">
