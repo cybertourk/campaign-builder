@@ -2453,13 +2453,13 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-start gap-3.5 sm:gap-4 mb-4">
-            <div class="flex sm:flex-col items-center gap-2 shrink-0">
-              <div class="rpg-muse-token w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden">
+            <div class="flex sm:flex-col items-center gap-2 shrink-0 sm:-ml-28 sm:mr-1 sm:z-20">
+              <div class="rpg-muse-token is-modal-hero w-32 h-32 sm:w-48 sm:h-48 rounded-full overflow-hidden">
                 <img src="${persona.tokenImg}" alt="${escapeHtml(persona.name)}"
                      class="w-full h-full object-cover"
                      onerror="this.src='${persona.rpgIcon}'" />
               </div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-200 sm:text-center max-w-[90px] leading-tight">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-200 sm:text-center max-w-[140px] leading-tight">
                 ${escapeHtml(persona.badge)}
               </span>
             </div>
