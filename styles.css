@@ -5,7 +5,7 @@ a clean, distraction-free Simple UI mode using the exact same 2-column layout
 without ornate UI graphics, widescreen PC ergonomics, inner sheet sub-tabs,
 auto-grow inputs, Print/PDF export, Smart Codex Linking, scannable sectional
 cards, Section Info ("i") glow, Field Bookmarks, User Settings preferences,
-and fixed top & left navigation.
+fixed top & left navigation, and Campaign Muse portrait tokens & speech bubbles.
 ============================================================================ */
 
 /* 1. Typography & Theme Tokens
@@ -1888,4 +1888,86 @@ color: #ffffff !important;
 
 html[data-theme="parchment"] .rpg-settings-tab.is-active * {
 color: #ffffff !important;
+}
+
+/* 19. Campaign Muse Portrait Token & Speech Bubble
+---------------------------------------------------------------------------- */
+.rpg-muse-token {
+border: 2px solid rgba(251, 191, 36, 0.72);
+background: rgba(15, 23, 42, 0.9);
+box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.rpg-muse-bubble {
+position: relative;
+background: rgba(15, 23, 42, 0.82);
+border: 1px solid rgba(251, 191, 36, 0.35);
+border-radius: 0.95rem;
+padding: 0.7rem 0.95rem;
+}
+
+.rpg-muse-bubble.is-modal {
+padding: 0.95rem 1.15rem;
+}
+
+.rpg-muse-bubble::before,
+.rpg-muse-bubble::after {
+content: "";
+position: absolute;
+left: -8px;
+top: 1.15rem;
+width: 0;
+height: 0;
+border-style: solid;
+border-width: 7px 8px 7px 0;
+border-color: transparent rgba(251, 191, 36, 0.35) transparent transparent;
+}
+
+.rpg-muse-bubble::after {
+left: -6.5px;
+border-right-color: rgba(15, 23, 42, 0.92);
+}
+
+@media (max-width: 639px) {
+.rpg-muse-bubble.is-modal::before,
+.rpg-muse-bubble.is-modal::after {
+left: 1.75rem;
+top: -8px;
+border-width: 0 7px 8px 7px;
+border-color: transparent transparent rgba(251, 191, 36, 0.35) transparent;
+}
+.rpg-muse-bubble.is-modal::after {
+top: -6.5px;
+border-bottom-color: rgba(15, 23, 42, 0.92);
+}
+}
+
+html[data-theme="parchment"] .rpg-muse-token {
+border-color: #8b261d !important;
+background: #f5e6c8 !important;
+box-shadow: 0 4px 12px rgba(74, 44, 18, 0.25) !important;
+}
+
+html[data-theme="parchment"] .rpg-muse-bubble {
+background: #fffdf8 !important;
+border-color: rgba(139, 38, 29, 0.45) !important;
+}
+
+html[data-theme="parchment"] .rpg-muse-bubble::before {
+border-right-color: rgba(139, 38, 29, 0.45) !important;
+}
+
+html[data-theme="parchment"] .rpg-muse-bubble::after {
+border-right-color: #fffdf8 !important;
+}
+
+@media (max-width: 639px) {
+html[data-theme="parchment"] .rpg-muse-bubble.is-modal::before {
+border-right-color: transparent !important;
+border-bottom-color: rgba(139, 38, 29, 0.45) !important;
+}
+html[data-theme="parchment"] .rpg-muse-bubble.is-modal::after {
+border-right-color: transparent !important;
+border-bottom-color: #fffdf8 !important;
+}
 }
