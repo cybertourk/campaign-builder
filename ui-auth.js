@@ -114,29 +114,11 @@ export function renderAuthView(container, state) {
             </div>
 
             <!-- Built-In Ruleset Support Strip -->
-            <div class="p-3 rounded-xl bg-slate-950/55 border border-slate-800 space-y-1.5">
-              <div class="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <i data-lucide="shield" class="w-3.5 h-3.5"></i>
-                <span>Built-In Ruleset Support</span>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
-                  <div class="font-bold text-white">D&amp;D 5e</div>
-                  <div class="text-slate-400 text-[10px]">Auto-calc skills, spells, XP &amp; statblocks</div>
-                </div>
-                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
-                  <div class="font-bold text-white">Pathfinder 1e</div>
-                  <div class="text-slate-400 text-[10px]">Touch/FF AC, CMB/CMD, 35 skills &amp; APL/CR</div>
-                </div>
-                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
-                  <div class="font-bold text-white">Daggerheart</div>
-                  <div class="text-slate-400 text-[10px]">Frames, Clocks, Hope/Fear &amp; Battle Points</div>
-                </div>
-                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
-                  <div class="font-bold text-white">System-Agnostic</div>
-                  <div class="text-slate-400 text-[10px]">Flexible core for any homebrew TTRPG</div>
-                </div>
-              </div>
+            <div class="p-3 rounded-xl bg-slate-950/55 border border-slate-800 flex items-center gap-2 text-xs text-slate-300">
+              <i data-lucide="shield" class="w-4 h-4 text-amber-300 shrink-0"></i>
+              <span>
+                <strong class="text-amber-200">Flexible Rulesets:</strong> RealmForge supports several game systems as well as a system-agnostic option for any homebrew TTRPG.
+              </span>
             </div>
           </div>
 
@@ -200,10 +182,6 @@ export function renderAuthView(container, state) {
         <!-- Right Column: Sign In / Create Account Vault Card -->
         <aside class="lg:col-span-4 xl:col-span-3">
           <div class="rpg-panel-ornate rounded-2xl p-5 sm:p-6">
-
-        <!-- Right Column: Sign In / Create Account Vault Card -->
-        <aside class="lg:col-span-5">
-          <div class="rpg-panel-ornate rounded-2xl p-6 sm:p-8">
             <div class="text-center mb-4">
               <div class="rpg-slot-big w-14 h-14 mx-auto mb-3 p-2">
                 <img src="./GUI_Fantasy_RPG_Kit/key-icon.png"
