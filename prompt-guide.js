@@ -28,6 +28,7 @@ export const GUIDE_PERSONALITIES = {
     badge: "Enthusiastic Fan",
     rpgIcon: "./GUI_Fantasy_RPG_Kit/star-icon.png",
     parchmentIcon: "./Parchwood_UI_Kit/341-sun-ray.png",
+    tokenImg: "./RF Prompt Fan-Token.png",
     introQuote:
       "Okay, I have been dying to hear about this world! Don't worry about organizing anything—just tell me what's cool and I'll jot it right into your campaign tome!",
     savedToast: "Ooh, that's awesome! Saved straight to your tome—ready for the next one?"
@@ -39,6 +40,7 @@ export const GUIDE_PERSONALITIES = {
     badge: "Royal Archivist",
     rpgIcon: "./GUI_Fantasy_RPG_Kit/papyrus-icon.png",
     parchmentIcon: "./Parchwood_UI_Kit/171-parchment-experience-medallion-with-ochre-open-book-silhouette.png",
+    tokenImg: "./RF Prompt Archivist-Token.png",
     introQuote:
       "Greetings, Chronicler. Let us record the foundational truths of your realm one entry at a time so future ages remember how this story began.",
     savedToast: "Recorded cleanly in the archives. Shall we examine the next entry?"
@@ -50,6 +52,7 @@ export const GUIDE_PERSONALITIES = {
     badge: "Fireside Bard",
     rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
     parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
+    tokenImg: "./RF Prompt Bard-Token.png",
     introQuote:
       "Pull up a chair by the hearth! Every legendary ballad starts with a spark—answer whichever questions catch your fancy and we'll weave the tale together.",
     savedToast: "Now THAT is worth a verse! Saved to your notes—what happens next?"
@@ -2265,11 +2268,13 @@ export function renderWorkspacePromptBanner(bannerSlot, state, onJumpToChapter) 
   bannerSlot.innerHTML = `
     <div class="rpg-panel rounded-xl p-3.5 sm:p-4 mb-5">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div class="flex items-start gap-3 min-w-0">
-          <div class="rpg-slot-medium w-10 h-10 p-1.5 shrink-0 mt-0.5">
-            <img src="${persona.rpgIcon}" data-parchment-src="${persona.parchmentIcon}" alt="" class="w-6 h-6 object-contain" onerror="this.style.display='none'" />
+        <div class="flex items-center gap-3.5 min-w-0 flex-1">
+          <div class="rpg-muse-token w-12 h-12 sm:w-14 sm:h-14 rounded-full shrink-0 overflow-hidden">
+            <img src="${persona.tokenImg}" alt="${escapeHtml(persona.name)}"
+                 class="w-full h-full object-cover"
+                 onerror="this.src='${persona.rpgIcon}'" />
           </div>
-          <div class="min-w-0 flex-1">
+          <div class="rpg-muse-bubble min-w-0 flex-1">
             <div class="flex items-center gap-2 flex-wrap mb-1">
               <span class="rpg-slot-long text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">
                 ${escapeHtml(persona.badge)} • ${roundBadgeText}
@@ -2447,10 +2452,22 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
             </div>
           </div>
 
-          <div class="bg-slate-950/75 border border-amber-500/30 rounded-xl p-3.5 sm:p-4 mb-4">
-            <p class="text-sm sm:text-base text-amber-50 font-medium leading-relaxed">
-              "${escapeHtml(questionText)}"
-            </p>
+          <div class="flex flex-col sm:flex-row sm:items-start gap-3.5 sm:gap-4 mb-4">
+            <div class="flex sm:flex-col items-center gap-2 shrink-0">
+              <div class="rpg-muse-token w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden">
+                <img src="${persona.tokenImg}" alt="${escapeHtml(persona.name)}"
+                     class="w-full h-full object-cover"
+                     onerror="this.src='${persona.rpgIcon}'" />
+              </div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-200 sm:text-center max-w-[90px] leading-tight">
+                ${escapeHtml(persona.badge)}
+              </span>
+            </div>
+            <div class="rpg-muse-bubble is-modal flex-1 min-w-0">
+              <p class="text-sm sm:text-base text-amber-50 font-medium leading-relaxed">
+                "${escapeHtml(questionText)}"
+              </p>
+            </div>
           </div>
 
           <div class="space-y-3.5">
