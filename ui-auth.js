@@ -48,44 +48,94 @@ export function renderAuthView(container, state) {
 
             <!-- Basic Functions Overview Grid -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1">
+              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="layers" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>4-Phase Campaign Tome</span>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Organize your entire campaign across <strong>Story &amp; Arcs</strong>, <strong>Cast &amp; Factions</strong>, <strong>The Living World</strong>, and <strong>At the Table</strong> tools.
+                  Organize every detail of your campaign into four clear prep phases so you never lose track of a note at the table:
                 </p>
+                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                  <li><strong>Phase I • Story:</strong> Premise, central conflict, quests &amp; party hero sheets.</li>
+                  <li><strong>Phase II • Cast:</strong> Major/local NPCs, factions, rivals &amp; monster statblocks.</li>
+                  <li><strong>Phase III • World:</strong> Atlas maps, kingdoms, towns, shops, deities &amp; treasures.</li>
+                  <li><strong>Phase IV • Table:</strong> Session logs, initiative/spotlight board &amp; travel tables.</li>
+                </ul>
               </div>
 
-              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1">
+              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="sparkles" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>Campaign Muse Prompts</span>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Beat writer's block with guided worldbuilding interviews that auto-save your answers straight into your campaign chapters.
+                  Beat writer's block with a guided worldbuilding interview that builds your campaign one question at a time.
                 </p>
+                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                  <li><strong>2 Prep Paths:</strong> Start with <em>Session 1 First</em> or <em>Big Picture First</em>.</li>
+                  <li><strong>3 Guide Personas:</strong> Enthusiastic Fan, Grand Archivist, or Fireside Bard.</li>
+                  <li><strong>Auto-Filed Answers:</strong> Responses save straight into the matching chapter sheet.</li>
+                  <li><strong>Idea Sparks:</strong> Click for instant inspiration whenever you're stuck.</li>
+                </ul>
               </div>
 
-              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1">
+              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="book-marked" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>Smart Codex &amp; Bookmarks</span>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Highlight any name to define and link it across your notes, or drop field bookmarks inside any text box as a campaign To-Do list.
+                  Connect your entire campaign like a living wiki and track every loose thread with zero manual cross-referencing.
                 </p>
+                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                  <li><strong>Highlight &amp; Define:</strong> Right-click any name to add it to your Codex.</li>
+                  <li><strong>Auto-Linking:</strong> Defined terms link automatically with full backlink dossiers.</li>
+                  <li><strong>Field Bookmarks:</strong> Press <kbd class="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[10px]">Alt+B</kbd> in any text box to drop a To-Do reminder.</li>
+                  <li><strong>GM Tools Hub:</strong> Live star badge tracks bookmarks, goals &amp; flagged sections.</li>
+                </ul>
               </div>
 
-              <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-1">
+              <div class="p-4 rounded-xl bg-slate-950/65 border border-slate-800 space-y-2">
                 <div class="flex items-center gap-2 text-amber-200 text-xs font-bold uppercase tracking-wider">
                   <i data-lucide="file-down" class="w-4 h-4 text-amber-300 shrink-0"></i>
                   <span>PDF Tome &amp; JSON Backups</span>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  View your campaign as a read-only book, export a formatted multi-page PDF, and download or restore full JSON backups anytime.
+                  Keep your campaign readable, shareable, and permanently backed up outside the browser whenever you want.
                 </p>
+                <ul class="text-[11px] text-slate-300 space-y-1 pl-4 list-disc">
+                  <li><strong>Read-Only Tome:</strong> View all populated chapters in a clean book format.</li>
+                  <li><strong>Direct PDF Export:</strong> Download a formatted multi-page PDF with optional maps.</li>
+                  <li><strong>JSON Vault Backup:</strong> Export every system, campaign &amp; chapter to one file.</li>
+                  <li><strong>Safe Restore:</strong> Upload backups to merge or restore separate copies anytime.</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Built-In Ruleset Support Strip -->
+            <div class="p-3.5 rounded-xl bg-slate-950/55 border border-slate-800 space-y-2">
+              <div class="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                <span>Built-In Ruleset Support</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
+                  <div class="font-bold text-white">D&amp;D 5e</div>
+                  <div class="text-slate-400 text-[10px]">Auto-calc skills, spells, XP &amp; statblocks</div>
+                </div>
+                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
+                  <div class="font-bold text-white">Pathfinder 1e</div>
+                  <div class="text-slate-400 text-[10px]">Touch/FF AC, CMB/CMD, 35 skills &amp; APL/CR</div>
+                </div>
+                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
+                  <div class="font-bold text-white">Daggerheart</div>
+                  <div class="text-slate-400 text-[10px]">Frames, Clocks, Hope/Fear &amp; Battle Points</div>
+                </div>
+                <div class="p-2 rounded-lg bg-slate-900/75 border border-slate-800">
+                  <div class="font-bold text-white">System-Agnostic</div>
+                  <div class="text-slate-400 text-[10px]">Flexible core for any homebrew TTRPG</div>
+                </div>
               </div>
             </div>
           </div>
