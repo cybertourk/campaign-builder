@@ -2361,7 +2361,19 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
         : null;
 
     modal.innerHTML = `
-      <div class="rpg-panel-ornate rounded-2xl max-w-2xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
+      <div class="rpg-panel-ornate relative rounded-2xl max-w-2xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
+        <!-- Floating Hero Portrait (Desktop: hangs half-on/half-off left edge, unclipped by scroll) -->
+        <div class="hidden sm:flex flex-col items-center gap-1.5 absolute -left-24 top-28 z-30 pointer-events-none select-none">
+          <div class="rpg-muse-token is-modal-hero w-44 h-44 rounded-full overflow-hidden">
+            <img src="${persona.tokenImg}" alt="${escapeHtml(persona.name)}"
+                 class="w-full h-full object-cover"
+                 onerror="this.src='${persona.rpgIcon}'" />
+          </div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-200 text-center bg-slate-950/90 border border-amber-400/50 px-2.5 py-0.5 rounded-full shadow-lg">
+            ${escapeHtml(persona.badge)}
+          </span>
+        </div>
+
         <!-- Pinned Top Modal Header -->
         <div class="shrink-0">
           <div class="flex items-center justify-between gap-3 mb-2">
@@ -2430,7 +2442,7 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
         </div>
 
         <!-- Inner Scrollable Question & Answer Area -->
-        <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1">
+        <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 sm:pl-20">
           ${
             toastMessage
               ? `<div class="mb-4 p-3 rounded-xl bg-emerald-950/75 border border-emerald-600/50 text-emerald-200 text-xs flex items-center gap-2">
@@ -2453,13 +2465,14 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-start gap-3.5 sm:gap-4 mb-4">
-            <div class="flex sm:flex-col items-center gap-2 shrink-0 sm:-ml-28 sm:mr-1 sm:z-20">
-              <div class="rpg-muse-token is-modal-hero w-32 h-32 sm:w-48 sm:h-48 rounded-full overflow-hidden">
+            <!-- Mobile-only inline portrait -->
+            <div class="flex sm:hidden items-center gap-2.5 shrink-0">
+              <div class="rpg-muse-token is-modal-hero w-20 h-20 rounded-full overflow-hidden">
                 <img src="${persona.tokenImg}" alt="${escapeHtml(persona.name)}"
                      class="w-full h-full object-cover"
                      onerror="this.src='${persona.rpgIcon}'" />
               </div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-200 sm:text-center max-w-[140px] leading-tight">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-200 leading-tight">
                 ${escapeHtml(persona.badge)}
               </span>
             </div>
