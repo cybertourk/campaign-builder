@@ -5,13 +5,16 @@
 // scannable sectional reading cards, universal field bookmarks, and the 3-tier UI views.
 
 import { appState, subscribe } from "./state.js";
-import { initAuthListener } from "./firebase-manager.js";
+import {
+  initAuthListener,
+  registerPreferencesHydrateCallback
+} from "./firebase-manager.js";
 import { renderAuthView, renderHeaderAuth } from "./ui-auth.js";
 import { renderSystemsView, renderCampaignsView } from "./ui-systems.js";
 import { renderCampaignWorkspace } from "./ui-campaign.js";
-import { initTheme, applyThemeToImages } from "./theme-manager.js";
-import { initGuideSettings } from "./prompt-guide.js";
-import { initUserSettings } from "./ui-user-settings.js";
+import { initTheme, setTheme, applyThemeToImages } from "./theme-manager.js";
+import { initGuideSettings, saveGuideSettings } from "./prompt-guide.js";
+import { initUserSettings, updateUserSettings } from "./ui-user-settings.js";
 import { renderHeaderInfoButton, syncTutorialOverlays } from "./ui-tutorial.js";
 import {
   initCodexLinker,
@@ -407,6 +410,44 @@ initGuideSettings();
 initUserSettings();
 initCodexLinker();
 initBookmarkSystem();
+
+// Hydrate UI & Campaign Muse preferences from Cloud Firestore on sign-in
+registerPreferencesHydrateCallback((prefs) => {
+  if (!prefs || typeof prefs !== "object") return;
+
+  if (prefs.theme === "stone" || prefs.theme === "parchment" || prefs.theme === "simple") {
+    setTheme(prefs.theme, { skipCloudSync: true });
+  }
+
+  const userUpdates = {};
+  if (typeof prefs.showPromptBanner === "boolean") {
+    userUpdates.showPromptBanner = prefs.showPromptBanner;
+  }
+  if (["compact", "standard", "large"].includes(prefs.textScale)) {
+    userUpdates.textScale = prefs.textScale;
+  }
+  if (typeof prefs.codexUnderlines === "boolean") {
+    userUpdates.codexUnderlines = prefs.codexUnderlines;
+  }
+  if (typeof prefs.pdfIncludeMedia === "boolean") {
+    userUpdates.pdfIncludeMedia = prefs.pdfIncludeMedia;
+  }
+  if (Object.keys(userUpdates).length > 0) {
+    updateUserSettings(userUpdates, { skipCloudSync: true });
+  }
+
+  const guideUpdates = {};
+  if (typeof prefs.guidePersonality === "string") {
+    guideUpdates.personality = prefs.guidePersonality;
+  }
+  if (typeof prefs.guidePrepPath === "string") {
+    guideUpdates.prepPath = prefs.guidePrepPath;
+  }
+  if (Object.keys(guideUpdates).length > 0) {
+    saveGuideSettings(guideUpdates, { skipCloudSync: true });
+  }
+});
+
 subscribe(renderApp);
 renderApp(appState);
 initAuthListener();
