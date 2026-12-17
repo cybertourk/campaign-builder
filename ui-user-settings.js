@@ -733,8 +733,8 @@ function renderActiveSettingsTabBody(tabId, guidePrefs, currentTheme, settings, 
                     }">
                       <input type="radio" name="usettings-personality" value="${p.id}" ${isSelected ? "checked" : ""}
                         class="mt-1 text-amber-500 focus:ring-amber-500" />
-                      <div class="rpg-slot-small w-8 h-8 p-1 shrink-0">
-                        <img src="${p.rpgIcon}" data-parchment-src="${p.parchmentIcon}" alt="" class="w-5 h-5 object-contain" onerror="this.style.display='none'" />
+                      <div class="rpg-muse-token w-10 h-10 rounded-full overflow-hidden shrink-0">
+                        <img src="${p.tokenImg || p.rpgIcon}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover" onerror="this.src='${p.rpgIcon}'" />
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
