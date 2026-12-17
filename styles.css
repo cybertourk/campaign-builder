@@ -1898,6 +1898,22 @@ background: rgba(15, 23, 42, 0.9);
 box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
+.rpg-muse-token.is-modal-hero {
+border-width: 3px;
+box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 2px rgba(251, 191, 36, 0.3);
+}
+
+@media (min-width: 640px) {
+#realmforge-prompt-modal .rpg-panel-ornate {
+overflow: visible !important;
+margin-left: 5rem;
+}
+
+#realmforge-prompt-modal .rpg-modal-body {
+overflow-x: visible !important;
+}
+}
+
 .rpg-muse-bubble {
 position: relative;
 background: rgba(15, 23, 42, 0.82);
