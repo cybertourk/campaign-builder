@@ -308,6 +308,19 @@ export function enhanceWorkspaceForms(root = document.body) {
 }
 
 function renderApp(state) {
+  const topBarHeader = document.querySelector("header.rpg-topbar");
+  const isSplashScreen = !state.user || state.currentView === "auth";
+
+  if (topBarHeader) {
+    topBarHeader.classList.toggle("hidden", isSplashScreen);
+  }
+  if (mainContainer) {
+    mainContainer.classList.toggle("pt-20", !isSplashScreen);
+    mainContainer.classList.toggle("sm:pt-24", !isSplashScreen);
+    mainContainer.classList.toggle("pt-6", isSplashScreen);
+    mainContainer.classList.toggle("sm:pt-10", isSplashScreen);
+  }
+
   const wsTopActionsSlot = document.getElementById("workspace-top-actions-slot");
   if (
     wsTopActionsSlot &&
@@ -316,8 +329,10 @@ function renderApp(state) {
     wsTopActionsSlot.innerHTML = "";
   }
 
-  renderHeaderInfoButton(infoTourBtnContainer);
-  renderHeaderAuth(headerAuthContainer, state);
+  if (!isSplashScreen) {
+    renderHeaderInfoButton(infoTourBtnContainer);
+    renderHeaderAuth(headerAuthContainer, state);
+  }
 
   if (!mainContainer) return;
 
