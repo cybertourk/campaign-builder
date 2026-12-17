@@ -17,7 +17,7 @@ import {
   addDoc,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { logoutUser, loadUserSystems } from "./firebase-manager.js";
+import { logoutUser, loadUserSystems, saveUserPreferencesToCloud } from "./firebase-manager.js";
 import { getTheme, setTheme, applyThemeToImages } from "./theme-manager.js";
 import {
   GUIDE_PERSONALITIES,
@@ -69,7 +69,7 @@ export function getUserSettings() {
   return { ...userSettings };
 }
 
-export function updateUserSettings(partial) {
+export function updateUserSettings(partial, options = {}) {
   userSettings = {
     ...userSettings,
     ...partial
@@ -79,6 +79,10 @@ export function updateUserSettings(partial) {
     localStorage.setItem(USER_SETTINGS_STORAGE_KEY, JSON.stringify(userSettings));
   } catch (_e) {
     // Ignore storage errors in restricted browser contexts
+  }
+
+  if (!options.skipCloudSync) {
+    saveUserPreferencesToCloud(partial);
   }
 
   applyUserSettingsToDocument();
