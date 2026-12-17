@@ -14,6 +14,7 @@ import {
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   addDoc,
   updateDoc,
@@ -26,18 +27,28 @@ import {
 
 import { appState, setState, setLoading } from "./state.js";
 
+// Callback registered by main.js so preferences hydrate cleanly on login
+let preferencesHydrateCallback = null;
+
+export function registerPreferencesHydrateCallback(fn) {
+  preferencesHydrateCallback = typeof fn === "function" ? fn : null;
+}
+
 // ============================================================================
 // 1. AUTHENTICATION
 // ============================================================================
 
 /**
  * Initializes the persistent Firebase Auth listener.
- * Automatically loads the user's Game Systems upon login.
+ * Automatically loads the user's preferences and Game Systems upon login.
  */
 export function initAuthListener() {
   onAuthStateChanged(auth, async (user) => {
     if (user) {
-      await ensureUserDocument(user);
+      const userData = await ensureUserDocument(user);
+      if (preferencesHydrateCallback && userData?.preferences) {
+        preferencesHydrateCallback(userData.preferences);
+      }
 
       setState({
         user: {
@@ -79,8 +90,33 @@ async function ensureUserDocument(user) {
       },
       { merge: true }
     );
+    const snap = await getDoc(userRef);
+    return snap.exists() ? snap.data() : null;
   } catch (error) {
     console.error("Failed to sync user document:", error);
+    return null;
+  }
+}
+
+/**
+ * Merges a partial preferences object into users/{uid}.preferences in Firestore.
+ */
+export async function saveUserPreferencesToCloud(partialPrefs) {
+  const uid = appState.user?.uid;
+  if (!uid || !partialPrefs || typeof partialPrefs !== "object") return;
+
+  try {
+    const userRef = doc(db, "users", uid);
+    await setDoc(
+      userRef,
+      {
+        preferences: partialPrefs,
+        updatedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    console.error("Failed to sync user preferences to cloud:", error);
   }
 }
 
