@@ -5,7 +5,7 @@
 // and auto-saves answers straight into the Campaign Planner chapters.
 
 import { appState } from "./state.js";
-import { createEntity, updateEntity } from "./firebase-manager.js";
+import { createEntity, updateEntity, saveUserPreferencesToCloud } from "./firebase-manager.js";
 import { applyThemeToImages } from "./theme-manager.js";
 import { isDnd5e, isDaggerheart } from "./system-rulesets.js";
 import {
@@ -99,12 +99,21 @@ export function getGuideSettings() {
   return { ...guideSettings };
 }
 
-export function saveGuideSettings(partial) {
+export function saveGuideSettings(partial, options = {}) {
   guideSettings = { ...guideSettings, ...partial };
   try {
     localStorage.setItem(GUIDE_SETTINGS_KEY, JSON.stringify(guideSettings));
   } catch (e) {
     // Ignore storage restriction errors
+  }
+
+  if (!options.skipCloudSync) {
+    const cloudPayload = {};
+    if (partial.personality !== undefined) cloudPayload.guidePersonality = partial.personality;
+    if (partial.prepPath !== undefined) cloudPayload.guidePrepPath = partial.prepPath;
+    if (Object.keys(cloudPayload).length > 0) {
+      saveUserPreferencesToCloud(cloudPayload);
+    }
   }
 }
 
