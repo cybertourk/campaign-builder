@@ -24,38 +24,38 @@ export const GUIDE_PERSONALITIES = {
   fan: {
     id: "fan",
     name: "The Enthusiastic Fan",
-    tagline: "Hyped lore-lover begging for behind-the-scenes details about your world.",
+    tagline: "A super-hyped young fan who cannot wait to hear every cool detail about your world.",
     badge: "Enthusiastic Fan",
     rpgIcon: "./GUI_Fantasy_RPG_Kit/star-icon.png",
     parchmentIcon: "./Parchwood_UI_Kit/341-sun-ray.png",
     tokenImg: "./RF Prompt Fan-Token.png",
     introQuote:
-      "Okay, I have been dying to hear about this world! Don't worry about organizing anything—just tell me what's cool and I'll jot it right into your campaign tome!",
-    savedToast: "Ooh, that's awesome! Saved straight to your tome—ready for the next one?"
+      "Wait, wait, wait—you're making a whole campaign?! Tell me EVERYTHING! I don't care what order, I just wanna hear the coolest parts first!",
+    savedToast: "WHOA, that is SO cool!! I wrote it down right in the tome—what's next, what's next?!"
   },
   scholar: {
     id: "scholar",
     name: "The Grand Archivist",
-    tagline: "Inquisitive scholar chronicling the realms, eras, and histories for the Great Library.",
+    tagline: "A sharp, methodical librarian preserving your realm's history, lore, and records.",
     badge: "Royal Archivist",
     rpgIcon: "./GUI_Fantasy_RPG_Kit/papyrus-icon.png",
     parchmentIcon: "./Parchwood_UI_Kit/171-parchment-experience-medallion-with-ochre-open-book-silhouette.png",
     tokenImg: "./RF Prompt Archivist-Token.png",
     introQuote:
-      "Greetings, Chronicler. Let us record the foundational truths of your realm one entry at a time so future ages remember how this story began.",
-    savedToast: "Recorded cleanly in the archives. Shall we examine the next entry?"
+      "Ah, welcome to the stacks. Let us catalog the foundational facts of your realm with care—proper indexing now saves many a headache later.",
+    savedToast: "Filed, cross-referenced, and neatly preserved. Shall we move to the next folio?"
   },
   bard: {
     id: "bard",
     name: "The Fireside Chronicler",
-    tagline: "Story-hungry tavern bard hunting for rumors, villains, and unforgettable hooks.",
+    tagline: "A booming, theatrical tavern bard turning every plot hook into an unforgettable legend.",
     badge: "Fireside Bard",
     rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
     parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
     tokenImg: "./RF Prompt Bard-Token.png",
     introQuote:
-      "Pull up a chair by the hearth! Every legendary ballad starts with a spark—answer whichever questions catch your fancy and we'll weave the tale together.",
-    savedToast: "Now THAT is worth a verse! Saved to your notes—what happens next?"
+      "HARK, friend! Pull a stool close to the roaring hearth and tune your ears—together, we shall sing a saga so grand the very rafters will weep!",
+    savedToast: "HA! PURE GOLD! The crowd is already shouting for an encore—strike the next chord!"
   }
 };
 
@@ -194,12 +194,12 @@ const PROMPT_TEMPLATES = [
     answerPlaceholder: "Give a punchy 2–3 sentence pitch that sells the vibe, the danger, and why the party is drawn in...",
     getQuestion: (persona) => {
       if (persona === "scholar") {
-        return "Every Daggerheart chronicle is anchored by a Campaign Frame. What title have you given your custom Frame, and what opening pitch introduces players to its core premise?";
+        return "For our Daggerheart index, every chronicle begins with a Campaign Frame. Under what title shall I catalog yours, and what concise premise introduces it to the table?";
       }
       if (persona === "bard") {
-        return "Before we roll the Duality Dice, give me the trailer pitch! What's your Campaign Frame called, and what's the hook that gets everyone hyped at Session Zero?";
+        return "SILENCE IN THE TAVERN! Before the Duality Dice thunder across the table, give me the grand marquee title of your Campaign Frame—and the opening hook that steals the show!";
       }
-      return "Ooh, we're building a Daggerheart Campaign Frame?! What's your Frame called, and what's the pitch you're going to read to your table to get everyone hyped?!";
+      return "OH! We're making a Daggerheart Campaign Frame?! What's its awesome title, and what's the pitch you're gonna tell your friends so they freak out?!";
     },
     sparkIdeas: [
       "Sky-Skiffs of Aetherfall — rival island guilds race across storm-tossed clouds to salvage falling star-cores before a creeping void-mist swallows the archipelago.",
@@ -246,12 +246,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const frameRef = ctx.frameName ? ` in "${ctx.frameName}"` : "";
       if (persona === "scholar") {
-        return `What unique mechanical twists, countdown clocks, or guiding principles set${frameRef} apart during play?`;
+        return `Please note any bespoke mechanics, countdown clocks, or formal principles that govern play${frameRef} so the rules remain consistent in the ledger.`;
       }
       if (persona === "bard") {
-        return `Every great Campaign Frame has a signature twist at the table! What special mechanic, countdown clock, or table principle makes${frameRef} feel one-of-a-kind?`;
+        return `Now for the theatrical flair! What dazzling custom rule, ticking clock of doom, or grand principle makes${frameRef} utterly unforgettable when Hope and Fear collide?!`;
       }
-      return `I love custom Campaign Frame rules! What cool special mechanic, countdown clock, or table principle are you adding${frameRef} to make Hope and Fear rolls feel extra spicy?!`;
+      return `Ooh, homebrew rules! What cool secret mechanic, countdown clock, or special rule are you putting${frameRef} to make Hope and Fear rolls super wild?!`;
     },
     sparkIdeas: [
       "Blight Exposure Clock: Rolling with Fear inside corrupted ruins advances a 6-segment Blight Clock unless a hero marks 1 Stress to shield the party.",
@@ -297,12 +297,12 @@ const PROMPT_TEMPLATES = [
     answerPlaceholder: "Describe what it looks, smells, and feels like when the story opens—plus a landmark or two...",
     getQuestion: (persona) => {
       if (persona === "scholar") {
-        return "Every great chronicle begins at a specific crossroads. What is the name of the settlement where our story opens, and what notable landmarks define its streets?";
+        return "Every historical record requires a clear point of origin. What is the name of the opening settlement, and what notable architecture or landmarks appear on its map?";
       }
       if (persona === "bard") {
-        return "Set the stage for our opening scene! What's the name of the town or city where the party first crosses paths, and what catches their eye right away?";
+        return "Raise the velvet curtain on Act One! Name the bustling town or shadowed hamlet where our heroes first tread—and paint me the sight that takes their breath away!";
       }
-      return "Okay, I'm already hooked—where does the story kick off?! What's the name of the starting town or city, and what's the very first thing someone sees when they walk down the main street?";
+      return "Okay, okay, where do we start?! What's the name of the starting town, and what's the very first awesome thing you see when you walk in?!";
     },
     sparkIdeas: [
       "A cliffside port town built around the ribcage of a colossal sea leviathan, where lantern oil is worth more than silver.",
@@ -371,12 +371,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const townRef = ctx.firstTown ? ` in ${ctx.firstTown}` : "";
       if (persona === "scholar") {
-        return `Commerce and gathering halls reveal the true pulse of a community. What notable tavern, market, or workshop${townRef} serves as a hub for locals and travelers alike?`;
+        return `In documenting daily commerce${townRef}, which tavern, shop, or market serves as the primary social hub—and what notable goods do they keep in stock?`;
       }
       if (persona === "bard") {
-        return `No proper adventure starts without a memorable watering hole or bazaar! What's the best tavern or shop${townRef}, who runs the counter, and what's their house specialty?`;
+        return `Ah, the sacred sanctuary of weary wanderers! Name the finest tavern, shop, or bazaar${townRef}, tell me who holds court behind the bar, and boast of their legendary specialty!`;
       }
-      return `I love a good home-base hangout! What's the coolest tavern, shop, or market${townRef} where everyone ends up gathering, and what weird or signature thing do they sell?`;
+      return `Every campaign needs a cool hangout spot! What's the best tavern, shop, or market${townRef}, and what weird or awesome stuff do they sell?!`;
     },
     sparkIdeas: [
       "The Tarnished Compass — a cozy tavern where travelers trade strange trinkets instead of coin for a mug of spiced cider.",
@@ -441,12 +441,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const townRef = ctx.firstTown ? ` in ${ctx.firstTown}` : "";
       if (persona === "scholar") {
-        return `History is shaped by vivid personalities. Which local figure${townRef} is most likely to become a recurring contact, guide, or beloved eccentric?`;
+        return `Which recurring local figure${townRef} warrants a dedicated folio—and what distinct mannerisms or traits should be recorded for reference?`;
       }
       if (persona === "bard") {
-        return `Every town has one unforgettable character who steals the spotlight! Who${townRef} is going to become an instant fan-favorite the moment they speak?`;
+        return "Mark my words, the audience always picks a favorite! Who is the unforgettable local rascal, sage, or charmer" + townRef + " who'll steal every single scene they enter?!";
       }
-      return `Oh! Who's the one local NPC${townRef} that everyone is going to fall in love with (or instantly adopt as a mascot) within the first ten minutes?!`;
+      return `Tell me about the coolest local NPC${townRef}! Is there someone super funny, mysterious, or weirdly awesome that the whole party is gonna instantly adopt?!`;
     },
     sparkIdeas: [
       "An overly dramatic Halfling archivist who treats every minor errand like a world-shattering prophecy.",
@@ -543,12 +543,12 @@ const PROMPT_TEMPLATES = [
         ? " (and what tier/level are the adventurers starting at?)"
         : "";
       if (persona === "scholar") {
-        return `What inciting incident ${placeRef} compels the heroes to take up arms and embark on their very first expedition${sysTag}?`;
+        return `What recorded inciting incident ${placeRef} compels the party to depart their routine and undertake their first formal quest${sysTag}?`;
       }
       if (persona === "bard") {
-        return `Picture the opening scene ${placeRef}: the music stops, the door bursts open—what sudden crisis or tempting bounty launches the first adventure${sysTag}?`;
+        return `THE LUTE FALLS SILENT ${placeRef.toUpperCase()}! The doors slam open! Tell me—what sudden calamity, desperate plea, or glittering bounty launches their very first legend${sysTag}?!`;
       }
-      return `Alright, imagine the camera pans in ${placeRef}—what suddenly bursts through the door or drops onto the table to kick off the very first quest${sysTag}?!`;
+      return `Whoa, imagine you're right there ${placeRef}—what suddenly bursts through the door or goes totally wrong to kick off the VERY first quest${sysTag}?!`;
     },
     sparkIdeas: [
       "A courier stumbles in clutching a locked iron strongbox that's ticking—and says three different factions are already tracking it.",
@@ -630,12 +630,12 @@ const PROMPT_TEMPLATES = [
         ? " (And are we doing Milestone leveling or classic XP?)"
         : "";
       if (persona === "scholar") {
-        return `To properly categorize this world in our archives, what historical era, aesthetic tone, and genre conventions define daily life across the realm${sysAddon}?`;
+        return `For proper archival classification, how would you define the era, genre conventions, and prevailing atmosphere of this world${sysAddon}?`;
       }
       if (persona === "bard") {
-        return `Set the mood for the listeners! What kind of world are we stepping into—high heroic fantasy, grim survival, arcane steampunk, or something totally unique${sysAddon}?`;
+        return `Set the stage, my friend! Are we singing of gleaming knights in high fantasy, shadowed alleyways of noir, sky-sailing rogues, or a wondrous world wholly untamed${sysAddon}?!`;
       }
-      return `Okay, give me the elevator pitch! What kind of vibe are we talking for this world—classic swords-and-sorcery, gritty low magic, sky-pirate steampunk, or something totally wild${sysAddon}?!`;
+      return `Wait—what's the whole vibe of your world?! Like classic knights-and-dragons, spooky dark fantasy, sky-pirates, or something totally crazy${sysAddon}?!`;
     },
     sparkIdeas: [
       "Post-apocalyptic high fantasy: civilization survives in walled city-states built inside the ruins of colossal fallen titans.",
@@ -678,12 +678,12 @@ const PROMPT_TEMPLATES = [
     answerPlaceholder: "e.g., Two moons that control the tides of magic, a continent where the sun never fully sets, floating stone islands...",
     getQuestion: (persona) => {
       if (persona === "scholar") {
-        return "By what name do inhabitants call this world, and what cosmological or geographical trait sets it apart from all other planes?";
+        return "What is the official name of this world or realm, and what singular geographic or cosmological feature distinguishes it in our atlas?";
       }
       if (persona === "bard") {
-        return "Every great legend has a name on the map! What do folks call this world, and what's the one unforgettable wonder everyone talks about?";
+        return "Etch it in stars and thunder! What glorious name does this world bear—and what single wonder upon its map makes even kings gasp in awe?!";
       }
-      return "Every iconic fantasy world has a killer name and one cool signature quirk! What's your world called, and what makes someone say 'Whoa, I want to explore THAT'?!";
+      return "Okay, what's the world called?! And what's one giant, super-cool thing about it that makes you go 'WHOA, I wanna go there!'?";
     },
     sparkIdeas: [
       "The Sundering Sea — a world where the ocean floor is a glowing crystalline abyss and islands float on giant coral rafts.",
@@ -730,12 +730,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const worldRef = ctx.worldName ? ` in ${ctx.worldName}` : "";
       if (persona === "scholar") {
-        return `What monumental crisis, war, or upheaval is currently unfolding${worldRef} that will define this chapter of history?`;
+        return `What overarching crisis, conflict, or destabilizing threat currently looms${worldRef} that drives the primary narrative arc?`;
       }
       if (persona === "bard") {
-        return `Every ballad needs high stakes! What dark storm is gathering${worldRef} that threatens to turn everyone's lives upside down?`;
+        return `THUNDER ROLLS ACROSS THE HORIZON${worldRef ? ` OF ${ctx.worldName.toUpperCase()}` : ""}! What catastrophic war, ancient curse, or rising shadow threatens to swallow everything whole?!`;
       }
-      return `Okay, hit me with the big stakes! What huge crisis, war, or looming disaster is brewing${worldRef} that's going to make this campaign unforgettable?!`;
+      return `Ooh, now for the big scary part! What huge war, curse, or disaster is about to happen${worldRef} that the heroes HAVE to stop?!`;
     },
     sparkIdeas: [
       "The ancient ward-stones sealing away an immortal lich-king are cracking one by one across the continent.",
@@ -792,12 +792,12 @@ const PROMPT_TEMPLATES = [
         ? ` behind "${ctx.apocalypticEvent.slice(0, 65)}${ctx.apocalypticEvent.length > 65 ? "..." : ""}"`
         : "";
       if (persona === "scholar") {
-        return `Who is the primary architect${crisisRef}, and what ideology, grievance, or ambition drives their campaign?`;
+        return `Identify the principal antagonist${crisisRef}, along with the rationale, grievance, or ambition documented behind their actions.`;
       }
       if (persona === "bard") {
-        return `A story is only as good as its villain! Who is the mastermind${crisisRef}, and what dark desire fuels their ambition?`;
+        return `BEHOLD THE ARCH-VILLAIN${crisisRef}! Who is this dark maestro of ruin, and what burning passion drives them to shake the very pillars of the world?!`;
       }
-      return `Ooh, tell me about the Big Bad! Who is the main villain pulling the strings${crisisRef}, and why are they so determined to pull it off?!`;
+      return `YESSS, tell me about the Big Bad!! Who's the main villain${crisisRef}, and why are they doing all this crazy stuff?!`;
     },
     sparkIdeas: [
       "A former paladin general who believes the gods abandoned mortals and is trying to forge a new god out of stolen souls.",
@@ -849,12 +849,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const villainRef = ctx.mainVillain ? `stop ${ctx.mainVillain}` : "stop the looming crisis";
       if (persona === "scholar") {
-        return `According to prophecy or ancient lore, what artifacts, alliances, or stratagems are required to ${villainRef}?`;
+        return `According to the available lore, what specific artifacts, alliances, or countermeasures offer a viable means to ${villainRef}?`;
       }
       if (persona === "bard") {
-        return `Hope is never completely lost! What secret weakness, lost relic, or daring plan could actually ${villainRef}?`;
+        return `Yet hope still flickers in the darkest night! What legendary relic, secret flaw, or daring gamble could possibly ${villainRef}?!`;
       }
-      return `Wait—how can the heroes actually ${villainRef}?! Is there a lost artifact, a secret weakness, or an unlikely alliance they have to pull together?`;
+      return `Wait—how can the heroes actually ${villainRef}?! Is there a secret glowing sword, a hidden weakness, or a huge team-up they need?!`;
     },
     sparkIdeas: [
       "Three shattered crown-keys hidden in ancient vaults must be reforged at the Mount of Dawn before the winter solstice.",
@@ -908,12 +908,12 @@ const PROMPT_TEMPLATES = [
     answerPlaceholder: "What do they stand for, how do commoners view them, and what are they secretly after?",
     getQuestion: (persona) => {
       if (persona === "scholar") {
-        return "Which influential guild, order, or political faction wields significant sway in the realm, and what objective guides their actions?";
+        return "Which prominent guild, order, or political faction exerts influence in this realm, and what are its stated objectives and methods?";
       }
       if (persona === "bard") {
-        return "From knightly orders to shadowy syndicates—name one major faction making waves right now and what they're really after!";
+        return "Banners fly and whispers trade in the dark! Name one mighty faction, noble house, or shadowy syndicate—and the fierce ambition stamped upon their crest!";
       }
-      return "I love faction politics! Tell me about one major guild, knightly order, or shadowy syndicate in your world—who are they and what's their big goal?!";
+      return `Ooh, tell me about a cool faction! Like a knight order, a wizard club, or sneaky thieves—who are they and what do they want?!`;
     },
     sparkIdeas: [
       "The Lantern Wardens — monster-hunting rangers who patrol the wild roads, respected by villagers but distrusted by corrupt nobles.",
@@ -989,12 +989,12 @@ const PROMPT_TEMPLATES = [
       const townName = ctx.firstTown || "your starting town";
       const facName = ctx.firstFaction || "the local powers";
       if (persona === "scholar") {
-        return `Connecting your threads: How does ${facName} exert influence or spark local rumors within ${townName}?`;
+        return `Cross-referencing your entries: how does ${facName} currently affect civic life or inspire local rumors in ${townName}?`;
       }
       if (persona === "bard") {
-        return `Word travels fast in taverns! What rumors are swirling around ${townName} regarding ${facName}?`;
+        return `WINE SPILLS AND WHISPERS FLY in ${townName}! What scandalous rumor or midnight plot involving ${facName} is setting every tavern tongue wagging?!`;
       }
-      return `Ooh, connect-the-dots time! You mentioned ${facName} and ${townName}—what rumors are going around town about what they're up to right now?!`;
+      return `Whoa, connect-the-dots time! You made ${facName} AND ${townName}—so what crazy rumor are people saying about what they're up to in town?!`;
     },
     sparkIdeas: [
       "Locals whisper that disguised agents have been buying up every silver weapon in town at double price.",
@@ -1055,12 +1055,12 @@ const PROMPT_TEMPLATES = [
     answerPlaceholder: "What do they want, what secret are they hiding, and how will they help or complicate the party's journey?",
     getQuestion: (persona) => {
       if (persona === "scholar") {
-        return "Which pivotal patron, ruler, or enigmatic figure stands at the center of the main storyline, and what hidden motive shapes their counsel?";
+        return "Which pivotal patron, ruler, or key non-player character anchors the central storyline—and what private agenda should be noted in their dossier?";
       }
       if (persona === "bard") {
-        return "Every epic has a dramatic patron or mysterious ally with an ace up their sleeve! Who is your biggest Key NPC, and what secret are they keeping?";
+        return "Enter the magnificent patron—or treacherous ally—with a dagger behind their velvet cloak! Who is your greatest Key NPC, and what tantalizing secret do they keep?!";
       }
-      return "Who's the major plot-driving NPC—like a royal patron, mysterious mentor, or morally gray ally—and what secret agenda are they hiding behind their back?!";
+      return `Who's the super-important main-story NPC—like a cool queen, mysterious wizard, or secret mentor—and what big secret are they hiding?!`;
     },
     sparkIdeas: [
       "The young Regent who hires the party to investigate treason—while secretly trying to break an ancestral blood-pact of their own.",
@@ -1145,12 +1145,12 @@ const PROMPT_TEMPLATES = [
       const worldRef = ctx.worldName ? ` in ${ctx.worldName}` : "";
       const dndTag = dndMode ? " (and how rare are magic items and attuned relics?)" : "";
       if (persona === "scholar") {
-        return `How is arcane or supernatural power sourced, practiced, and regulated by society${worldRef}${dndTag}?`;
+        return `How is arcane or supernatural power sourced, practiced, and regulated within society${worldRef}${dndTag}?`;
       }
       if (persona === "bard") {
-        return `Do folks light their hearths with cantrips, or do villagers cross the street when a spellcaster walks by? How does magic feel${worldRef}${dndTag}?`;
+        return `Do sparks of wonder dance in every market stall, or do mortals tremble at a single whispered spell?! Tell me how magic sings${worldRef}${dndTag}!`;
       }
-      return `Tell me about the magic system${worldRef}${dndTag}! Is magic super common and everyday, rare and mysterious, or regulated by strict wizard guilds?!`;
+      return `How does magic work${worldRef}${dndTag}?! Can anybody just do cool spells, or is it super rare and kinda dangerous?!`;
     },
     sparkIdeas: [
       "Magic leaves visible glowing frost or embers on the caster's hands for hours, making secret spellcasting risky.",
@@ -1196,12 +1196,12 @@ const PROMPT_TEMPLATES = [
         ? " (for Clerics, Paladins, and Warlock patrons)"
         : "";
       if (persona === "scholar") {
-        return `What role do deities, temples, and cosmological faiths play in the mortal affairs and central conflict of your world${sysTag}?`;
+        return `What theological role do deities, temples, and cosmological patrons occupy in the events of this world${sysTag}?`;
       }
       if (persona === "bard") {
-        return `Do the gods still answer prayers and walk among mortals, or are their temples echoes of an older age${sysTag}?`;
+        return `Look to the heavens! Do mighty gods thunder down upon mortal affairs, or are their golden temples merely echoes of a vanished age${sysTag}?!`;
       }
-      return `What's the deal with the gods and religion in your world${sysTag}?! Are they super active in the main plot, or more distant legends that faithful heroes pray to?`;
+      return `What's the deal with the gods${sysTag}?! Do they actually show up and do crazy stuff, or are they just ancient legends?`;
     },
     sparkIdeas: [
       "The gods went silent a century ago, and now their abandoned cathedrals are suddenly relighting their sacred braziers.",
@@ -1251,12 +1251,12 @@ const PROMPT_TEMPLATES = [
     answerPlaceholder: "e.g., 1d4+1 Rust-Eater Wolves hunting at dusk, or a traveling clockwork merchant with a broken axle...",
     getQuestion: (persona) => {
       if (persona === "scholar") {
-        return "What notable hazard, creature pack, or unexpected encounter awaits travelers who stray off the cobbles onto the wild roads?";
+        return "What characteristic hazard, creature group, or roadside encounter should be cataloged for travelers moving between settlements?";
       }
       if (persona === "bard") {
-        return "The road between towns is never quiet for long! What memorable monster or roadside encounter might ambush or surprise travelers on the journey?";
+        return "No road stays quiet for long, traveler! What snarling beast, cunning ambush, or wondrous roadside spectacle leaps out when night falls upon the trail?!";
       }
-      return "When the party hits the open road between towns, what's one awesome monster pack or wild roadside encounter they might run into?!";
+      return `If you leave town and go down the road, what's one awesome monster or surprise encounter you could bump into?!`;
     },
     sparkIdeas: [
       "1d4+1 Lantern-Moths — giant nocturnal moths whose hypnotic wing patterns lure travelers off the trail toward a spider nest.",
@@ -1320,12 +1320,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const frameRef = ctx.frameName ? ` "${ctx.frameName}"` : " your Campaign Frame";
       if (persona === "scholar") {
-        return `Now that${frameRef} is established, what guiding principles should govern players and GM at the table, and how do Communities and Ancestries inhabit this setting?`;
+        return `To complete the record for${frameRef}, what Player and GM Principles establish tone at the table, and how are Communities and Ancestries distributed?`;
       }
       if (persona === "bard") {
-        return `Let's sharpen the spotlight on${frameRef}! What Player & GM Principles set the tone at your table, and how do different Communities and Ancestries fit into the story?`;
+        return `Hone the blade of${frameRef}! Declare the grand Player & GM Principles that guide this tale—and tell me how every Community and Ancestry walks upon your stage!`;
       }
-      return `Okay, round two—let's zoom in on${frameRef}!! What cool Player & GM Principles keep everyone on the same wavelength, and how do Daggerheart's Communities and Ancestries fit into this world?!`;
+      return `Round two, let's gooo!! Zooming in on${frameRef}—what cool rules/vibes do the players and GM follow, and how do Communities and Ancestries fit in?!`;
     },
     sparkIdeas: [
       "Player Principle: 'Hold fast to Hope when Fear mounts.' GM Principle: 'Make the wilds reactive and advance faction clocks between sessions.' Fungril and Wildborne serve as frontier scouts.",
@@ -1373,12 +1373,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const town = ctx.firstTown || "your starting town";
       if (persona === "scholar") {
-        return `Delving deeper into the civic structure of ${town}: who holds formal authority there, and what statutes or local customs govern visitors?`;
+        return `Examining the civic administration of ${town}: who exercises formal authority there, and what specific statutes, taxes, or customs bind visitors?`;
       }
       if (persona === "bard") {
-        return `Every smart traveler learns the rules before ordering a drink! Who calls the shots in ${town}, and what local law or custom is most likely to trip up newcomers?`;
+        return `Beware the watchful eyes of ${town}! Who sits upon its highest chair—and what quirky law or ruthless gate-tax will land an unwary hero straight in the stocks?!`;
       }
-      return `Ooh, let's zoom in on ${town}!! Who's actually in charge there, and what quirky local law, gate tax, or unspoken rule is guaranteed to catch travelers off guard?!`;
+      return `Wait—who's the boss of ${town}, and what weird local rule or gate tax is totally gonna get someone in trouble?!`;
     },
     sparkIdeas: [
       "Ruled by an elected Guildmaster of Lantern-Makers; open flames without a brass safety hood carry a steep fine.",
@@ -1445,12 +1445,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const town = ctx.firstTown || "your starting town";
       if (persona === "scholar") {
-        return `What foundational event, siege, or forgotten era in ${town}'s history still echoes through its architecture and traditions today?`;
+        return `What documented founding event, conflict, or earlier era in ${town}'s history continues to shape its institutions and physical layout?`;
       }
       if (persona === "bard") {
-        return `Every old stone in ${town} has a story! What famous triumph, tragedy, or buried secret from its past do the elders still talk about?`;
+        return `Every cobblestone in ${town} remembers blood and glory! What sweeping triumph, haunting tragedy, or buried secret sleeps beneath its streets?!`;
       }
-      return `Wait—I bet ${town} has some awesome lore! How was it founded, or what dramatic event from its past left scars or secret ruins right under everyone's feet?!`;
+      return `I bet ${town} has super cool secret lore! How was it built, or what wild stuff happened there way back in the day?!`;
     },
     sparkIdeas: [
       "Founded by survivors of a shipwrecked treasure fleet who dismantled their galleons to build the town's oldest timber halls.",
@@ -1512,12 +1512,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const hub = ctx.firstMarket || "your starting tavern or shop";
       if (persona === "scholar") {
-        return `Who presides over ${hub}, and what discreet services, connections, or private backroom arrangements do they maintain?`;
+        return `Who holds proprietorship over ${hub}, and what discreet services, backroom arrangements, or house policies should be entered into their file?`;
       }
       if (persona === "bard") {
-        return `Behind every great counter is an even better storyteller! Who runs ${hub}, and what's the secret house specialty or backroom favor they offer trusted regulars?`;
+        return `Every legend begins across a polished counter! Who reigns over ${hub}, and what forbidden favor or secret backroom bargain awaits those who know the knock?!`;
       }
-      return `Tell me about the person running ${hub}!! What's their name, and what cool secret backroom, side-hustle, or unusual house rule do they have?!`;
+      return `Tell me about the person who runs ${hub}! What's their name, and do they have a secret backroom or cool side-hustle?!`;
     },
     sparkIdeas: [
       "A retired monster-hunter with a clockwork arm who trades rare maps in exchange for tall tales from the road.",
@@ -1606,12 +1606,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const npcName = ctx.firstLocalNpcName || "your local contact";
       if (persona === "scholar") {
-        return `Looking closer at ${npcName}: what personal ambition or quiet desperation motivates them, and what errand or secret might they entrust to capable heroes?`;
+        return `Regarding ${npcName}: what core motivation directs their behavior, and what specific task or confidential detail might they share with reliable allies?`;
       }
       if (persona === "bard") {
-        return `Everyone wants something! What's ${npcName} secretly hoping for, and what favor or juicy tip will they share once the party earns their trust?`;
+        return `Ah, even the humblest soul harbors a burning heart! What does ${npcName} crave more than gold—and what daring favor will they beg of our heroes?!`;
       }
-      return `Okay, tell me the juicy details about ${npcName}!! What are they secretly hoping to achieve, and what awesome favor or mini-quest will they drop on the party?!`;
+      return `Ooh, tell me the secret scoop on ${npcName}!! What do they want more than anything, and what mini-quest will they give the party?!`;
     },
     sparkIdeas: [
       "Motivation: Saving enough coin to buy back their family's ancestral ferryboat. Hook: Knows a smugglers' shortcut through the river marshes.",
@@ -1696,12 +1696,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const quest = ctx.firstAdventureTitle ? `"${ctx.firstAdventureTitle}"` : "your first quest";
       if (persona === "scholar") {
-        return `Fleshing out ${quest}: what adversaries or hazards stand in the party's path, and what notable reward awaits those who prevail?`;
+        return `To finalize the dossier for ${quest}, please specify the primary obstacles or adversaries encountered and the expected reward upon completion.`;
       }
       if (persona === "bard") {
-        return `Every great adventure has a twist in the middle and treasure at the end! What perils await in ${quest}, and what prize makes the risk worthwhile?`;
+        return `OH, FOR A GLORIOUS TWIST IN ${quest.toUpperCase()}! What sudden betrayal or ferocious guardian blocks the way—and what gleaming treasure crowns their victory?!`;
       }
-      return `Ooh, let's prep the good stuff for ${quest}!! What cool monster encounter or mid-quest twist hits the party, and what awesome reward do they score at the end?!`;
+      return `Yes!! Let's pack ${quest} with the good stuff—what cool surprise twist or boss happens, and what awesome loot do they win?!`;
     },
     sparkIdeas: [
       "Twist: The 'bandits' guarding the mine are actually trapped miners defending an ancient seal they accidentally cracked open. Reward: A Lantern of Revealing + deed to a share of the mine.",
@@ -1776,12 +1776,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const villain = ctx.mainVillain || "your main villain";
       if (persona === "scholar") {
-        return `No mastermind acts alone. What lieutenants, captains, or cultic orders execute the will of ${villain} across the realm?`;
+        return `Please outline the command structure beneath ${villain}: which lieutenants, agents, or subordinate units execute their directives in the field?`;
       }
       if (persona === "bard") {
-        return `Before the heroes ever cross blades with ${villain}, they'll have to get past their inner circle! Who are the memorable lieutenants and henchmen doing their dirty work?`;
+        return `Even a dark sovereign commands a terrifying court! Who are the wicked lieutenants, ruthless captains, and fanatical zealots carrying ${villain}'s banner into battle?!`;
       }
-      return `${villain} definitely has a crew! Who are their coolest lieutenants, enforcers, or recurring mini-bosses that the party will clash with first?!`;
+      return `${villain} totally has minions, right?! Who are their coolest lieutenants or mini-bosses that the heroes fight first?!`;
     },
     sparkIdeas: [
       "Three 'Heralds': an iron-masked inquisitor who leads shock troops, a silver-tongued diplomat who bribes mayors, and a beast-tamer hunting relics.",
@@ -1834,12 +1834,12 @@ const PROMPT_TEMPLATES = [
         ? `"${ctx.apocalypticEvent.slice(0, 60)}${ctx.apocalypticEvent.length > 60 ? "..." : ""}"`
         : "your central crisis";
       if (persona === "scholar") {
-        return `If ${crisis} progresses unchecked, what three escalating stages or omens will signal the worsening peril to the realm?`;
+        return `Should ${crisis} remain unchecked, document three sequential escalations or warning signs that indicate the deteriorating state of the realm.`;
       }
       if (persona === "bard") {
-        return `Suppose the heroes hesitate! What three escalating warning signs show ${crisis} growing darker and harder to ignore?`;
+        return `HEAR THE TOLLING OF THE BELL! If our heroes linger idle while ${crisis} festers, what THREE catastrophic omens prove the hour is nearly lost?!`;
       }
-      return `Ooh, high-stakes dominoes! If the party doesn't stop ${crisis} right away, what are 3 escalating warning signs that prove things are getting way worse?!`;
+      return `Oh no, what if the heroes are too slow?! What are 3 bigger and crazier things that happen as ${crisis} gets worse and worse?!`;
     },
     sparkIdeas: [
       "1. Livestock and wild birds flee the borderlands in silence. 2. A major trade bridge collapses as the blight reaches the river. 3. The capital's protective ward-tower flickers out.",
@@ -1894,12 +1894,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const fac = ctx.firstFaction || "your primary faction";
       if (persona === "scholar") {
-        return `Who commands ${fac}, and which rival organizations or adversaries actively oppose their designs?`;
+        return `Who currently holds leadership of ${fac}, and which rival organizations or adversaries actively oppose their objectives?`;
       }
       if (persona === "bard") {
-        return `Every banner has a face at the helm and a rival across the table! Who leads ${fac}, and who is their fiercest enemy?`;
+        return `Every proud banner hides a fierce commander and a bitter foe! Who leads ${fac} to glory—and which rival faction vows to see them crushed to dust?!`;
       }
-      return `Let's dig into ${fac}!! Who's the charismatic (or ruthless) leader running the show, and which rival faction can't stand them?!`;
+      return `Ooh, who's the leader of ${fac}, and which other faction do they totally hate?!`;
     },
     sparkIdeas: [
       "Leader: High Warden Kaelen, a scarred veteran who values results over protocol. Enemies: The Gilded Ledger syndicate, who try to buy out their outposts.",
@@ -1976,12 +1976,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const keyNpc = ctx.firstKeyNpcName || "your major plot NPC";
       if (persona === "scholar") {
-        return `What formative history shaped ${keyNpc}, and what signature heirloom or token is unmistakably associated with them?`;
+        return `What pivotal past event shaped ${keyNpc}'s current allegiances, and what distinctive heirloom or identifying item do they habitually carry?`;
       }
       if (persona === "bard") {
-        return `Behind every mysterious patron lies a past they rarely speak of! What shaped ${keyNpc}'s backstory, and what signature item do they always carry?`;
+        return `Lift the veil upon ${keyNpc}'s haunting past! What tragic or glorious turning point forged their soul—and what iconic keepsake never leaves their side?!`;
       }
-      return `I need the origin story on ${keyNpc}!! What dramatic moment in their past made them who they are today, and what iconic item or calling card do they always carry?!`;
+      return `Origin story time!! What huge moment made ${keyNpc} who they are today, and what awesome item do they ALWAYS have on them?!`;
     },
     sparkIdeas: [
       "Item: A scorched brass compass that points toward broken magic. Backstory: Survived the fall of the old capital as a young apprentice and swore never to let history repeat.",
@@ -2067,12 +2067,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const town = ctx.firstTown || "your starting town";
       if (persona === "scholar") {
-        return `Zooming out from ${town} onto the wider atlas: what is the name of the surrounding kingdom, province, or territory, and what defines its economy and culture?`;
+        return `Expanding our cartographic scope beyond ${town}: what is the surrounding kingdom or province called, and what defines its primary trade and identity?`;
       }
       if (persona === "bard") {
-        return `Step outside the gates of ${town} and look at the wider map! What kingdom or province does it sit inside, and what are the locals famous for?`;
+        return `Cast your gaze far beyond the gates of ${town}! What sweeping kingdom, gilded duchy, or untamed frontier surrounds it—and what songs are sung of its people?!`;
       }
-      return `Let's zoom the camera out from ${town}!! What's the name of the wider kingdom, province, or region around it, and what is that land famous for?!`;
+      return `Let's zoom the map way out past ${town}! What's the big kingdom or region around it called, and what is it famous for?!`;
     },
     sparkIdeas: [
       "The Whispering March — a forested borderland province famous for timber, monster-hunting lodges, and stubbornly independent towns.",
@@ -2142,12 +2142,12 @@ const PROMPT_TEMPLATES = [
     getQuestion: (persona, ctx) => {
       const worldRef = ctx.worldName ? ` across ${ctx.worldName}` : "";
       if (persona === "scholar") {
-        return `What coinage or barter standard circulates${worldRef}, and which prized commodities or scarce resources drive trade and conflict?`;
+        return `For the economic ledger: what currency circulates${worldRef}, and which scarce resources or trade routes represent major strategic interests?`;
       }
       if (persona === "bard") {
-        return `Coin makes the caravan wheels turn! What do folks jingle in their purses${worldRef}, and what rare treasure or trade good is worth its weight in gold?`;
+        return `What gleams in the merchant's palm${worldRef}, and what priceless, fought-over treasure drives pirates, princes, and armies to risk it all?!`;
       }
-      return `Last deep-dive detail: what currency do adventurers spend${worldRef}, and what rare resource or trade good is everyone fighting to get their hands on?!`;
+      return `One more cool detail: what kind of money do people spend${worldRef}, and what rare treasure or resource is everybody fighting over?!`;
     },
     sparkIdeas: [
       "Currency: Stamped Iron Marks and Silver Suns. Prized Resource: Glowing amber resin harvested from deep-forest leviathan trees.",
@@ -2657,10 +2657,10 @@ export function openPromptInterviewModal(state, startIndex = null, onJumpToChapt
           activePromptIndex = nextR2 >= 0 ? nextR2 : 0;
           const unlockMsg =
             guideSettings.personality === "scholar"
-              ? "Round 1 Foundations complete! Unlocking Round 2: Deep Dive & Particulars to chronicle the finer details of your realm."
+              ? "Round 1 Foundations are thoroughly indexed. Unlocking Round 2: Deep Dive & Particulars to complete your archive."
               : guideSettings.personality === "bard"
-              ? "Bravo! Round 1 is in the books—now let's dive deeper into the juiciest particulars in Round 2!"
-              : "WOOHOO!! You finished Round 1 Foundations!! Now I have a whole second round of follow-up questions about all the awesome stuff you just created!";
+              ? "BRAVO! A standing ovation for Round 1! Now throw back the curtain on Round 2—where the legends grow richer and the plot thickens!"
+              : "WOOHOO!! You crushed Round 1!! Now I've got a whole bunch of even cooler follow-up questions about all the awesome stuff you just made!";
           renderModalContent(unlockMsg);
           return;
         }
