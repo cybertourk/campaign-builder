@@ -1,7 +1,7 @@
 // theme-manager.js
 // Manages switching between "stone" (Dark), "parchment" (Light), and "simple" (Minimalist Focused)
 // UI themes, persists preference in localStorage, injects late-cascade theme surface overrides
-// after Tailwind CDN, and swaps GUI_Fantasy_RPG_Kit icons to Parchwood_UI_Kit icons when in Parchment mode.
+import { saveUserPreferencesToCloud } from "./firebase-manager.js";
 
 const THEME_STORAGE_KEY = "realmforge_ui_theme";
 const PARCHMENT_STYLE_ID = "realmforge-parchment-cascade-guard";
@@ -209,9 +209,10 @@ export function getTheme() {
 }
 
 /**
- * Applies a theme ("stone", "parchment", or "simple"), persists it, and updates the UI.
+ * Applies a theme ("stone", "parchment", or "simple"), persists it locally
+ * and in Firestore when signed in, and updates the UI.
  */
-export function setTheme(theme) {
+export function setTheme(theme, options = {}) {
   currentTheme =
     theme === "parchment" ? "parchment" : theme === "simple" ? "simple" : "stone";
   document.documentElement.setAttribute("data-theme", currentTheme);
@@ -220,6 +221,10 @@ export function setTheme(theme) {
     localStorage.setItem(THEME_STORAGE_KEY, currentTheme);
   } catch (_e) {
     // Ignore storage errors in restricted contexts
+  }
+
+  if (!options.skipCloudSync) {
+    saveUserPreferencesToCloud({ theme: currentTheme });
   }
 
   ensureThemeCascadeGuards();
