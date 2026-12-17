@@ -14,6 +14,7 @@ import { setState } from "./state.js";
 import { isDaggerheart, getRulesetLabel } from "./system-rulesets.js";
 import { getTheme, applyThemeToImages } from "./theme-manager.js";
 import { renderCampaignSettingChapter, SETTING_TABS } from "./chapter-setting.js";
+import { renderInteractiveAtlasChapter } from "./chapter-atlas.js";
 import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
 import { renderEncountersChapter, ENCOUNTERS_TABS } from "./chapter-encounters.js";
 import { renderEnemiesChapter, ENEMIES_TABS } from "./chapter-enemies.js";
@@ -121,7 +122,10 @@ function getResolvedChapters(state) {
       dockIcon: "compass",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
-      sections: SETTING_TABS
+      sections: [
+        ...SETTING_TABS,
+        { id: "interactive-atlas", label: "Interactive Atlas", icon: "map-pin" }
+      ]
     },
     {
       id: "deities",
@@ -1093,7 +1097,11 @@ export function renderCampaignWorkspace(container, state) {
     const activeSec = activeSectionMap[currentChapter.id];
     switch (currentChapter.id) {
       case "campaign-setting":
-        renderCampaignSettingChapter(mainPane, state, { activeSectionId: activeSec });
+        if (activeSec === "interactive-atlas") {
+          renderInteractiveAtlasChapter(mainPane, state);
+        } else {
+          renderCampaignSettingChapter(mainPane, state, { activeSectionId: activeSec });
+        }
         break;
       case "plot-adventures":
         renderPlotChapter(mainPane, state, { activeSectionId: activeSec });
