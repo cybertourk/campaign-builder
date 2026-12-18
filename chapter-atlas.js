@@ -1018,11 +1018,26 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
       renderDrawingMarkers();
     }
   });
-  window.addEventListener("mouseup", (e) => {
-    if (e.button === 2) {
-      rightDrag = false;
-      updateCursor();
+
+  paneContainer.querySelector("#atlas-undo-pt-btn")?.addEventListener("click", () => {
+    if (drawingPoints.length > 0) {
+      const poppedIdx = drawingPoints.length - 1;
+      drawingPoints.pop();
+      drawingStopIndices = drawingStopIndices.filter((i) => i !== poppedIdx);
+      if (drawingPolyline) {
+        drawingPolyline.setLatLngs(drawingPoints);
+      }
+      renderDrawingMarkers();
+      updateDrawingDistanceUI(paneContainer, activeMap);
     }
+  });
+
+  paneContainer.querySelector("#atlas-finish-route-btn")?.addEventListener("click", () => {
+    if (drawingPoints.length < 2) {
+      showAtlasToast("Draw at least two points before saving a route.", "error");
+      return;
+    }
+    openSaveRouteModal(paneContainer, state, activeMap);
   });
 
   window.addEventListener("keydown", (e) => {
