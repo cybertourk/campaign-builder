@@ -295,8 +295,12 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
   }
 
   const wrapperClass = isFullScreen
-    ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col p-3"
-    : "flex flex-col flex-1 min-h-[600px] h-[calc(100vh-14.5rem)] space-y-3";
+    ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col p-3 h-screen w-screen"
+    : "flex flex-col flex-1 min-h-[600px] space-y-3";
+
+  const stageStyle = isFullScreen
+    ? "flex: 1 1 0%; min-height: 0;"
+    : "height: 600px; min-height: 520px;";
 
   paneContainer.innerHTML = `
     <div id="atlas-root-wrapper" class="${wrapperClass}">
@@ -347,8 +351,18 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
       </div>
 
       <!-- Map Canvas Stage -->
-      <div class="relative flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner min-h-[420px]">
-        <div id="atlas-map-canvas" class="w-full h-full bg-slate-950"></div>
+      <div class="relative flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner" style="${stageStyle}">
+        <div id="atlas-map-canvas" class="w-full h-full bg-slate-950" style="min-height: 480px;"></div>
+
+        ${
+          isFullScreen
+            ? `<button type="button" id="atlas-floating-exit-fs-btn"
+                class="fixed top-4 right-4 z-[800] rpg-btn-primary text-xs px-3.5 py-2 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-2xl">
+                <i data-lucide="minimize-2" class="w-4 h-4"></i>
+                <span>Exit Full Screen (Esc)</span>
+              </button>`
+            : ""
+        }
 
         <!-- Floating Tool Pill (Pan / Pin / Route / Sticker) -->
         <div class="absolute top-3 left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
@@ -931,6 +945,11 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
     renderInteractiveAtlasChapter(paneContainer, state);
   });
 
+  paneContainer.querySelector("#atlas-floating-exit-fs-btn")?.addEventListener("click", () => {
+    isFullScreen = false;
+    renderInteractiveAtlasChapter(paneContainer, state);
+  });
+
   paneContainer.querySelector("#atlas-toggle-layers-btn")?.addEventListener("click", () => {
     isLayersOpen = !isLayersOpen;
     if (isLayersOpen) isSettingsOpen = false;
@@ -999,23 +1018,23 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
       renderDrawingMarkers();
     }
   });
-
-  paneContainer.querySelector("#atlas-undo-pt-btn")?.addEventListener("click", () => {
-    if (drawingPoints.length === 0) return;
-    const popped = drawingPoints.length - 1;
-    drawingPoints.pop();
-    drawingStopIndices = drawingStopIndices.filter((i) => i !== popped);
-    if (drawingPolyline) drawingPolyline.setLatLngs(drawingPoints);
-    renderDrawingMarkers();
-    updateDrawingDistanceUI(paneContainer, activeMap);
+  window.addEventListener("mouseup", (e) => {
+    if (e.button === 2) {
+      rightDrag = false;
+      updateCursor();
+    }
   });
 
-  paneContainer.querySelector("#atlas-finish-route-btn")?.addEventListener("click", () => {
-    if (drawingPoints.length < 2) {
-      showAtlasToast("Click at least 2 points on the map to draw a route.", "error");
-      return;
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isFullScreen) {
+      isFullScreen = false;
+      const pane = document.getElementById("chapter-main-pane");
+      if (pane && window.appState) {
+        renderInteractiveAtlasChapter(pane, window.appState);
+      } else {
+        document.getElementById("atlas-fullscreen-btn")?.click();
+      }
     }
-    openSaveRouteModal(paneContainer, state, activeMap);
   });
 }
 
