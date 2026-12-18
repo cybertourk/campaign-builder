@@ -259,6 +259,22 @@ function ensureGlobalWindowListeners() {
       updateCursor();
     }
   });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !isFullScreen) return;
+    // If an Atlas modal is open, let the user close that first rather than exiting fullscreen
+    const modal = document.getElementById("realmforge-atlas-modal");
+    if (modal && !modal.classList.contains("hidden")) {
+      modal.classList.add("hidden");
+      return;
+    }
+    const fsBtn = document.getElementById("atlas-fullscreen-btn");
+    if (fsBtn) {
+      fsBtn.click();
+    } else {
+      isFullScreen = false;
+    }
+  });
 }
 
 // ============================================================================
@@ -353,16 +369,6 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
       <!-- Map Canvas Stage -->
       <div class="relative flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner" style="${stageStyle}">
         <div id="atlas-map-canvas" class="w-full h-full bg-slate-950" style="min-height: 480px;"></div>
-
-        ${
-          isFullScreen
-            ? `<button type="button" id="atlas-floating-exit-fs-btn"
-                class="absolute top-3 right-3 z-[800] rpg-btn-primary text-xs px-3.5 py-2 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-2xl">
-                <i data-lucide="minimize-2" class="w-4 h-4"></i>
-                <span>Exit Full Screen (Esc)</span>
-              </button>`
-            : ""
-        }
 
         <!-- Floating Tool Pill (Pan / Pin / Route / Sticker) -->
         <div class="absolute top-3 left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
@@ -945,11 +951,6 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
     renderInteractiveAtlasChapter(paneContainer, state);
   });
 
-  paneContainer.querySelector("#atlas-floating-exit-fs-btn")?.addEventListener("click", () => {
-    isFullScreen = false;
-    renderInteractiveAtlasChapter(paneContainer, state);
-  });
-
   paneContainer.querySelector("#atlas-toggle-layers-btn")?.addEventListener("click", () => {
     isLayersOpen = !isLayersOpen;
     if (isLayersOpen) isSettingsOpen = false;
@@ -1038,18 +1039,6 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
       return;
     }
     openSaveRouteModal(paneContainer, state, activeMap);
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isFullScreen) {
-      isFullScreen = false;
-      const pane = document.getElementById("chapter-main-pane");
-      if (pane && window.appState) {
-        renderInteractiveAtlasChapter(pane, window.appState);
-      } else {
-        document.getElementById("atlas-fullscreen-btn")?.click();
-      }
-    }
   });
 }
 
