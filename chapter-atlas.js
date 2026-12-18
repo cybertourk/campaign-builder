@@ -295,7 +295,7 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
   }
 
   const wrapperClass = isFullScreen
-    ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col p-3 h-screen w-screen"
+    ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col pt-16 sm:pt-20 p-3 h-screen w-screen"
     : "flex flex-col flex-1 min-h-[600px] space-y-3";
 
   const stageStyle = isFullScreen
@@ -357,7 +357,7 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
         ${
           isFullScreen
             ? `<button type="button" id="atlas-floating-exit-fs-btn"
-                class="fixed top-4 right-4 z-[800] rpg-btn-primary text-xs px-3.5 py-2 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-2xl">
+                class="absolute top-3 right-3 z-[800] rpg-btn-primary text-xs px-3.5 py-2 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-2xl">
                 <i data-lucide="minimize-2" class="w-4 h-4"></i>
                 <span>Exit Full Screen (Esc)</span>
               </button>`
