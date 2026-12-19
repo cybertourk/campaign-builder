@@ -33,7 +33,7 @@ export function renderAuthView(container, state) {
               </div>
               <div class="min-w-0 space-y-1.5">
                 <span class="rpg-slot-long inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full">
-                  Welcome to RealmForge
+                  Welcome to RealmForge, Dungeon Master
                 </span>
                 <h1 class="font-rpg-display text-xl sm:text-2xl xl:text-3xl font-extrabold text-amber-100 leading-tight">
                   Your All-in-One Tabletop RPG Campaign Planner
