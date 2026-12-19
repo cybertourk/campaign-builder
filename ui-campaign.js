@@ -212,6 +212,7 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
   const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
 
   const settingDoc = getData("campaign-setting");
+  const atlasDoc = getData("interactive-atlas");
   const plotDoc = getData("plot-adventures");
   const encountersDoc = getData("random-encounters");
   const enemiesDoc = getData("enemies");
@@ -273,6 +274,16 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     "campaign-setting:towns": (settingDoc.towns || []).length > 0,
     "campaign-setting:markets": (settingDoc.markets || []).length > 0,
     "campaign-setting:misc-notes": hasText(settingDoc.miscNotes),
+    "campaign-setting:interactive-atlas":
+      (atlasDoc.pins || []).length > 0 ||
+      (atlasDoc.routes || []).length > 0 ||
+      (atlasDoc.stickers || []).length > 0 ||
+      (atlasDoc.maps || []).length > 1 ||
+      (atlasDoc.maps || []).some(
+        (m) =>
+          hasText(m.url) &&
+          !String(m.url).includes("transparenttextures.com/patterns/aged-paper.png")
+      ),
 
     "deities:religion-overview":
       hasText(deitiesDoc.religionEssentialToPlot) || hasText(deitiesDoc.godsAndCharacteristicsOverview),

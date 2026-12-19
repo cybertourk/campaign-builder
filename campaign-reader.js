@@ -42,6 +42,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
   const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
 
   const setting = getData("campaign-setting");
+  const atlas = getData("interactive-atlas");
   const plot = getData("plot-adventures");
   const chars = getData("character-sheets");
   const npc = getData("npc");
@@ -117,6 +118,15 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       phase: "Phase III • The Living World",
       title: setting.worldName ? `Atlas & Realms: ${setting.worldName}` : "Atlas & Realms",
       html: renderSettingSection(setting)
+    });
+  }
+
+  if (hasAtlasContent(atlas)) {
+    sections.push({
+      id: "reader-interactive-atlas",
+      phase: "Phase III • The Living World",
+      title: "Interactive Atlas & Travel Routes",
+      html: renderInteractiveAtlasSection(atlas)
     });
   }
 
@@ -330,31 +340,39 @@ export function renderCampaignReaderView(container, state, onExitReader) {
 // DIRECT CLIENT-SIDE PDF GENERATOR
 // ============================================================================
 
+let jsPdfLoadPromise = null;
+
 async function ensureJsPdfLoaded() {
   if (window.jspdf && typeof window.jspdf.jsPDF === "function") {
     return window.jspdf.jsPDF;
   }
 
-  await new Promise((resolve, reject) => {
-    const existingScript = document.querySelector('script[data-realmforge-jspdf="true"]');
-    if (existingScript) {
-      existingScript.addEventListener("load", resolve, { once: true });
-      existingScript.addEventListener("error", () => reject(new Error("Could not load PDF generator library.")), { once: true });
-      return;
-    }
+  if (!jsPdfLoadPromise) {
+    jsPdfLoadPromise = new Promise((resolve, reject) => {
+      document.querySelectorAll('script[data-realmforge-jspdf="true"]').forEach((el) => el.remove());
 
-    const script = document.createElement("script");
-    script.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
-    script.dataset.realmforgeJspdf = "true";
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Could not load PDF generator library. Check your internet connection."));
-    document.head.appendChild(script);
-  });
-
-  if (!window.jspdf || typeof window.jspdf.jsPDF !== "function") {
-    throw new Error("PDF generator failed to initialize.");
+      const script = document.createElement("script");
+      script.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+      script.dataset.realmforgeJspdf = "true";
+      script.onload = () => {
+        if (window.jspdf && typeof window.jspdf.jsPDF === "function") {
+          resolve(window.jspdf.jsPDF);
+        } else {
+          script.remove();
+          jsPdfLoadPromise = null;
+          reject(new Error("PDF generator failed to initialize."));
+        }
+      };
+      script.onerror = () => {
+        script.remove();
+        jsPdfLoadPromise = null;
+        reject(new Error("Could not load PDF generator library. Check your internet connection."));
+      };
+      document.head.appendChild(script);
+    });
   }
-  return window.jspdf.jsPDF;
+
+  return jsPdfLoadPromise;
 }
 
 class CampaignPdfBuilder {
@@ -652,6 +670,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
     const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
 
     const setting = getData("campaign-setting");
+    const atlas = getData("interactive-atlas");
     const plot = getData("plot-adventures");
     const chars = getData("character-sheets");
     const npc = getData("npc");
@@ -673,6 +692,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       hasFactionContent(factions),
       hasEnemiesContent(enemies),
       hasSettingContent(setting),
+      hasAtlasContent(atlas),
       hasDeitiesContent(deities),
       hasItemsContent(items),
       Array.isArray(sessions.sessions) && sessions.sessions.length > 0,
@@ -1139,6 +1159,49 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       }
     }
 
+    if (hasAtlasContent(atlas)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase III • The Living World", "Interactive Atlas & Travel Routes");
+      const maps = Array.isArray(atlas.maps) ? atlas.maps : [];
+      const pins = Array.isArray(atlas.pins) ? atlas.pins : [];
+      const routes = Array.isArray(atlas.routes) ? atlas.routes : [];
+
+      for (const m of maps) {
+        const mapId = m.id || "default-world";
+        const mapPins = pins.filter((p) => (p.mapId || "default-world") === mapId);
+        const mapRoutes = routes.filter((r) => (r.mapId || "default-world") === mapId);
+        const scaleLabel = m.milesPerSquare
+          ? `Scale: ${m.milesPerSquare} ${m.unit || "Miles"} / sq`
+          : "";
+        pdf.writeEntryBanner(
+          m.name || "Atlas Map",
+          [scaleLabel, `${mapPins.length} pin(s)`, `${mapRoutes.length} route(s)`].filter(Boolean).join(" • ")
+        );
+        if (hasText(m.url) && !String(m.url).includes("transparenttextures.com/patterns/aged-paper.png")) {
+          await pdf.tryEmbedImage(m.url);
+        }
+        if (mapPins.length > 0) {
+          pdf.writeBulletList(
+            "Map Pins & Landmarks",
+            mapPins.map(
+              (p) => `${p.customLabel || "Map Pin"}${p.note ? ` — ${p.note}` : ""}`
+            )
+          );
+        }
+        if (mapRoutes.length > 0) {
+          pdf.writeBulletList(
+            "Saved Travel Routes",
+            mapRoutes.map(
+              (r) =>
+                `${r.name || "Unnamed Route"}: ${r.distance || 0} ${r.unit || "Miles"}${
+                  r.travelTime ? ` (Est. ${r.travelTime})` : ""
+                }`
+            )
+          );
+        }
+      }
+    }
+
     if (hasDeitiesContent(deities)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase III • The Living World", "Pantheons & Mythos");
@@ -1505,6 +1568,22 @@ function hasSettingContent(setting) {
     (Array.isArray(setting.towns) && setting.towns.length > 0) ||
     (Array.isArray(setting.markets) && setting.markets.length > 0)
   );
+}
+
+function hasAtlasContent(atlas) {
+  if (!atlas || typeof atlas !== "object") return false;
+  const maps = Array.isArray(atlas.maps) ? atlas.maps : [];
+  const pins = Array.isArray(atlas.pins) ? atlas.pins : [];
+  const routes = Array.isArray(atlas.routes) ? atlas.routes : [];
+  const stickers = Array.isArray(atlas.stickers) ? atlas.stickers : [];
+  const hasCustomMap =
+    maps.length > 1 ||
+    maps.some(
+      (m) =>
+        hasText(m.url) &&
+        !String(m.url).includes("transparenttextures.com/patterns/aged-paper.png")
+    );
+  return hasCustomMap || pins.length > 0 || routes.length > 0 || stickers.length > 0;
 }
 
 function hasDeitiesContent(deities) {
@@ -2374,6 +2453,80 @@ function renderSettingSection(setting) {
         : ""
     }
   `;
+}
+
+function renderInteractiveAtlasSection(atlas) {
+  const maps = Array.isArray(atlas.maps) ? atlas.maps : [];
+  const pins = Array.isArray(atlas.pins) ? atlas.pins : [];
+  const routes = Array.isArray(atlas.routes) ? atlas.routes : [];
+
+  return maps
+    .map((m) => {
+      const mapId = m.id || "default-world";
+      const mapPins = pins.filter((p) => (p.mapId || "default-world") === mapId);
+      const mapRoutes = routes.filter((r) => (r.mapId || "default-world") === mapId);
+      const hasCustomUrl =
+        hasText(m.url) &&
+        !String(m.url).includes("transparenttextures.com/patterns/aged-paper.png");
+      const metaParts = [
+        m.milesPerSquare ? `Scale: ${m.milesPerSquare} ${m.unit || "Miles"} / sq` : "",
+        `${mapPins.length} pin${mapPins.length === 1 ? "" : "s"}`,
+        `${mapRoutes.length} route${mapRoutes.length === 1 ? "" : "s"}`
+      ].filter(Boolean);
+
+      return `
+        <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <h3 class="text-base font-bold text-white">${escapeHtml(m.name || "Atlas Map")}</h3>
+            <span class="text-xs text-amber-300 font-medium">${escapeHtml(metaParts.join(" • "))}</span>
+          </div>
+          ${hasCustomUrl ? renderImageBlock(m.url, m.name || "Atlas Map") : ""}
+          ${
+            mapPins.length > 0
+              ? `
+                <div class="space-y-1.5">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Map Pins &amp; Landmarks</div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    ${mapPins
+                      .map(
+                        (p) => `
+                      <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 text-xs">
+                        <div class="font-bold text-white">${escapeHtml(p.customLabel || "Map Pin")}</div>
+                        ${hasText(p.note) ? `<div class="text-slate-300 mt-0.5">${escapeHtml(p.note)}</div>` : ""}
+                      </div>
+                    `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+              `
+              : ""
+          }
+          ${
+            mapRoutes.length > 0
+              ? `
+                <div class="space-y-1.5">
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Saved Travel Routes</div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    ${mapRoutes
+                      .map(
+                        (r) => `
+                      <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 text-xs">
+                        <div class="font-bold text-white">${escapeHtml(r.name || "Unnamed Route")}</div>
+                        <div class="text-amber-200/90 mt-0.5">${escapeHtml(`${r.distance || 0} ${r.unit || "Miles"}${r.travelTime ? ` • Est. ${r.travelTime}` : ""}`)}</div>
+                      </div>
+                    `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+              `
+              : ""
+          }
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderDeitiesSection(deities) {

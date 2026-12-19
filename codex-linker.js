@@ -779,6 +779,7 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
   const renderDefineForm = () => {
     const catMeta = getCategoryMeta(selectedCatId);
     const currentInputName = modal.querySelector("#codex-define-name")?.value ?? initialName;
+    const currentInputNote = modal.querySelector("#codex-define-note")?.value ?? "";
     const duplicateMatch = registry.find(
       (r) => r.normName === String(currentInputName || "").trim().toLowerCase()
     );
@@ -862,7 +863,7 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
             </label>
             <textarea id="codex-define-note" rows="3"
               placeholder="${escapeHtml(catMeta.notePlaceholder || "Add initial details...")}"
-              class="w-full px-3.5 py-2 rounded-lg text-sm leading-relaxed focus:outline-none"></textarea>
+              class="w-full px-3.5 py-2 rounded-lg text-sm leading-relaxed focus:outline-none">${escapeHtml(currentInputNote)}</textarea>
           </div>
         </div>
 

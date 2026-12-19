@@ -250,6 +250,10 @@ export function toggleTheme() {
  * Swaps any GUI_Fantasy_RPG_Kit image inside `root` to its Parchwood_UI_Kit
  * counterpart when "parchment" mode is active, and restores clean icons for "stone" & "simple".
  */
+const PARCHMENT_TO_STONE_MAP = Object.fromEntries(
+  Object.entries(STONE_TO_PARCHMENT_MAP).map(([stoneFile, parchFile]) => [parchFile, stoneFile])
+);
+
 export function applyThemeToImages(root = document.body) {
   if (!root) return;
   const images = root.querySelectorAll("img");
@@ -257,8 +261,16 @@ export function applyThemeToImages(root = document.body) {
   images.forEach((img) => {
     const rawSrc = img.getAttribute("src") || "";
 
-    if (!img.dataset.stoneSrc && rawSrc.includes("GUI_Fantasy_RPG_Kit/")) {
-      img.dataset.stoneSrc = rawSrc;
+    if (!img.dataset.stoneSrc) {
+      if (rawSrc.includes("GUI_Fantasy_RPG_Kit/")) {
+        img.dataset.stoneSrc = rawSrc;
+      } else if (rawSrc.includes("Parchwood_UI_Kit/")) {
+        const parchFile = rawSrc.split("/").pop();
+        const mappedStone = PARCHMENT_TO_STONE_MAP[parchFile];
+        if (mappedStone) {
+          img.dataset.stoneSrc = `./GUI_Fantasy_RPG_Kit/${mappedStone}`;
+        }
+      }
     }
 
     const stoneSrc = img.dataset.stoneSrc;

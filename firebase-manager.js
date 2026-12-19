@@ -40,6 +40,10 @@ let preferencesHydrateCallback = null;
 // Holds the chosen GM Display Name during signup so onAuthStateChanged does not
 // overwrite it with the email prefix before updateProfile() completes.
 let pendingRegistrationDisplayName = null;
+// Monotonic request tokens so slow/stale Firestore responses never overwrite newer selections
+let systemsLoadToken = 0;
+let campaignsLoadToken = 0;
+let entitiesLoadToken = 0;
 
 export function registerPreferencesHydrateCallback(fn) {
   preferencesHydrateCallback = typeof fn === "function" ? fn : null;
@@ -92,6 +96,9 @@ export function initAuthListener() {
 
       await loadUserSystems();
     } else {
+      systemsLoadToken++;
+      campaignsLoadToken++;
+      entitiesLoadToken++;
       clearAllChapterDrafts();
       setState({
         user: null,
@@ -223,11 +230,14 @@ export async function loadUserSystems() {
   const uid = appState.user?.uid;
   if (!uid) return;
 
+  const token = ++systemsLoadToken;
   setLoading(true);
   try {
     const systemsRef = collection(db, "users", uid, "systems");
     const q = query(systemsRef, orderBy("createdAt", "desc"));
     const snapshot = await getDocs(q);
+
+    if (token !== systemsLoadToken || appState.user?.uid !== uid) return;
 
     const systems = snapshot.docs.map((docSnap) => ({
       id: docSnap.id,
@@ -236,6 +246,7 @@ export async function loadUserSystems() {
 
     setState({ systems, isLoading: false, errorMessage: null });
   } catch (error) {
+    if (token !== systemsLoadToken) return;
     console.error("Error loading game systems:", error);
     setLoading(false, "Could not load your Game Systems.");
   }
@@ -356,6 +367,7 @@ export async function deleteGameSystem(systemId) {
 }
 
 export async function selectGameSystem(system) {
+  entitiesLoadToken++;
   setState({
     activeSystem: system,
     activeCampaign: null,
@@ -374,11 +386,20 @@ export async function loadCampaigns(systemId) {
   const uid = appState.user?.uid;
   if (!uid || !systemId) return;
 
+  const token = ++campaignsLoadToken;
   setLoading(true);
   try {
     const campaignsRef = collection(db, "users", uid, "systems", systemId, "campaigns");
     const q = query(campaignsRef, orderBy("updatedAt", "desc"));
     const snapshot = await getDocs(q);
+
+    if (
+      token !== campaignsLoadToken ||
+      appState.user?.uid !== uid ||
+      appState.activeSystem?.id !== systemId
+    ) {
+      return;
+    }
 
     const campaigns = snapshot.docs.map((docSnap) => ({
       id: docSnap.id,
@@ -387,6 +408,7 @@ export async function loadCampaigns(systemId) {
 
     setState({ campaigns, isLoading: false, errorMessage: null });
   } catch (error) {
+    if (token !== campaignsLoadToken) return;
     console.error("Error loading campaigns:", error);
     setLoading(false, "Could not load campaigns for this system.");
   }
@@ -476,6 +498,7 @@ export async function loadEntities(systemId, campaignId) {
   const uid = appState.user?.uid;
   if (!uid || !systemId || !campaignId) return;
 
+  const token = ++entitiesLoadToken;
   setLoading(true);
   try {
     const entitiesRef = collection(
@@ -491,6 +514,15 @@ export async function loadEntities(systemId, campaignId) {
     const q = query(entitiesRef, orderBy("updatedAt", "desc"));
     const snapshot = await getDocs(q);
 
+    if (
+      token !== entitiesLoadToken ||
+      appState.user?.uid !== uid ||
+      appState.activeSystem?.id !== systemId ||
+      appState.activeCampaign?.id !== campaignId
+    ) {
+      return;
+    }
+
     const entities = snapshot.docs.map((docSnap) => ({
       id: docSnap.id,
       ...docSnap.data()
@@ -502,6 +534,7 @@ export async function loadEntities(systemId, campaignId) {
       isLoading: false
     });
   } catch (error) {
+    if (token !== entitiesLoadToken) return;
     console.error("Error loading campaign entities:", error);
     setLoading(false, "Could not load campaign notes.");
   }

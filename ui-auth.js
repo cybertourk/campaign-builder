@@ -10,6 +10,10 @@ import {
 import { getTheme, setTheme, applyThemeToImages } from "./theme-manager.js";
 import { openUserSettingsModal } from "./ui-user-settings.js";
 
+let authFormMode = "login"; // 'login' | 'register'
+let authDraftEmail = "";
+let authDraftName = "";
+
 /**
  * Renders the Welcome & Login / Create Account landing screen when no user is signed in.
  * Gives new visitors a one-page overview of RealmForge, an interactive UI theme preview
@@ -17,6 +21,7 @@ import { openUserSettingsModal } from "./ui-user-settings.js";
  */
 export function renderAuthView(container, state) {
   const currentTheme = getTheme();
+  const isRegisterMode = authFormMode === "register";
 
   container.innerHTML = `
     <div class="w-full max-w-[1680px] mx-auto mt-1 sm:mt-2 pb-6">
@@ -205,24 +210,32 @@ export function renderAuthView(container, state) {
 
             <!-- Mode Tabs -->
             <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-950/90 rounded-lg border border-slate-800 mb-5">
-              <button type="button" id="tab-login" class="rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition">
+              <button type="button" id="tab-login" class="${
+                !isRegisterMode
+                  ? "rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition"
+                  : "py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition"
+              }">
                 Sign In
               </button>
-              <button type="button" id="tab-register" class="py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition">
+              <button type="button" id="tab-register" class="${
+                isRegisterMode
+                  ? "rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition"
+                  : "py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition"
+              }">
                 Create Account
               </button>
             </div>
 
             <form id="auth-form" class="space-y-4">
-              <div id="display-name-group" class="hidden">
+              <div id="display-name-group" class="${isRegisterMode ? "" : "hidden"}">
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">GM / Player Name</label>
-                <input type="text" id="auth-name" placeholder="e.g. Storyteller"
+                <input type="text" id="auth-name" value="${escapeHtml(authDraftName)}" placeholder="e.g. Storyteller"
                   class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
               </div>
 
               <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Email Address</label>
-                <input type="email" id="auth-email" required placeholder="gm@tabletop.com"
+                <input type="email" id="auth-email" required value="${escapeHtml(authDraftEmail)}" placeholder="gm@tabletop.com"
                   class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
               </div>
 
@@ -234,7 +247,7 @@ export function renderAuthView(container, state) {
 
               <button type="submit" id="auth-submit-btn" ${state.isLoading ? "disabled" : ""}
                 class="rpg-btn-primary w-full py-2.5 px-4 font-semibold text-sm rounded-lg disabled:opacity-50">
-                ${state.isLoading ? "Connecting..." : "Sign In"}
+                ${state.isLoading ? "Connecting..." : isRegisterMode ? "Create Account" : "Sign In"}
               </button>
             </form>
           </div>
@@ -243,9 +256,26 @@ export function renderAuthView(container, state) {
     </div>
   `;
 
+  const tabLogin = container.querySelector("#tab-login");
+  const tabRegister = container.querySelector("#tab-register");
+  const nameGroup = container.querySelector("#display-name-group");
+  const nameInput = container.querySelector("#auth-name");
+  const emailInput = container.querySelector("#auth-email");
+  const submitBtn = container.querySelector("#auth-submit-btn");
+  const form = container.querySelector("#auth-form");
+
+  const captureAuthDrafts = () => {
+    authDraftName = nameInput?.value || "";
+    authDraftEmail = emailInput?.value || "";
+  };
+
+  nameInput?.addEventListener("input", captureAuthDrafts);
+  emailInput?.addEventListener("input", captureAuthDrafts);
+
   // Wire live UI Style Preview buttons on the Welcome Screen
   container.querySelectorAll(".welcome-theme-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      captureAuthDrafts();
       const chosenTheme = btn.getAttribute("data-welcome-theme");
       setTheme(chosenTheme);
       renderAuthView(container, state);
@@ -254,15 +284,8 @@ export function renderAuthView(container, state) {
     });
   });
 
-  let isRegisterMode = false;
-  const tabLogin = container.querySelector("#tab-login");
-  const tabRegister = container.querySelector("#tab-register");
-  const nameGroup = container.querySelector("#display-name-group");
-  const submitBtn = container.querySelector("#auth-submit-btn");
-  const form = container.querySelector("#auth-form");
-
   tabLogin.addEventListener("click", () => {
-    isRegisterMode = false;
+    authFormMode = "login";
     tabLogin.className = "rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition";
     tabRegister.className = "py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition";
     nameGroup.classList.add("hidden");
@@ -270,7 +293,7 @@ export function renderAuthView(container, state) {
   });
 
   tabRegister.addEventListener("click", () => {
-    isRegisterMode = true;
+    authFormMode = "register";
     tabRegister.className = "rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition";
     tabLogin.className = "py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition";
     nameGroup.classList.remove("hidden");
@@ -279,14 +302,22 @@ export function renderAuthView(container, state) {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = container.querySelector("#auth-email").value.trim();
+    captureAuthDrafts();
+    const email = (emailInput?.value || "").trim();
     const password = container.querySelector("#auth-password").value;
-    const displayName = container.querySelector("#auth-name").value.trim();
+    const displayName = (nameInput?.value || "").trim();
 
-    if (isRegisterMode) {
-      await registerWithEmail(email, password, displayName);
-    } else {
-      await loginWithEmail(email, password);
+    try {
+      if (authFormMode === "register") {
+        await registerWithEmail(email, password, displayName);
+      } else {
+        await loginWithEmail(email, password);
+      }
+      authFormMode = "login";
+      authDraftEmail = "";
+      authDraftName = "";
+    } catch (_err) {
+      // Error message is already stored in appState.errorMessage by firebase-manager
     }
   });
 }
@@ -296,17 +327,15 @@ export function renderAuthView(container, state) {
  */
 export function renderHeaderAuth(headerContainer, state) {
   if (!headerContainer) return;
-  const isParchment = getTheme() === "parchment";
-  const gearSrc = isParchment
-    ? "./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
-    : "./GUI_Fantasy_RPG_Kit/settings-btn.png";
 
   if (!state.user) {
     headerContainer.innerHTML = `
       <button type="button" id="open-user-settings-btn"
         title="Open Appearance & Theme Settings"
         class="rpg-btn-secondary text-xs px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-        <img src="${gearSrc}" data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
+        <img src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
+             data-stone-src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
+             data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
              alt="Settings" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
         <span>Settings</span>
       </button>
@@ -326,7 +355,8 @@ export function renderHeaderAuth(headerContainer, state) {
            data-parchment-src="./Parchwood_UI_Kit/341-sun-ray.png"
            alt="" class="w-3.5 h-3.5 object-contain shrink-0" onerror="this.style.display='none'" />
       <span class="font-semibold max-w-[110px] sm:max-w-[160px] truncate">${escapeHtml(state.user.displayName)}</span>
-      <img src="${gearSrc}"
+      <img src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
+           data-stone-src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
            data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
            alt="Settings" class="w-4 h-4 object-contain shrink-0 opacity-90" onerror="this.style.display='none'" />
     </button>

@@ -8,7 +8,7 @@
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import { buildCodexRegistry, openCodexDossierModal } from "./codex-linker.js";
 import { applyThemeToImages } from "./theme-manager.js";
-import { isDnd5e, isPf1e } from "./system-rulesets.js";
+import { isDnd5e, isPf1e, isDaggerheart } from "./system-rulesets.js";
 
 // ============================================================================
 // 1. MODULE STATE & HELPERS
@@ -334,7 +334,13 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
     currentMapId = atlasData.maps[0].id;
   }
   const activeMap = atlasData.maps.find((m) => m.id === currentMapId) || atlasData.maps[0];
-  const rulesetLabel = isPf1e(state) ? "Pathfinder 1e" : isDnd5e(state) ? "D&D 5e" : "Universal";
+  const rulesetLabel = isDaggerheart(state)
+    ? "Daggerheart"
+    : isPf1e(state)
+    ? "Pathfinder 1e"
+    : isDnd5e(state)
+    ? "D&D 5e"
+    : "Universal";
 
   // Enable all routes on active map initially if none selected yet
   const mapRoutes = atlasData.routes.filter((r) => (r.mapId || "default-world") === currentMapId);

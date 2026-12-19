@@ -159,7 +159,10 @@ export function enhanceWorkspaceForms(root = document.body) {
       ta.closest("#realmforge-prompt-modal") ||
       ta.closest("#realmforge-codex-modal") ||
       ta.closest("#realmforge-bookmark-modal") ||
-      ta.closest("#realmforge-user-settings-modal")
+      ta.closest("#realmforge-user-settings-modal") ||
+      ta.closest("#realmforge-atlas-modal") ||
+      ta.closest("#system-form-modal") ||
+      ta.closest("#new-campaign-modal")
     ) {
       return;
     }
