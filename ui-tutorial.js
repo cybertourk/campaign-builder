@@ -113,13 +113,13 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-chapters",
         selector: "#campaign-chapters-nav",
         title: "Campaign Chapters Navigation",
-        text: "Switch seamlessly between all 12 campaign chapters—starting right at the top of the 4-Phase Campaign Tome sidebar."
+        text: "Switch seamlessly between all 12 campaign chapters—or click Hide Chapters in the breadcrumb bar whenever you want a focused writing view."
       },
       {
         key: "ws-stepper-override",
-        selector: ".rpg-progression-stepper",
-        title: "Manual DM Override & Reminder Note",
-        text: "Manually override this section's readiness status (Auto / ✓ Ready / ! Incomplete) and leave yourself a reminder note for why you overrode it."
+        selector: "#dm-section-status-toggle",
+        title: "DM Section Status & Reminder Note",
+        text: "Click to manually override this section's readiness status (Auto / ✓ Ready / ! Incomplete) and leave yourself a reminder note."
       },
       {
         key: "ws-user-settings",

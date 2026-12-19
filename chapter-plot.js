@@ -30,6 +30,7 @@ export const DAGGERHEART_PLOT_TABS = [
 
 let activePlotTab = "central-tension";
 let selectedAdventureIndex = 0;
+let showFrameTemplatesDrawer = false;
 
 const collapsedFrameCards = {
   identity: false,
@@ -370,37 +371,43 @@ function renderCampaignFrameTab(data, state) {
       "1. Frame Pitch, Tone & Touchstones",
       "Core hook and genre feel",
       `
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/60 border border-slate-800 rounded-lg p-3">
-          <span class="text-xs text-slate-300">Start from scratch or load a Chapter 5 scaffold:</span>
-          <div class="flex items-center gap-2 flex-wrap">
-            <select id="frame-scaffold-select"
-              class="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500">
-              ${DAGGERHEART_CAMPAIGN_FRAMES.map(
-                (f) =>
-                  `<option value="${f.id}" ${(data.framePresetId || "custom") === f.id ? "selected" : ""}>${escapeHtml(
-                    f.id === "custom" ? "Custom Frame (Blank Slate)" : `${f.name} (${"◆".repeat(f.complexity)})`
-                  )}</option>`
-              ).join("")}
-            </select>
-            <button type="button" id="apply-frame-scaffold-btn"
-              class="text-xs bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-semibold transition">
-              Load Selected
-            </button>
-            <button type="button" id="clear-custom-frame-btn"
-              class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition">
-              New Blank Frame
-            </button>
-          </div>
-        </div>
+        ${
+          showFrameTemplatesDrawer
+            ? `
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900/50 border border-slate-800/80 rounded-lg p-3">
+                <span class="text-xs text-slate-300">Load a Chapter 5 Campaign Frame scaffold or reset to blank:</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <select id="frame-scaffold-select"
+                    class="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-400">
+                    ${DAGGERHEART_CAMPAIGN_FRAMES.map(
+                      (f) =>
+                        `<option value="${f.id}" ${(data.framePresetId || "custom") === f.id ? "selected" : ""}>${escapeHtml(
+                          f.id === "custom" ? "Custom Frame (Blank Slate)" : `${f.name} (${"◆".repeat(f.complexity)})`
+                        )}</option>`
+                    ).join("")}
+                  </select>
+                  <button type="button" id="apply-frame-scaffold-btn"
+                    class="rpg-btn-secondary text-xs px-3 py-1.5 rounded-lg font-semibold text-amber-200 transition">
+                    Load Selected
+                  </button>
+                  <button type="button" id="clear-custom-frame-btn"
+                    class="text-xs bg-slate-900/80 hover:bg-slate-800 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700/80 transition">
+                    New Blank Frame
+                  </button>
+                </div>
+              </div>
+            `
+            : ""
+        }
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
           <div class="lg:col-span-7">
-            <label class="block text-xs font-semibold uppercase tracking-wider text-indigo-400 mb-1.5">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-amber-200/90 mb-1.5">
               Campaign Frame Title
             </label>
             <input type="text" data-plot-field="frameName" value="${escapeHtml(data.frameName || "")}"
               placeholder="e.g., Ashes of the Sky-Vault, The Clockwork Reach, or your custom Frame title..."
-              class="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+              class="w-full px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-amber-400" />
           </div>
 
           <div class="lg:col-span-5">
@@ -414,8 +421,8 @@ function renderCampaignFrameTab(data, state) {
                 <button type="button" data-frame-complexity="${lvl}"
                   class="frame-complexity-btn flex-1 py-2 px-2 rounded-lg text-xs font-bold border transition ${
                     complexity === lvl
-                      ? "bg-amber-500/25 border-amber-400 text-amber-200"
-                      : "bg-slate-900 border-slate-800 text-slate-400 hover:text-white"
+                      ? "bg-amber-500/20 border-amber-400/80 text-amber-200"
+                      : "bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white"
                   }">
                   ${"◆".repeat(lvl)}
                 </button>
@@ -435,7 +442,7 @@ function renderCampaignFrameTab(data, state) {
           3
         )}
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           ${renderField(
             "frameToneFeel",
             "Tone & Feel",
@@ -450,14 +457,24 @@ function renderCampaignFrameTab(data, state) {
             data.frameThemes,
             2
           )}
-          ${renderField(
-            "frameTouchstones",
-            "Touchstones (Media Inspiration)",
-            "e.g., Princess Mononoke, The Witcher, Shadow of the Colossus, Arcane...",
-            data.frameTouchstones,
-            2
-          )}
         </div>
+
+        ${renderField(
+          "frameTouchstones",
+          "Touchstones (Media Inspiration)",
+          "e.g., Princess Mononoke, The Witcher, Shadow of the Colossus, Arcane...",
+          data.frameTouchstones,
+          2
+        )}
+      `,
+      `
+        <button type="button" id="toggle-frame-templates-btn"
+          title="Load a Chapter 5 Campaign Frame scaffold or reset to blank"
+          class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/75 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-amber-200 inline-flex items-center gap-1.5 transition shrink-0">
+          <i data-lucide="layout-template" class="w-3.5 h-3.5 text-amber-300"></i>
+          <span>Templates</span>
+          <i data-lucide="${showFrameTemplatesDrawer ? "chevron-up" : "chevron-down"}" class="w-3 h-3 opacity-75"></i>
+        </button>
       `
     )}
 
@@ -853,6 +870,16 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     });
   });
 
+  // Toggle Campaign Frame Templates drawer
+  paneContainer.querySelector("#toggle-frame-templates-btn")?.addEventListener("click", () => {
+    collectPlotForm(paneContainer, data);
+    showFrameTemplatesDrawer = !showFrameTemplatesDrawer;
+    if (showFrameTemplatesDrawer) {
+      collapsedFrameCards.identity = false;
+    }
+    rerenderWithLocalData(false);
+  });
+
   // Load selected Daggerheart Campaign Frame scaffold
   paneContainer.querySelector("#apply-frame-scaffold-btn")?.addEventListener("click", () => {
     collectPlotForm(paneContainer, data);
@@ -875,6 +902,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     data.frameCustomMechanics = scaffold.customMechanics || "";
     data.frameClocks = JSON.parse(JSON.stringify(scaffold.clocks || []));
     data.frameSessionZero = JSON.parse(JSON.stringify(scaffold.sessionZeroQuestions || []));
+    showFrameTemplatesDrawer = false;
     rerenderWithLocalData();
   });
 
@@ -898,6 +926,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     data.frameSessionZero = blank.frameSessionZero;
     data.frameMapUrl = "";
     data.frameMapLandmarks = "";
+    showFrameTemplatesDrawer = false;
     rerenderWithLocalData();
   });
 

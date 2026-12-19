@@ -52,7 +52,7 @@ RealmForge is a browser-based, cloud-synced tabletop RPG campaign builder and wo
   - **Parchment (Light):** Warm sunlit oak & vellum frames (`./Parchwood_UI_Kit/`) with automatic icon swapping.
   - **Simple UI (Clean):** Identical 2-column 4-Phase Campaign Tome layout without ornate UI graphics, using crisp 1px slate borders.
 - **Welcome & Splash Screen (`ui-auth.js`):** Unauthenticated visitors see a widescreen one-page feature overview with a live UI Style Preview switcher alongside the Sign-In / Create Account vault card (the top navigation bar automatically hides while logged out).
-- **Scannable Reading Cards & Collapsible Media (`main.js`):** Populated textareas automatically format into clickable scannable reading cards (with bullet lists, lead-in bolding, and Codex links); empty image/map drawers collapse into compact `+ Add ...` buttons until needed.
+- **Direct-Edit Auto-Grow Fields & Collapsible Media (`main.js`):** Textareas stay directly editable and auto-grow smoothly as you type; empty image/map drawers collapse into compact `+ Add ...` buttons until needed.
 - **Interactive Info (`i`) Mode (`ui-tutorial.js`):** Highlights active UI elements with pulsing glow beacons and clickable callout tips.
 
 ### 8. Read-Only Campaign Tome, PDF Export & JSON Backups
@@ -66,7 +66,7 @@ RealmForge is a browser-based, cloud-synced tabletop RPG campaign builder and wo
 | Layer | Technology |
 | --- | --- |
 | Core Frontend | Vanilla JavaScript (ES Modules), HTML5, CSS3 |
-| Styling | Tailwind CSS (Play CDN) + Custom 19-Section Tri-Theme Stylesheet (`styles.css`) |
+| Styling | Tailwind CSS (Play CDN) + Custom 20-Section Tri-Theme Stylesheet (`styles.css`) |
 | Icons & Fonts | Lucide Icons CDN, Google Fonts (Cinzel & Inter) |
 | Interactive Maps | Leaflet 1.9.4 (`CRS.Simple` image overlays, SVG grid patterns, GPU-scaled `divIcon`s) |
 | PDF Generation | jsPDF 2.5.1 (dynamically lazy-loaded on export) |
@@ -80,7 +80,7 @@ RealmForge is a browser-based, cloud-synced tabletop RPG campaign builder and wo
 ```text
 .
 ├── index.html                        # App shell, CDN scripts (Tailwind, Lucide, Leaflet), top bar & #app-main
-├── styles.css                        # Full 19-section tri-theme stylesheet (Stone, Parchment, Simple UI, Print, Modals)
+├── styles.css                        # Full 20-section tri-theme stylesheet (Stone, Parchment, Simple UI, Print, Modals)
 ├── main.js                           # Entry point: initializes modules, MutationObserver form enhancer, cloud pref hydration
 ├── state.js                          # Centralized reactive appState store, pub/sub & chapter draft/dirty manager
 ├── firebase-config.js                # Firebase project initialization (exports `auth` and `db`)
@@ -171,10 +171,10 @@ If you are continuing development in Google Antigravity or another agentic IDE, 
 
 - **Zero-Bundler ES Modules:** All imports use relative `.js` paths (`./module.js`) or direct HTTPS CDN module URLs (`firebasejs/10.12.2`). Do not introduce bare npm specifier imports without adding a build pipeline.
 - **Tailwind CDN Cascade & `theme-manager.js`:** Because Tailwind Play CDN injects `<style>` tags dynamically at runtime, Parchment and Simple UI surface overrides rely on `ensureThemeCascadeGuards()` in `theme-manager.js` (which keeps late-cascade `<style>` tags at the end of `<head>`). When adding new dark-slate utility backgrounds inside panels, test them in all three themes (`stone`, `parchment`, `simple`).
-- **Preserve `styles.css` Integrity:** `styles.css` is organized into 19 numbered sections (including 9-slice `border-image` frames, print styles, sectional cards, info beacons, bookmark animations, and Muse speech bubbles). Always apply targeted edits carefully without dropping existing Stone/Parchment rules.
+- **Preserve `styles.css` Integrity:** `styles.css` is organized into 20 numbered sections (including 9-slice `border-image` frames, print styles, info beacons, bookmark animations, Muse speech bubbles, and calm workspace ergonomics). Always apply targeted edits carefully without dropping existing Stone/Parchment rules.
 - **Centralized Chapter Drafts (`state.js`):** All 12 form chapters use `loadChapterDataWithDraft()`, `getChapterStatusMeta()`, and `wireChapterDraftLifecycle()` from `state.js` so unsaved edits persist across sub-section/chapter switches without mutating `appState.entities` prior to Save.
 - **MutationObserver Form Enhancements (`main.js`):** `main.js` watches `#app-main` and automatically runs `enhanceWorkspaceForms()`, `enhanceCodexLinksInWorkspace()`, and `enhanceBookmarkFieldIndicators()` after DOM changes:
-  - Textareas outside excluded modals (`#realmforge-*-modal`, `#system-form-modal`, `#new-campaign-modal`) automatically convert into clickable `.rpg-sectional-read-card` previews when populated. If a new modal includes a `<textarea>`, add its modal container ID to the exclusion list in `enhanceWorkspaceForms()`.
+  - Textareas stay directly editable (no per-field Read/Edit toggle) and auto-grow smoothly as you type.
   - Empty media preview divs collapse behind a `+ Add ...` button until populated or clicked.
 - **No Native Browser Dialogs:** Avoid `alert()`, `confirm()`, and `prompt()`. Use RealmForge-styled modals (`.rpg-panel-ornate`) or two-click confirmation buttons (`dataset.armed = "true"`).
 - **Ruleset Feature Gating:** Always use the helpers in `system-rulesets.js` (`isDnd5e(state)`, `isPf1e(state)`, `isDaggerheart(state)`) rather than checking raw `templateType` strings directly.

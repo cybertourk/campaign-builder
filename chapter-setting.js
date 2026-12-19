@@ -270,29 +270,30 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
                     3
                   )}
 
-                  <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     ${renderField(
                       "dhFrameToneFeel",
                       "Tone & Feel",
                       "e.g., Hopeful, Swashbuckling, Mythic, Grim, Cozy, Whimsical...",
                       data.dhFrameToneFeel,
-                      3
+                      2
                     )}
                     ${renderField(
                       "dhFrameThemes",
                       "Core Themes",
                       "e.g., Found family, restoring forgotten magic, survival against the wilds...",
                       data.dhFrameThemes,
-                      3
-                    )}
-                    ${renderField(
-                      "dhFrameTouchstones",
-                      "Touchstones (Media Inspiration)",
-                      "e.g., Princess Mononoke, The Witcher, Critical Role, Shadow of the Colossus...",
-                      data.dhFrameTouchstones,
-                      3
+                      2
                     )}
                   </div>
+
+                  ${renderField(
+                    "dhFrameTouchstones",
+                    "Touchstones (Media Inspiration)",
+                    "e.g., Princess Mononoke, The Witcher, Critical Role, Shadow of the Colossus...",
+                    data.dhFrameTouchstones,
+                    2
+                  )}
 
                   <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     ${renderField(

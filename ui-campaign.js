@@ -196,11 +196,20 @@ function getResolvedChapters(state) {
   ];
 }
 
+const SIDEBAR_COLLAPSE_KEY = "realmforge_sidebar_collapsed";
 let activeChapterId = "plot-adventures";
 const activeSectionMap = {};
 let mobileSidebarOpen = false;
+let desktopSidebarCollapsed = (() => {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "true";
+  } catch (_e) {
+    return false;
+  }
+})();
 let isReaderMode = false;
 let isGmToolsOpen = false;
+let isSectionStatusOpen = false;
 let gmToolsDismissWired = false;
 
 // ============================================================================
@@ -473,16 +482,26 @@ function ensureGmToolsDismissListener() {
   gmToolsDismissWired = true;
 
   document.addEventListener("click", (e) => {
-    if (!isGmToolsOpen) return;
-    if (e.target.closest("#gm-tools-wrapper")) return;
-    isGmToolsOpen = false;
-    document.getElementById("gm-tools-popover")?.classList.add("hidden");
+    if (isGmToolsOpen && !e.target.closest("#gm-tools-wrapper")) {
+      isGmToolsOpen = false;
+      document.getElementById("gm-tools-popover")?.classList.add("hidden");
+    }
+    if (isSectionStatusOpen && !e.target.closest("#dm-section-status-wrapper")) {
+      isSectionStatusOpen = false;
+      document.getElementById("dm-section-status-popover")?.classList.add("hidden");
+    }
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isGmToolsOpen) {
-      isGmToolsOpen = false;
-      document.getElementById("gm-tools-popover")?.classList.add("hidden");
+    if (e.key === "Escape") {
+      if (isGmToolsOpen) {
+        isGmToolsOpen = false;
+        document.getElementById("gm-tools-popover")?.classList.add("hidden");
+      }
+      if (isSectionStatusOpen) {
+        isSectionStatusOpen = false;
+        document.getElementById("dm-section-status-popover")?.classList.add("hidden");
+      }
     }
   });
 }
@@ -757,6 +776,7 @@ export function renderCampaignWorkspace(container, state) {
     flushActiveChapterDraft();
     isReaderMode = false;
     isGmToolsOpen = false;
+    isSectionStatusOpen = false;
     activeChapterId = chapterId;
     if (sectionId) {
       activeSectionMap[chapterId] = sectionId;
@@ -864,13 +884,51 @@ export function renderCampaignWorkspace(container, state) {
     `
     : `<div class="text-center py-16 text-slate-400 text-sm">Select a chapter to begin.</div>`;
 
+  // Active section DM status / reminder metadata (rendered in compact breadcrumb popover)
+  const activeSectionKey = currentSecObj ? `${currentChapter.id}:${currentSecObj.id}` : null;
+  const activeOverride =
+    (activeSectionKey && progressionStats.overridesMap?.[activeSectionKey]) || {
+      status: "auto",
+      note: ""
+    };
+  const overrideStatus = activeOverride.status || "auto";
+  const overrideNote = activeOverride.note || "";
+  const autoIsDone = activeSectionKey ? Boolean(progressionStats.autoDoneMap[activeSectionKey]) : false;
+
+  const statusPillClass =
+    overrideStatus === "complete" || (overrideStatus === "auto" && autoIsDone)
+      ? "is-ready"
+      : overrideStatus === "incomplete"
+      ? "is-incomplete"
+      : "";
+  const statusPillLabel =
+    overrideStatus === "complete"
+      ? "Ready ✓"
+      : overrideStatus === "incomplete"
+      ? "Incomplete !"
+      : autoIsDone
+      ? "Ready ✓"
+      : "Not Started";
+
+  const isWideWorkspaceSection =
+    currentSecId === "interactive-atlas" || currentChapter.id === "initiative-tracker";
+  const mainPaneLayoutClass = desktopSidebarCollapsed
+    ? `lg:col-span-12 ${isWideWorkspaceSection ? "max-w-[1440px]" : "max-w-[1040px]"} w-full mx-auto`
+    : "lg:col-span-9 xl:col-span-9";
+
   // ==========================================================================
   // UNIFIED 2-COLUMN 4-PHASE CAMPAIGN TOME (STONE, PARCHMENT & SIMPLE UI)
   // ==========================================================================
   container.innerHTML = `
-    <!-- Top Hierarchical Breadcrumb -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+    <!-- Top Hierarchical Breadcrumb + Sidebar Toggle & Compact Section Status -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
       <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
+        <button type="button" id="toggle-desktop-sidebar-btn"
+          title="${desktopSidebarCollapsed ? "Show Chapters Sidebar" : "Hide Chapters Sidebar for Focused Writing"}"
+          class="hidden lg:inline-flex items-center gap-1.5 rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
+          <i data-lucide="${desktopSidebarCollapsed ? "panel-left-open" : "panel-left-close"}" class="w-3.5 h-3.5 text-amber-300"></i>
+          <span>${desktopSidebarCollapsed ? "Chapters" : "Hide Chapters"}</span>
+        </button>
         <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
           Game Systems
         </button>
@@ -884,6 +942,81 @@ export function renderCampaignWorkspace(container, state) {
           ${escapeHtml(camp.title)}
         </span>
       </nav>
+
+      ${
+        currentSecObj
+          ? `
+            <div id="dm-section-status-wrapper" class="relative self-start sm:self-auto">
+              <button type="button" id="dm-section-status-toggle"
+                aria-expanded="${isSectionStatusOpen ? "true" : "false"}"
+                title="${overrideNote ? `Section Reminder: ${escapeHtml(overrideNote)}` : "Section status & optional DM reminder note"}"
+                class="rpg-override-pill ${statusPillClass} cursor-pointer hover:brightness-110 transition inline-flex items-center gap-1.5">
+                <span>${statusPillLabel}</span>
+                ${
+                  overrideNote.trim()
+                    ? `<i data-lucide="sticky-note" class="w-3 h-3 text-amber-300"></i>`
+                    : ""
+                }
+                <i data-lucide="chevron-down" class="w-3 h-3 opacity-75"></i>
+              </button>
+
+              <div id="dm-section-status-popover"
+                class="${isSectionStatusOpen ? "" : "hidden"} absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] z-40 rpg-panel-ornate rounded-xl p-3.5 shadow-2xl space-y-3">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-amber-200 truncate">
+                    ${escapeHtml(currentSecObj.label)} Status
+                  </span>
+                  <span class="text-[10px] text-slate-400">
+                    ${overrideStatus === "auto" ? "Auto-tracked" : "DM Override"}
+                  </span>
+                </div>
+
+                <div class="inline-flex w-full items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 text-[11px]">
+                  <button type="button" data-set-section-override="auto"
+                    class="dm-section-override-btn flex-1 px-2 py-1 rounded-md font-semibold transition ${
+                      overrideStatus === "auto"
+                        ? "bg-slate-800 text-amber-200"
+                        : "text-slate-400 hover:text-white"
+                    }">
+                    Auto
+                  </button>
+                  <button type="button" data-set-section-override="complete"
+                    class="dm-section-override-btn flex-1 px-2 py-1 rounded-md font-semibold transition ${
+                      overrideStatus === "complete"
+                        ? "bg-emerald-900/90 text-emerald-200"
+                        : "text-slate-400 hover:text-emerald-300"
+                    }">
+                    ✓ Ready
+                  </button>
+                  <button type="button" data-set-section-override="incomplete"
+                    class="dm-section-override-btn flex-1 px-2 py-1 rounded-md font-semibold transition ${
+                      overrideStatus === "incomplete"
+                        ? "bg-amber-900/90 text-amber-200"
+                        : "text-slate-400 hover:text-amber-300"
+                    }">
+                    ! Incomplete
+                  </button>
+                </div>
+
+                <div class="space-y-1.5">
+                  <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Optional Reminder Note
+                  </label>
+                  <div class="flex items-center gap-1.5">
+                    <input type="text" id="dm-section-override-note-input" value="${escapeHtml(overrideNote)}"
+                      placeholder="e.g., Add tavern rumor here..."
+                      class="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 focus:outline-none focus:border-amber-400" />
+                    <button type="button" id="save-section-override-note-btn"
+                      class="rpg-btn-secondary text-[11px] px-2.5 py-1.5 rounded-lg font-semibold shrink-0">
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `
+          : ""
+      }
     </div>
 
     <!-- Guided Worldbuilding Prompt Banner -->
@@ -891,13 +1024,13 @@ export function renderCampaignWorkspace(container, state) {
 
     <!-- 2-Column Campaign Tome Layout -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- Fixed Left Sidebar on Desktop: Navigation Starts Immediately at the Top -->
+      <!-- Collapsible Left Sidebar on Desktop -->
       <aside id="campaign-tome-sidebar"
-        class="lg:col-span-3 xl:col-span-3 rpg-panel rounded-2xl p-3.5 sm:p-4">
+        class="${desktopSidebarCollapsed ? "lg:hidden" : "lg:col-span-3 xl:col-span-3"} rpg-panel rounded-2xl p-3.5 sm:p-4">
         <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/90">
+              <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
                 Campaign Tome
               </div>
               <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
@@ -914,13 +1047,13 @@ export function renderCampaignWorkspace(container, state) {
 
           <div class="rpg-divider"></div>
 
-          <!-- 4-Phase Chapter List Starting Directly at the Top -->
+          <!-- 4-Phase Chapter List -->
           <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
             ${CAMPAIGN_PHASES.map((phase) => {
               const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
               return `
                 <div class="space-y-1">
-                  <div class="px-2 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300/80">
+                  <div class="px-2 pt-0.5 pb-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-300/75">
                     ${escapeHtml(phase.label)}
                   </div>
                   ${phaseChapters
@@ -936,38 +1069,32 @@ export function renderCampaignWorkspace(container, state) {
                       ).length;
 
                       return `
-                        <div class="rpg-sidebar-group rounded-lg ${isSelected ? "bg-slate-950/75 border border-amber-500/30 pb-1.5 shadow-inner" : ""}">
+                        <div class="rpg-sidebar-group rounded-lg ${isSelected ? "rpg-sidebar-group-active pb-1.5" : ""}">
                           <button data-chapter-id="${chap.id}" ${chapTooltip ? `title="${escapeHtml(chapTooltip)}"` : ""} class="chapter-nav-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg text-left text-xs font-medium transition ${
                             isSelected
-                              ? "rpg-btn-primary text-amber-100 font-semibold"
-                              : "text-slate-300 hover:bg-slate-900/80 hover:text-amber-100"
+                              ? "rpg-sidebar-chapter-active text-amber-100 font-semibold"
+                              : "text-slate-300 hover:bg-slate-900/60 hover:text-amber-100"
                           }">
                             <span class="flex items-center gap-2 min-w-0">
-                              <span class="rpg-slot-small w-6 h-6 p-0.5 shrink-0">
-                                <img src="${chap.rpgIcon}" data-parchment-src="${chap.parchmentIcon}" alt="" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
-                              </span>
+                              <img src="${chap.rpgIcon}" data-parchment-src="${chap.parchmentIcon}" alt="" class="w-4 h-4 object-contain shrink-0 opacity-90" onerror="this.style.display='none'" />
                               <span class="truncate">${idx + 1}. ${escapeHtml(chap.label)}</span>
                             </span>
-                            <span class="flex items-center gap-1 shrink-0">
+                            <span class="flex items-center gap-1.5 shrink-0">
                               ${
                                 chapStatus === "incomplete"
-                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-950/90 text-amber-200 border border-amber-500/70 font-bold" title="${escapeHtml(chapTooltip || "Marked Incomplete by DM")}">!</span>`
+                                  ? `<span class="text-[10px] text-amber-300 font-bold" title="${escapeHtml(chapTooltip || "Marked Incomplete by DM")}">!</span>`
                                   : chapStatus === "ready" && !isSelected
-                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/60 font-bold" title="${escapeHtml(chapTooltip || "Ready")}">✓</span>`
+                                  ? `<span class="text-[11px] text-emerald-400/85 font-bold" title="${escapeHtml(chapTooltip || "Ready")}">✓</span>`
                                   : ""
                               }
                               ${
                                 count > 0 && sections.length === 0
-                                  ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${
-                                      isSelected
-                                        ? "bg-amber-500/20 text-amber-200 border border-amber-400/40"
-                                        : "bg-slate-800 text-slate-400"
-                                    }">${count}</span>`
+                                  ? `<span class="text-[10px] text-slate-400">${count}</span>`
                                   : ""
                               }
                               ${
                                 sections.length > 0
-                                  ? `<i data-lucide="${isSelected ? "chevron-down" : "chevron-right"}" class="w-3.5 h-3.5 opacity-85"></i>`
+                                  ? `<i data-lucide="${isSelected ? "chevron-down" : "chevron-right"}" class="w-3.5 h-3.5 opacity-65"></i>`
                                   : ""
                               }
                             </span>
@@ -976,7 +1103,7 @@ export function renderCampaignWorkspace(container, state) {
                           ${
                             isSelected && sections.length > 0
                               ? `
-                                <div class="mt-1.5 mx-1.5 pl-2 border-l border-amber-500/30 space-y-1">
+                                <div class="mt-1 mx-2 pl-2.5 border-l border-amber-500/25 space-y-0.5">
                                   ${sections
                                     .map((sec) => {
                                       const isSecActive = sec.id === activeSecId;
@@ -1006,17 +1133,17 @@ export function renderCampaignWorkspace(container, state) {
                                       return `
                                         <button type="button" data-chapter-id="${chap.id}" data-section-id="${sec.id}"
                                           ${secOvNote ? `title="Reminder: ${escapeHtml(secOvNote)}"` : ""}
-                                          class="chapter-section-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md text-left text-[11px] transition ${
+                                          class="chapter-section-btn w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-md text-left text-[11.5px] transition ${
                                             isSecActive
-                                              ? "rpg-slot-long text-amber-200 font-semibold"
-                                              : "text-slate-400 hover:text-amber-100 hover:bg-slate-900/70"
+                                              ? "rpg-sidebar-section-active font-semibold"
+                                              : "text-slate-400 hover:text-amber-100 hover:bg-slate-900/50"
                                           }">
                                           <span class="flex items-center gap-1.5 min-w-0">
                                             ${
                                               isSecIncomplete
                                                 ? `<span class="text-amber-300 font-bold text-[11px] shrink-0" title="Marked Incomplete">!</span>`
                                                 : isSecDone
-                                                ? `<span class="text-emerald-400 font-bold text-[10px] shrink-0">✓</span>`
+                                                ? `<span class="text-emerald-400/85 font-bold text-[10px] shrink-0">✓</span>`
                                                 : `<i data-lucide="${sec.icon}" class="w-3.5 h-3.5 shrink-0 ${
                                                     isSecActive ? "text-amber-300" : "text-slate-500"
                                                   }"></i>`
@@ -1025,7 +1152,7 @@ export function renderCampaignWorkspace(container, state) {
                                           </span>
                                           ${
                                             secCount > 0
-                                              ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-950/90 text-amber-200/90 border border-amber-500/30 shrink-0">${secCount}</span>`
+                                              ? `<span class="text-[10px] text-amber-200/75 font-medium shrink-0">${secCount}</span>`
                                               : ""
                                           }
                                         </button>
@@ -1048,16 +1175,31 @@ export function renderCampaignWorkspace(container, state) {
       </aside>
 
       <!-- Main Chapter Workbook Area -->
-      <section id="chapter-main-pane" class="lg:col-span-9 xl:col-span-9 rpg-panel-ornate rounded-2xl p-4 sm:p-6 lg:p-7 min-h-[540px] flex flex-col">
+      <section id="chapter-main-pane" class="${mainPaneLayoutClass} rpg-panel-ornate rounded-2xl p-5 sm:p-7 lg:p-8 min-h-[540px] flex flex-col">
         ${fallbackWorkbookHtml}
       </section>
     </div>
   `;
 
+  // Wire desktop sidebar collapse toggle
+  container.querySelector("#toggle-desktop-sidebar-btn")?.addEventListener("click", () => {
+    flushActiveChapterDraft();
+    desktopSidebarCollapsed = !desktopSidebarCollapsed;
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSE_KEY, desktopSidebarCollapsed ? "true" : "false");
+    } catch (_e) {
+      // ignore storage errors
+    }
+    renderCampaignWorkspace(container, state);
+    if (window.lucide) window.lucide.createIcons();
+    applyThemeToImages(container);
+  });
+
   // Wire top breadcrumbs
   container.querySelector("#ws-to-systems")?.addEventListener("click", () => {
     flushActiveChapterDraft();
     registerActiveChapterFlush(null);
+    isSectionStatusOpen = false;
     setState({
       activeSystem: null,
       activeCampaign: null,
@@ -1069,6 +1211,7 @@ export function renderCampaignWorkspace(container, state) {
   container.querySelector("#ws-to-campaigns")?.addEventListener("click", () => {
     flushActiveChapterDraft();
     registerActiveChapterFlush(null);
+    isSectionStatusOpen = false;
     setState({
       activeCampaign: null,
       entities: [],
@@ -1088,7 +1231,7 @@ export function renderCampaignWorkspace(container, state) {
   const bannerSlot = container.querySelector("#workspace-prompt-banner-slot");
   renderWorkspacePromptBanner(bannerSlot, state, jumpToChapterSection);
 
-  // Wire Chapter Navigation (both 2-column sidebar & Simple UI right-edge dock)
+  // Wire Chapter Navigation
   container.querySelectorAll(".chapter-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const chapId = btn.getAttribute("data-chapter-id");
@@ -1097,6 +1240,7 @@ export function renderCampaignWorkspace(container, state) {
         activeChapterId = chapId;
         mobileSidebarOpen = false;
         isGmToolsOpen = false;
+        isSectionStatusOpen = false;
         renderCampaignWorkspace(container, state);
         if (window.lucide) window.lucide.createIcons();
         applyThemeToImages(container);
@@ -1164,83 +1308,21 @@ export function renderCampaignWorkspace(container, state) {
         break;
     }
 
-    // Inject Step-by-Step Sectional Progression Trail (Simple UI) + DM Section Override & Reminder Bar
-    if (currentSecList.length > 0 && currentSecObj) {
-      const activeStepIdx = Math.max(
-        0,
-        currentSecList.findIndex((s) => s.id === currentSecId)
-      );
-      const activeSectionKey = `${currentChapter.id}:${currentSecObj.id}`;
-      const activeOverride = progressionStats.overridesMap?.[activeSectionKey] || {
-        status: "auto",
-        note: ""
-      };
-      const overrideStatus = activeOverride.status || "auto";
-      const overrideNote = activeOverride.note || "";
-      const autoIsDone = Boolean(progressionStats.autoDoneMap[activeSectionKey]);
+    // Wire compact DM Section Status & Reminder Popover (lives in top breadcrumb bar)
+    const statusPopover = container.querySelector("#dm-section-status-popover");
+    const statusToggleBtn = container.querySelector("#dm-section-status-toggle");
 
-      const statusBadgeHtml =
-        overrideStatus === "complete"
-          ? `<span class="rpg-override-pill is-ready">DM Override: Ready ✓</span>`
-          : overrideStatus === "incomplete"
-          ? `<span class="rpg-override-pill is-incomplete">DM Override: Incomplete !</span>`
-          : autoIsDone
-          ? `<span class="rpg-override-pill is-ready">Auto: Ready ✓</span>`
-          : `<span class="rpg-override-pill">Auto: Not Started</span>`;
-
-      const stepperBar = document.createElement("div");
-      stepperBar.className = "rpg-progression-stepper mb-5";
-      stepperBar.innerHTML = `
-        <!-- DM Section Readiness Override & Optional Reminder Note -->
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2 flex-wrap">
-            ${statusBadgeHtml}
-            <div class="inline-flex items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 text-[11px]">
-              <button type="button" data-set-section-override="auto"
-                class="dm-section-override-btn px-2 py-1 rounded-md font-semibold transition ${
-                  overrideStatus === "auto"
-                    ? "bg-slate-800 text-amber-200"
-                    : "text-slate-400 hover:text-white"
-                }">
-                Auto
-              </button>
-              <button type="button" data-set-section-override="complete"
-                class="dm-section-override-btn px-2 py-1 rounded-md font-semibold transition ${
-                  overrideStatus === "complete"
-                    ? "bg-emerald-900/90 text-emerald-200"
-                    : "text-slate-400 hover:text-emerald-300"
-                }">
-                ✓ Ready
-              </button>
-              <button type="button" data-set-section-override="incomplete"
-                class="dm-section-override-btn px-2 py-1 rounded-md font-semibold transition ${
-                  overrideStatus === "incomplete"
-                    ? "bg-amber-900/90 text-amber-200"
-                    : "text-slate-400 hover:text-amber-300"
-                }">
-                ! Incomplete
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 flex-1 max-w-xl">
-            <input type="text" id="dm-section-override-note-input" value="${escapeHtml(overrideNote)}"
-              placeholder='Optional reminder note (e.g., "A cool shop with flying cats maybe")...'
-              class="flex-1 px-2.5 py-1 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 focus:outline-none focus:border-amber-400" />
-            <button type="button" id="save-section-override-note-btn"
-              class="rpg-btn-secondary text-[11px] px-2.5 py-1 rounded-lg font-semibold shrink-0">
-              Save Note
-            </button>
-          </div>
-        </div>
-      `;
-
-      const firstHeaderBlock = mainPane.firstElementChild;
-      if (firstHeaderBlock && firstHeaderBlock.nextSibling) {
-        mainPane.insertBefore(stepperBar, firstHeaderBlock.nextSibling);
-      } else {
-        mainPane.prepend(stepperBar);
-      }
+    if (statusToggleBtn && statusPopover && activeSectionKey) {
+      statusToggleBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        isSectionStatusOpen = !isSectionStatusOpen;
+        if (isSectionStatusOpen) {
+          isGmToolsOpen = false;
+          document.getElementById("gm-tools-popover")?.classList.add("hidden");
+        }
+        statusPopover.classList.toggle("hidden", !isSectionStatusOpen);
+        statusToggleBtn.setAttribute("aria-expanded", isSectionStatusOpen ? "true" : "false");
+      });
 
       const persistSectionOverride = async (nextStatus, nextNote) => {
         flushActiveChapterDraft();
@@ -1256,6 +1338,7 @@ export function renderCampaignWorkspace(container, state) {
           };
         }
 
+        isSectionStatusOpen = false;
         if (existingOvDoc && existingOvDoc.id) {
           await updateEntity(existingOvDoc.id, { systemData: updatedMap });
         } else {
@@ -1268,17 +1351,17 @@ export function renderCampaignWorkspace(container, state) {
         }
       };
 
-      stepperBar.querySelectorAll(".dm-section-override-btn").forEach((btn) => {
+      statusPopover.querySelectorAll(".dm-section-override-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const nextStatus = btn.getAttribute("data-set-section-override") || "auto";
-          const currentNote = stepperBar.querySelector("#dm-section-override-note-input")?.value || "";
+          const currentNote = statusPopover.querySelector("#dm-section-override-note-input")?.value || "";
           await persistSectionOverride(nextStatus, currentNote);
         });
       });
 
       const saveNoteHandler = async () => {
-        const noteInput = stepperBar.querySelector("#dm-section-override-note-input");
-        const saveNoteBtn = stepperBar.querySelector("#save-section-override-note-btn");
+        const noteInput = statusPopover.querySelector("#dm-section-override-note-input");
+        const saveNoteBtn = statusPopover.querySelector("#save-section-override-note-btn");
         if (!noteInput) return;
         const noteVal = noteInput.value;
         const effectiveStatus =
@@ -1287,11 +1370,94 @@ export function renderCampaignWorkspace(container, state) {
         await persistSectionOverride(effectiveStatus, noteVal);
       };
 
-      stepperBar.querySelector("#save-section-override-note-btn")?.addEventListener("click", saveNoteHandler);
-      stepperBar.querySelector("#dm-section-override-note-input")?.addEventListener("keydown", (e) => {
+      statusPopover.querySelector("#save-section-override-note-btn")?.addEventListener("click", saveNoteHandler);
+      statusPopover.querySelector("#dm-section-override-note-input")?.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           saveNoteHandler();
+        }
+      });
+    }
+
+    // Calm bottom Previous / Next Section navigation bar so it's always clear where to go next
+    const flatSequence = [];
+    resolvedChapters.forEach((chap) => {
+      const secs = chap.sections || [];
+      if (secs.length > 0) {
+        secs.forEach((sec) => {
+          flatSequence.push({
+            chapterId: chap.id,
+            chapterLabel: chap.label,
+            sectionId: sec.id,
+            sectionLabel: sec.label
+          });
+        });
+      } else {
+        flatSequence.push({
+          chapterId: chap.id,
+          chapterLabel: chap.label,
+          sectionId: null,
+          sectionLabel: chap.label
+        });
+      }
+    });
+
+    const curFlatIdx = flatSequence.findIndex(
+      (item) => item.chapterId === currentChapter.id && item.sectionId === (currentSecObj?.id || null)
+    );
+    const prevItem = curFlatIdx > 0 ? flatSequence[curFlatIdx - 1] : null;
+    const nextItem = curFlatIdx >= 0 && curFlatIdx < flatSequence.length - 1 ? flatSequence[curFlatIdx + 1] : null;
+
+    if (prevItem || nextItem) {
+      const footerNav = document.createElement("div");
+      footerNav.className =
+        "rpg-section-footer-nav mt-8 pt-4 border-t border-slate-800/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5";
+      footerNav.innerHTML = `
+        <div>
+          ${
+            prevItem
+              ? `
+                <button type="button" id="workspace-prev-section-btn"
+                  class="rpg-footer-nav-btn w-full sm:w-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs text-slate-300 hover:text-amber-100 transition text-left">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5 shrink-0 opacity-75"></i>
+                  <span class="min-w-0">
+                    <span class="block text-[10px] uppercase tracking-wider text-slate-400">Previous</span>
+                    <span class="block font-semibold truncate">${escapeHtml(prevItem.sectionLabel)}${prevItem.chapterId !== currentChapter.id ? ` (${escapeHtml(prevItem.chapterLabel)})` : ""}</span>
+                  </span>
+                </button>
+              `
+              : ""
+          }
+        </div>
+        <div class="sm:text-right">
+          ${
+            nextItem
+              ? `
+                <button type="button" id="workspace-next-section-btn"
+                  class="rpg-footer-nav-btn is-next w-full sm:w-auto inline-flex items-center justify-end gap-2 px-3.5 py-2 rounded-lg text-xs text-amber-100 transition text-right">
+                  <span class="min-w-0">
+                    <span class="block text-[10px] uppercase tracking-wider text-amber-300/85">Next Step</span>
+                    <span class="block font-semibold truncate">${escapeHtml(nextItem.sectionLabel)}${nextItem.chapterId !== currentChapter.id ? ` (${escapeHtml(nextItem.chapterLabel)})` : ""}</span>
+                  </span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5 shrink-0 text-amber-300"></i>
+                </button>
+              `
+              : ""
+          }
+        </div>
+      `;
+      mainPane.appendChild(footerNav);
+
+      footerNav.querySelector("#workspace-prev-section-btn")?.addEventListener("click", () => {
+        if (prevItem) {
+          jumpToChapterSection(prevItem.chapterId, prevItem.sectionId);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      });
+      footerNav.querySelector("#workspace-next-section-btn")?.addEventListener("click", () => {
+        if (nextItem) {
+          jumpToChapterSection(nextItem.chapterId, nextItem.sectionId);
+          window.scrollTo({ top: 0, behavior: "smooth" });
         }
       });
     }

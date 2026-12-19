@@ -23,8 +23,7 @@ import { initUserSettings, updateUserSettings } from "./ui-user-settings.js";
 import { renderHeaderInfoButton, syncTutorialOverlays } from "./ui-tutorial.js";
 import {
   initCodexLinker,
-  enhanceCodexLinksInWorkspace,
-  linkifyHtmlWithCodex
+  enhanceCodexLinksInWorkspace
 } from "./codex-linker.js";
 import {
   initBookmarkSystem,
@@ -34,105 +33,6 @@ import {
 const mainContainer = document.getElementById("app-main");
 const headerAuthContainer = document.getElementById("auth-status");
 const infoTourBtnContainer = document.getElementById("info-tour-btn-slot");
-
-// Fields that render best as visual pill chips when populated
-const CHIP_FIELD_NAMES = new Set([
-  "dhFrameToneFeel",
-  "dhFrameThemes",
-  "dhFrameTouchstones",
-  "frameToneFeel",
-  "frameThemes",
-  "frameTouchstones",
-  "dhExperiences",
-  "keyNpcs",
-  "races"
-]);
-
-function escapeHtml(str) {
-  if (!str) return "";
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function formatTextIntoScannableHtml(rawText, fieldKey = "", entities = []) {
-  const clean = String(rawText || "").trim();
-  if (!clean) return "";
-
-  if (CHIP_FIELD_NAMES.has(fieldKey) && !clean.includes("\n") && clean.length < 240) {
-    const tokens = clean
-      .split(/[,;]+/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-    if (tokens.length >= 2) {
-      const chipsHtml = tokens
-        .map((tok) => `<span class="rpg-formatted-chip">${escapeHtml(tok)}</span>`)
-        .join("");
-      return linkifyHtmlWithCodex(`<div class="flex flex-wrap gap-1.5">${chipsHtml}</div>`, entities);
-    }
-  }
-
-  const lines = clean.split(/\r?\n/);
-  const blocks = [];
-  let listItems = [];
-  let listOrdered = false;
-
-  const formatInlineLeadIn = (lineText) => {
-    const escaped = escapeHtml(lineText);
-    const leadMatch = escaped.match(/^([A-Za-z0-9'’"()&/ -]{2,52}?(?::|—))\s+(.+)$/);
-    if (leadMatch) {
-      return `<strong class="rpg-lead-in">${leadMatch[1]}</strong> ${leadMatch[2]}`;
-    }
-    return escaped;
-  };
-
-  const flushList = () => {
-    if (listItems.length === 0) return;
-    if (listOrdered) {
-      blocks.push(
-        `<ol class="rpg-scannable-list is-ordered">${listItems
-          .map((item) => `<li>${formatInlineLeadIn(item)}</li>`)
-          .join("")}</ol>`
-      );
-    } else {
-      blocks.push(
-        `<ul class="rpg-scannable-list">${listItems
-          .map((item) => `<li>${formatInlineLeadIn(item)}</li>`)
-          .join("")}</ul>`
-      );
-    }
-    listItems = [];
-  };
-
-  lines.forEach((rawLine) => {
-    const line = rawLine.trim();
-    if (!line) {
-      flushList();
-      return;
-    }
-
-    const bulletMatch = line.match(/^(?:•|-|\*)\s+(.+)$/);
-    const numMatch = line.match(/^(\d+[\.\)])\s+(.+)$/);
-
-    if (bulletMatch) {
-      if (listItems.length > 0 && listOrdered) flushList();
-      listOrdered = false;
-      listItems.push(bulletMatch[1]);
-    } else if (numMatch) {
-      if (listItems.length > 0 && !listOrdered) flushList();
-      listOrdered = true;
-      listItems.push(numMatch[2]);
-    } else {
-      flushList();
-      blocks.push(`<p class="rpg-scannable-para">${formatInlineLeadIn(line)}</p>`);
-    }
-  });
-
-  flushList();
-  return linkifyHtmlWithCodex(blocks.join(""), entities);
-}
 
 function autoResizeTextarea(ta) {
   if (!ta) return;
@@ -145,8 +45,9 @@ function autoResizeTextarea(ta) {
 export function enhanceWorkspaceForms(root = document.body) {
   if (!root) return;
 
-  // 1. Sectional Scannable Reading Cards + Auto-Grow Textareas
+  // 1. Keep all textareas directly editable with smooth auto-grow height
   root.querySelectorAll("textarea").forEach((ta) => {
+    ta.classList.remove("hidden");
     if (!ta.dataset.autoGrowWired) {
       ta.dataset.autoGrowWired = "true";
       ta.addEventListener("input", () => autoResizeTextarea(ta));
@@ -154,107 +55,6 @@ export function enhanceWorkspaceForms(root = document.body) {
     if (ta.value && ta.value.trim().length > 0) {
       autoResizeTextarea(ta);
     }
-
-    if (
-      ta.closest("#realmforge-prompt-modal") ||
-      ta.closest("#realmforge-codex-modal") ||
-      ta.closest("#realmforge-bookmark-modal") ||
-      ta.closest("#realmforge-user-settings-modal") ||
-      ta.closest("#realmforge-atlas-modal") ||
-      ta.closest("#system-form-modal") ||
-      ta.closest("#new-campaign-modal")
-    ) {
-      return;
-    }
-
-    const parent = ta.parentElement;
-    if (!parent) return;
-
-    const fieldKey =
-      ta.getAttribute("data-field") ||
-      ta.getAttribute("data-plot-field") ||
-      ta.getAttribute("data-adv-field") ||
-      ta.getAttribute("data-npc-field") ||
-      ta.getAttribute("data-npc-overview-field") ||
-      ta.getAttribute("data-faction-field") ||
-      ta.getAttribute("data-factions-field") ||
-      ta.getAttribute("data-enemy-field") ||
-      ta.getAttribute("data-enemies-field") ||
-      ta.getAttribute("data-char-field") ||
-      ta.getAttribute("data-row-field") ||
-      "";
-
-    let previewCard = parent.querySelector(":scope > .rpg-sectional-read-card");
-    let doneBtn = parent.querySelector(":scope > .rpg-sectional-done-btn");
-
-    const hasContent = Boolean(ta.value && ta.value.trim().length > 0);
-    const isActivelyEditing = ta.dataset.activelyEditing === "true";
-
-    if (!hasContent || isActivelyEditing) {
-      ta.classList.remove("hidden");
-      if (ta.value && ta.value.trim().length > 0) {
-        autoResizeTextarea(ta);
-      }
-      if (previewCard) previewCard.classList.add("hidden");
-
-      if (hasContent) {
-        if (!doneBtn) {
-          doneBtn = document.createElement("button");
-          doneBtn.type = "button";
-          doneBtn.className = "rpg-sectional-done-btn";
-          doneBtn.innerHTML = `<i data-lucide="check" class="w-3 h-3"></i><span>Done Editing</span>`;
-          parent.appendChild(doneBtn);
-
-          doneBtn.addEventListener("click", () => {
-            ta.dataset.activelyEditing = "false";
-            enhanceWorkspaceForms(parent);
-            if (window.lucide) window.lucide.createIcons();
-          });
-        }
-        doneBtn.classList.remove("hidden");
-      } else if (doneBtn) {
-        doneBtn.classList.add("hidden");
-      }
-      return;
-    }
-
-    ta.classList.add("hidden");
-    if (doneBtn) doneBtn.classList.add("hidden");
-
-    if (!previewCard) {
-      previewCard = document.createElement("div");
-      previewCard.className = "rpg-sectional-read-card group";
-      previewCard.title = "Click to edit this section";
-      parent.insertBefore(previewCard, ta);
-
-      previewCard.addEventListener("click", (e) => {
-        if (e.target.closest(".codex-inline-link")) return;
-        ta.dataset.activelyEditing = "true";
-        enhanceWorkspaceForms(parent);
-        if (window.lucide) window.lucide.createIcons();
-        ta.focus();
-      });
-
-      ta.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") {
-          ta.dataset.activelyEditing = "false";
-          enhanceWorkspaceForms(parent);
-          if (window.lucide) window.lucide.createIcons();
-        }
-      });
-    }
-
-    const formattedInner = formatTextIntoScannableHtml(ta.value, fieldKey, appState.entities);
-    previewCard.innerHTML = `
-      <span class="rpg-sectional-edit-hint">
-        <i data-lucide="pencil" class="w-3 h-3"></i>
-        <span>Edit</span>
-      </span>
-      <div class="rpg-sectional-read-body">
-        ${formattedInner}
-      </div>
-    `;
-    previewCard.classList.remove("hidden");
   });
 
   // 2. Collapse empty image/map preview drawers until clicked or populated

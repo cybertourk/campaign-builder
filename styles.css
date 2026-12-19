@@ -1983,3 +1983,143 @@ border-right-color: transparent !important;
 border-bottom-color: #fffdf8 !important;
 }
 }
+
+/* ============================================================================
+   20. CALM WORKSPACE ERGONOMICS (QUIETER SIDEBAR, INNER CARDS & FOOTER NAV)
+   ============================================================================ */
+
+/* Quiet, single-layer sidebar active states (no double stacked stone frames) */
+.rpg-sidebar-group-active {
+background: rgba(15, 23, 42, 0.48);
+border: 1px solid rgba(251, 191, 36, 0.2);
+}
+
+.rpg-sidebar-chapter-active {
+background: rgba(251, 191, 36, 0.12);
+color: #fef3c7 !important;
+}
+
+.rpg-sidebar-section-active {
+background: rgba(251, 191, 36, 0.14);
+border-left: 2px solid #fbbf24;
+color: #fde68a !important;
+}
+
+html[data-theme="parchment"] .rpg-sidebar-group-active {
+background: rgba(243, 228, 198, 0.65) !important;
+border-color: rgba(133, 88, 46, 0.35) !important;
+}
+
+html[data-theme="parchment"] .rpg-sidebar-chapter-active {
+background: rgba(139, 38, 29, 0.12) !important;
+color: #4a1510 !important;
+}
+
+html[data-theme="parchment"] .rpg-sidebar-section-active {
+background: rgba(139, 38, 29, 0.14) !important;
+border-left: 2px solid #8b261d !important;
+color: #7c2218 !important;
+}
+
+html[data-theme="simple"] .rpg-sidebar-group-active {
+background: rgba(255, 255, 255, 0.03) !important;
+border-color: #2c2c33 !important;
+}
+
+html[data-theme="simple"] .rpg-sidebar-chapter-active {
+background: rgba(212, 175, 55, 0.12) !important;
+color: #f8fafc !important;
+}
+
+html[data-theme="simple"] .rpg-sidebar-section-active {
+background: rgba(212, 175, 55, 0.14) !important;
+border-left: 2px solid #d4af37 !important;
+color: #fde68a !important;
+}
+
+/* Soften nested inner card chrome inside the main writing sheet */
+#chapter-main-pane > div > .bg-slate-950\/60,
+#chapter-main-pane .space-y-6 > .bg-slate-950\/60,
+#chapter-main-pane .space-y-5 > .bg-slate-950\/60 {
+background-color: rgba(15, 23, 42, 0.46);
+border-color: rgba(148, 163, 184, 0.16);
+}
+
+#chapter-main-pane textarea {
+line-height: 1.6;
+transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+#chapter-main-pane textarea:focus,
+#chapter-main-pane input[type="text"]:focus,
+#chapter-main-pane input[type="url"]:focus,
+#chapter-main-pane input[type="number"]:focus,
+#chapter-main-pane select:focus {
+border-color: rgba(251, 191, 36, 0.55);
+box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.14);
+}
+
+html[data-theme="parchment"] #chapter-main-pane textarea:focus,
+html[data-theme="parchment"] #chapter-main-pane input[type="text"]:focus,
+html[data-theme="parchment"] #chapter-main-pane input[type="url"]:focus,
+html[data-theme="parchment"] #chapter-main-pane input[type="number"]:focus,
+html[data-theme="parchment"] #chapter-main-pane select:focus {
+border-color: rgba(139, 38, 29, 0.65) !important;
+box-shadow: 0 0 0 2px rgba(139, 38, 29, 0.14) !important;
+}
+
+/* Calm bottom Previous / Next Section navigation buttons */
+.rpg-footer-nav-btn {
+background: rgba(15, 23, 42, 0.55);
+border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.rpg-footer-nav-btn:hover {
+background: rgba(30, 41, 59, 0.78);
+border-color: rgba(251, 191, 36, 0.4);
+}
+
+.rpg-footer-nav-btn.is-next {
+background: rgba(180, 120, 32, 0.16);
+border-color: rgba(251, 191, 36, 0.38);
+}
+
+.rpg-footer-nav-btn.is-next:hover {
+background: rgba(180, 120, 32, 0.26);
+border-color: rgba(251, 191, 36, 0.65);
+}
+
+html[data-theme="parchment"] .rpg-footer-nav-btn {
+background: #f3e4c6 !important;
+border-color: rgba(133, 88, 46, 0.4) !important;
+color: #231409 !important;
+}
+
+html[data-theme="parchment"] .rpg-footer-nav-btn:hover {
+background: #ead5ae !important;
+border-color: #8b261d !important;
+}
+
+html[data-theme="parchment"] .rpg-footer-nav-btn.is-next {
+background: #f6e2b6 !important;
+border-color: rgba(139, 38, 29, 0.48) !important;
+color: #5c1610 !important;
+}
+
+html[data-theme="parchment"] .rpg-footer-nav-btn.is-next:hover {
+background: #edd095 !important;
+border-color: #8b261d !important;
+}
+
+html[data-theme="simple"] .rpg-footer-nav-btn {
+background: #0d0d10 !important;
+border-color: #2c2c33 !important;
+color: #e2e8f0 !important;
+}
+
+html[data-theme="simple"] .rpg-footer-nav-btn.is-next {
+background: rgba(212, 175, 55, 0.1) !important;
+border-color: rgba(212, 175, 55, 0.42) !important;
+color: #fef3c7 !important;
+}
+
