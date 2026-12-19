@@ -2123,3 +2123,255 @@ border-color: rgba(212, 175, 55, 0.42) !important;
 color: #fef3c7 !important;
 }
 
+/* ============================================================================
+   21. MOBILE & TOUCH ERGONOMICS (SLIDE-OVER DRAWER, PROPORTIONAL FRAMES, iOS)
+   ============================================================================ */
+
+html,
+body {
+overflow-x: hidden;
+-webkit-tap-highlight-color: transparent;
+}
+
+/* Touch-native pan/pinch inside Interactive Atlas */
+#atlas-map-canvas {
+touch-action: none;
+}
+
+/* Smooth slide-over Mobile Chapter Drawer (below lg breakpoint) */
+.rpg-mobile-drawer-backdrop {
+position: fixed;
+inset: 0;
+z-index: 45;
+background: rgba(2, 6, 23, 0.72);
+backdrop-filter: blur(3px);
+}
+
+@media (max-width: 1023px) {
+/* Avoid iOS Safari scroll jank & zoomed backdrop bug with fixed backgrounds */
+body.rpg-stone-body,
+html[data-theme="parchment"] body.rpg-stone-body,
+html[data-theme="simple"] body.rpg-stone-body {
+background-attachment: scroll !important;
+}
+
+/* Turn the sidebar into a crisp full-height slide-over drawer when opened on mobile/tablet */
+#campaign-tome-sidebar.is-mobile-drawer-open {
+display: block !important;
+position: fixed;
+top: 0;
+left: 0;
+bottom: 0;
+width: min(86vw, 340px);
+max-width: 100vw;
+z-index: 50;
+margin: 0;
+border-radius: 0 1rem 1rem 0;
+padding: calc(0.9rem + env(safe-area-inset-top, 0px)) 0.9rem calc(1.25rem + env(safe-area-inset-bottom, 0px)) 0.9rem !important;
+overflow-y: auto;
+-webkit-overflow-scrolling: touch;
+overscroll-behavior: contain;
+box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+
+#campaign-tome-sidebar.is-mobile-drawer-open .rpg-sidebar-scroll-inner {
+max-height: none;
+overflow: visible;
+}
+
+#campaign-tome-sidebar.is-mobile-drawer-open .chapter-nav-btn {
+min-height: 40px;
+font-size: 0.84rem;
+}
+
+#campaign-tome-sidebar.is-mobile-drawer-open .chapter-section-btn {
+min-height: 36px;
+font-size: 0.8rem;
+}
+}
+
+@media (max-width: 639px) {
+/* Safe-area support for notched phones */
+.rpg-topbar {
+padding-top: env(safe-area-inset-top, 0px);
+}
+
+#app-main {
+padding-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Slimmer Parchment topbar frame on phones so header buttons have room */
+html[data-theme="parchment"] .rpg-topbar {
+border-width: 7px 14px;
+border-image-width: 7px 14px;
+}
+
+html[data-theme="parchment"] .rpg-topbar > div {
+min-height: 3.1rem;
+}
+
+/* Proportional 9-slice panel & card frames on small screens so content keeps width */
+.rpg-panel {
+border-width: 6px;
+}
+
+.rpg-panel::after {
+inset: -6px;
+border-width: 13px;
+border-image-width: 13px;
+}
+
+.rpg-panel-ornate {
+border-width: 7px;
+}
+
+.rpg-panel-ornate::after {
+inset: -7px;
+border-width: 14px;
+border-image-width: 14px;
+}
+
+html[data-theme="parchment"] .rpg-panel {
+border-width: 6px;
+}
+
+html[data-theme="parchment"] .rpg-panel::after {
+inset: -6px;
+border-width: 12px;
+border-image-width: 12px;
+}
+
+html[data-theme="parchment"] .rpg-panel-ornate {
+border-width: 7px;
+}
+
+html[data-theme="parchment"] .rpg-panel-ornate::after {
+inset: -7px;
+border-width: 13px;
+border-image-width: 13px;
+}
+
+.rpg-card {
+border-width: 6px;
+}
+
+.rpg-card::after {
+inset: -6px;
+border-width: 13px;
+border-image-width: 13px;
+}
+
+html[data-theme="parchment"] .rpg-card {
+border-width: 6px;
+}
+
+html[data-theme="parchment"] .rpg-card::after {
+inset: -6px;
+border-width: 12px;
+border-image-width: 12px;
+}
+
+/* Proportional 9-slice buttons & capsules on mobile */
+.rpg-btn-primary {
+border-width: 7px 12px;
+border-image-width: 7px 12px;
+padding: 0.3rem 0.65rem;
+min-height: 36px;
+}
+
+html[data-theme="parchment"] .rpg-btn-primary,
+html[data-theme="parchment"] .rpg-panel .rpg-btn-primary,
+html[data-theme="parchment"] .rpg-panel-ornate .rpg-btn-primary {
+border-width: 7px 14px;
+border-image-width: 7px 14px;
+padding: 0.3rem 0.65rem;
+min-height: 36px;
+}
+
+.rpg-btn-secondary {
+border-width: 6px 10px;
+border-image-width: 6px 10px;
+padding: 0.25rem 0.55rem;
+min-height: 34px;
+}
+
+html[data-theme="parchment"] .rpg-btn-secondary {
+border-width: 6px 12px;
+border-image-width: 6px 12px;
+padding: 0.25rem 0.55rem;
+min-height: 34px;
+}
+
+.rpg-slot-long {
+border-width: 6px 12px;
+border-image-width: 6px 12px;
+padding: 0.2rem 0.55rem;
+}
+
+html[data-theme="parchment"] .rpg-slot-long {
+border-width: 6px 14px;
+border-image-width: 6px 14px;
+padding: 0.2rem 0.55rem;
+}
+
+/* Prevent iOS Safari auto-zoom on form field focus (requires >= 16px) */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="url"],
+input[type="number"],
+input[type="search"],
+select,
+textarea {
+font-size: 16px !important;
+}
+
+/* Compact inner padding for chapter sheet on narrow phones */
+#chapter-main-pane {
+padding: 0.9rem !important;
+min-height: 0 !important;
+}
+
+/* Keep inner pill sub-tab bars effortlessly swipeable on phones */
+.rpg-subtab-bar {
+flex-wrap: nowrap;
+overflow-x: auto;
+-webkit-overflow-scrolling: touch;
+scrollbar-width: none;
+padding: 0.4rem 0.45rem;
+gap: 0.35rem;
+}
+
+.rpg-subtab-bar::-webkit-scrollbar {
+display: none;
+}
+
+.rpg-subtab-bar > * {
+flex-shrink: 0;
+}
+
+/* Keep modals comfortable with mobile address bars & virtual keyboards */
+.rpg-panel-ornate.max-h-\[90vh\],
+#realmforge-user-settings-modal > div,
+#realmforge-prompt-modal > div,
+#realmforge-codex-modal > div,
+#realmforge-bookmark-modal > div {
+max-height: 90dvh !important;
+}
+
+/* Keep footer prev/next buttons roomy for thumb taps */
+.rpg-footer-nav-btn {
+min-height: 46px;
+}
+
+/* Ensure tables inside chapters or reader scroll horizontally cleanly */
+#chapter-main-pane table,
+#campaign-tome-printable table {
+display: block;
+overflow-x: auto;
+max-width: 100%;
+-webkit-overflow-scrolling: touch;
+}
+}
+
+

@@ -864,18 +864,18 @@ function renderPf1eCharacterSheet(ch) {
                 ]
                   .map(
                     ([lbl, totalKey, baseKey, miscKey, statMod, autoVal]) => `
-                  <div class="grid grid-cols-12 gap-2 items-center text-xs">
-                    <span class="col-span-4 font-semibold text-slate-200">${lbl}</span>
+                  <div class="grid grid-cols-4 sm:grid-cols-12 gap-2 items-center text-xs">
+                    <span class="col-span-4 sm:col-span-4 font-semibold text-slate-200">${lbl}</span>
                     <input type="text" data-char-field="${totalKey}" value="${escapeHtml(ch[totalKey] || "")}"
                       placeholder="${autoVal}"
-                      class="col-span-2 px-1.5 py-1 bg-slate-950 border border-amber-500/40 rounded text-xs font-bold text-center text-amber-300" />
+                      class="col-span-1 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-amber-500/40 rounded text-xs font-bold text-center text-amber-300" />
                     <input type="text" data-char-field="${baseKey}" value="${escapeHtml(ch[baseKey] || "")}"
                       placeholder="Base" title="Base Save"
-                      class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
-                    <span class="col-span-2 text-center text-slate-400 font-mono">${formatSigned(statMod)}</span>
+                      class="col-span-1 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                    <span class="col-span-1 sm:col-span-2 text-center text-slate-400 font-mono">${formatSigned(statMod)}</span>
                     <input type="text" data-char-field="${miscKey}" value="${escapeHtml(ch[miscKey] || "")}"
                       placeholder="Misc" title="Magic / Misc Bonus"
-                      class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
+                      class="col-span-1 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-white" />
                   </div>
                 `
                   )
@@ -969,22 +969,22 @@ function renderPf1eCharacterSheet(ch) {
                 ${attacks
                   .map(
                     (atk, aIdx) => `
-                  <div class="grid grid-cols-12 gap-2 items-center">
+                  <div class="grid grid-cols-6 sm:grid-cols-12 gap-2 items-center">
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="name" value="${escapeHtml(atk.name || "")}"
                       placeholder="Weapon (e.g., +1 Longsword)"
-                      class="col-span-4 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-white" />
+                      class="col-span-5 sm:col-span-4 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-white" />
+                    <button type="button" data-del-atk="${aIdx}" aria-label="Remove attack" class="del-char-atk-btn col-span-1 sm:col-span-1 sm:order-last text-slate-500 hover:text-rose-400 flex justify-center py-1">
+                      <i data-lucide="x" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                    </button>
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="atkBonus" value="${escapeHtml(atk.atkBonus || "")}"
                       placeholder="+11/+6" title="Iterative Attack Bonus"
-                      class="col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-amber-300 font-bold" />
+                      class="col-span-2 sm:col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-amber-300 font-bold" />
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="damageType" value="${escapeHtml(atk.damageType || "")}"
                       placeholder="1d8+5 S"
-                      class="col-span-3 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-rose-300" />
+                      class="col-span-2 sm:col-span-3 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-rose-300" />
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="critRange" value="${escapeHtml(atk.critRange || "")}"
                       placeholder="19–20/×2" title="Critical Range & Multiplier"
-                      class="col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-slate-200" />
-                    <button type="button" data-del-atk="${aIdx}" class="del-char-atk-btn col-span-1 text-slate-500 hover:text-rose-400 flex justify-center">
-                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                    </button>
+                      class="col-span-2 sm:col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-slate-200" />
                   </div>
                 `
                   )
@@ -1459,19 +1459,19 @@ function renderFullCharacterSheet(ch, dndMode) {
                 ${attacks
                   .map(
                     (atk, aIdx) => `
-                  <div class="grid grid-cols-12 gap-2 items-center">
+                  <div class="grid grid-cols-6 sm:grid-cols-12 gap-2 items-center">
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="name" value="${escapeHtml(atk.name || "")}"
                       placeholder="Weapon / Spell Name"
-                      class="col-span-5 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-white" />
+                      class="col-span-5 sm:col-span-5 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs font-semibold text-white" />
+                    <button type="button" data-del-atk="${aIdx}" aria-label="Remove attack" class="del-char-atk-btn col-span-1 sm:col-span-1 sm:order-last text-slate-500 hover:text-rose-400 flex justify-center py-1">
+                      <i data-lucide="x" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                    </button>
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="atkBonus" value="${escapeHtml(atk.atkBonus || "")}"
                       placeholder="+7"
-                      class="col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-amber-300 font-bold" />
+                      class="col-span-2 sm:col-span-2 px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-center text-amber-300 font-bold" />
                     <input type="text" data-atk-idx="${aIdx}" data-atk-field="damageType" value="${escapeHtml(atk.damageType || "")}"
                       placeholder="1d8+4 slashing"
-                      class="col-span-4 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-rose-300" />
-                    <button type="button" data-del-atk="${aIdx}" class="del-char-atk-btn col-span-1 text-slate-500 hover:text-rose-400 flex justify-center">
-                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                    </button>
+                      class="col-span-4 sm:col-span-4 px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-rose-300" />
                   </div>
                 `
                   )
@@ -1544,7 +1544,7 @@ function renderFullCharacterSheet(ch, dndMode) {
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div class="lg:col-span-4 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5 space-y-2">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-amber-400">Coinage</h4>
-                <div class="grid grid-cols-5 gap-1.5 text-center">
+                <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 text-center">
                   ${[
                     ["cp", "CP"],
                     ["sp", "SP"],

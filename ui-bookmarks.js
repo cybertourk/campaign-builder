@@ -398,17 +398,20 @@ function positionFloatingBookmarkTrigger(fieldEl) {
   pill.title = "Drop a Bookmark & To-Do Reminder here (Alt+B)";
   pill.innerHTML = `<i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i><span>Bookmark</span>`;
 
-  const top = Math.max(60, Math.min(window.innerHeight - 44, rect.top - 13));
-  const left = Math.max(12, Math.min(window.innerWidth - 115, rect.right - 98));
+  const vpHeight = window.visualViewport?.height || window.innerHeight;
+  const vpWidth = window.visualViewport?.width || window.innerWidth;
+  const top = Math.max(60, Math.min(vpHeight - 48, rect.top - 13));
+  const left = Math.max(10, Math.min(vpWidth - 118, rect.right - 102));
   pill.style.top = `${Math.round(top)}px`;
   pill.style.left = `${Math.round(left)}px`;
 
-  pill.addEventListener("mousedown", (e) => {
+  const triggerOpen = (e) => {
     e.preventDefault();
     e.stopPropagation();
     hideFloatingBookmarkTrigger();
     openCreateBookmarkModal(fieldEl);
-  });
+  };
+  pill.addEventListener("pointerdown", triggerOpen);
 
   document.body.appendChild(pill);
   if (window.lucide) window.lucide.createIcons();

@@ -575,34 +575,35 @@ function renderStandardCombatantList(list, listKey, isEnemy, dndMode, pf1eMode) 
           const activeConds = Array.isArray(row.conditions) ? row.conditions : [];
           return `
             <div class="bg-slate-900/60 border border-slate-800 rounded-lg p-2.5 space-y-2">
-              <div class="grid grid-cols-12 gap-1.5 items-center">
+              <div class="grid grid-cols-6 sm:grid-cols-12 gap-1.5 items-center">
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="initiative"
                   value="${escapeHtml(row.initiative || "")}" placeholder="Init" title="Initiative Count"
-                  class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-300" />
+                  class="col-span-2 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-center text-amber-300" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="name"
                   value="${escapeHtml(row.name || "")}" placeholder="${isEnemy ? "Creature / Enemy" : "PC / Ally Name"}"
-                  class="col-span-4 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
+                  class="col-span-3 sm:col-span-4 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
+                <button type="button" data-del-comb-list="${listKey}" data-del-comb-idx="${idx}"
+                  aria-label="Remove combatant"
+                  class="del-comb-row-btn col-span-1 sm:col-span-1 sm:order-last text-slate-500 hover:text-rose-400 flex justify-center py-1">
+                  <i data-lucide="x" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                </button>
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="ac"
                   value="${escapeHtml(row.ac || "")}" placeholder="AC" title="Normal Armor Class"
-                  class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-sky-300 font-semibold" />
+                  class="col-span-2 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-sky-300 font-semibold" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="hp"
                   value="${escapeHtml(row.hp || "")}" placeholder="HP" title="Current HP"
-                  class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-rose-300 font-semibold" />
+                  class="col-span-2 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-rose-300 font-semibold" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="${isEnemy && (dndMode || pf1eMode) ? "xp" : "passive"}"
                   value="${escapeHtml((isEnemy && (dndMode || pf1eMode) ? row.xp : row.passive) || "")}"
                   placeholder="${isEnemy && (dndMode || pf1eMode) ? "CR/XP" : "Pass"}"
-                  class="col-span-1 px-1 py-1 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-slate-300" />
-                <button type="button" data-del-comb-list="${listKey}" data-del-comb-idx="${idx}"
-                  class="del-comb-row-btn col-span-1 text-slate-500 hover:text-rose-400 flex justify-center">
-                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                </button>
+                  class="col-span-2 sm:col-span-1 px-1 py-1 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-slate-300" />
               </div>
 
               ${
                 pf1eMode
                   ? `
                     <!-- Pathfinder 1e Tactical Defenses: Touch AC, Flat-Footed AC, CMD & Fort/Ref/Will -->
-                    <div class="grid grid-cols-12 gap-1.5 items-center">
+                    <div class="grid grid-cols-6 sm:grid-cols-12 gap-1.5 items-center">
                       <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="pf1eTouchAc"
                         value="${escapeHtml(row.pf1eTouchAc || "")}" placeholder="Touch" title="Touch AC"
                         class="col-span-2 px-1.5 py-0.5 bg-slate-950 border border-slate-800 rounded text-[11px] text-center text-sky-200" />
@@ -949,23 +950,24 @@ function renderDaggerheartCombatantList(list, listKey, isAdversary) {
           const activeConds = Array.isArray(row.conditions) ? row.conditions : [];
           return `
             <div class="bg-slate-900/60 border border-slate-800 rounded-lg p-2.5 space-y-2">
-              <div class="grid grid-cols-12 gap-1.5 items-center">
+              <div class="grid grid-cols-6 sm:grid-cols-12 gap-1.5 items-center">
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="name"
                   value="${escapeHtml(row.name || "")}" placeholder="${isAdversary ? "Adversary Name" : "PC Name"}"
-                  class="col-span-5 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
+                  class="col-span-5 sm:col-span-5 px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs font-bold text-white" />
+                <button type="button" data-del-comb-list="${listKey}" data-del-comb-idx="${idx}"
+                  aria-label="Remove combatant"
+                  class="del-comb-row-btn col-span-1 sm:col-span-1 sm:order-last text-slate-500 hover:text-rose-400 flex justify-center py-1">
+                  <i data-lucide="x" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
+                </button>
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="ac"
                   value="${escapeHtml(row.ac || "")}" placeholder="${isAdversary ? "Diff" : "Evas"}" title="${isAdversary ? "Difficulty" : "Evasion"}"
-                  class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-sky-300 font-semibold" />
+                  class="col-span-2 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-sky-300 font-semibold" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="hp"
                   value="${escapeHtml(row.hp || "")}" placeholder="HP" title="Marked / Max HP"
-                  class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-rose-300 font-semibold" />
+                  class="col-span-2 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-rose-300 font-semibold" />
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="passive"
                   value="${escapeHtml(row.passive || "")}" placeholder="Stress" title="Marked / Max Stress"
-                  class="col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-purple-300 font-semibold" />
-                <button type="button" data-del-comb-list="${listKey}" data-del-comb-idx="${idx}"
-                  class="del-comb-row-btn col-span-1 text-slate-500 hover:text-rose-400 flex justify-center">
-                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                </button>
+                  class="col-span-2 sm:col-span-2 px-1.5 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-center text-purple-300 font-semibold" />
               </div>
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <input type="text" data-comb-list="${listKey}" data-comb-idx="${idx}" data-comb-field="statusTracking"

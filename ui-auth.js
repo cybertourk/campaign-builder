@@ -184,9 +184,9 @@ export function renderAuthView(container, state) {
           </div>
         </section>
 
-        <!-- Right Column: Sign In / Create Account Vault Card -->
-        <aside class="lg:col-span-4 xl:col-span-3">
-          <div class="rpg-panel-ornate rounded-2xl p-5 sm:p-6">
+        <!-- Right Column: Sign In / Create Account Vault Card (appears first on mobile) -->
+        <aside class="lg:col-span-4 xl:col-span-3 order-first lg:order-none">
+          <div class="rpg-panel-ornate rounded-2xl p-4 sm:p-6">
             <div class="text-center mb-4">
               <div class="rpg-slot-big w-14 h-14 mx-auto mb-3 p-2">
                 <img src="./GUI_Fantasy_RPG_Kit/key-icon.png"
@@ -331,13 +331,14 @@ export function renderHeaderAuth(headerContainer, state) {
   if (!state.user) {
     headerContainer.innerHTML = `
       <button type="button" id="open-user-settings-btn"
+        aria-label="Open Appearance & Theme Settings"
         title="Open Appearance & Theme Settings"
-        class="rpg-btn-secondary text-xs px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+        class="rpg-btn-secondary text-xs px-2 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5">
         <img src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
              data-stone-src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
              data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"
              alt="Settings" class="w-4 h-4 object-contain" onerror="this.style.display='none'" />
-        <span>Settings</span>
+        <span class="hidden sm:inline">Settings</span>
       </button>
     `;
     headerContainer.querySelector("#open-user-settings-btn")?.addEventListener("click", () => {
@@ -349,12 +350,13 @@ export function renderHeaderAuth(headerContainer, state) {
 
   headerContainer.innerHTML = `
     <button type="button" id="open-user-settings-btn"
+      aria-label="Open User Settings for ${escapeHtml(state.user.displayName)}"
       title="Open User Settings, Theme, Campaign Muse & Account"
-      class="rpg-btn-secondary text-xs px-2.5 sm:px-3.5 py-1.5 rounded-lg flex items-center gap-2">
+      class="rpg-btn-secondary text-xs px-2 sm:px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 sm:gap-2">
       <img src="./GUI_Fantasy_RPG_Kit/star-icon.png"
            data-parchment-src="./Parchwood_UI_Kit/341-sun-ray.png"
-           alt="" class="w-3.5 h-3.5 object-contain shrink-0" onerror="this.style.display='none'" />
-      <span class="font-semibold max-w-[110px] sm:max-w-[160px] truncate">${escapeHtml(state.user.displayName)}</span>
+           alt="" class="w-3.5 h-3.5 object-contain shrink-0 hidden sm:inline-block" onerror="this.style.display='none'" />
+      <span class="hidden sm:inline font-semibold max-w-[110px] sm:max-w-[160px] truncate">${escapeHtml(state.user.displayName)}</span>
       <img src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
            data-stone-src="./GUI_Fantasy_RPG_Kit/settings-btn.png"
            data-parchment-src="./Parchwood_UI_Kit/042-square-parchment-gear-button.png"

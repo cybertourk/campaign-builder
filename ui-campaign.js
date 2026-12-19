@@ -502,6 +502,12 @@ function ensureGmToolsDismissListener() {
         isSectionStatusOpen = false;
         document.getElementById("dm-section-status-popover")?.classList.add("hidden");
       }
+      if (mobileSidebarOpen) {
+        mobileSidebarOpen = false;
+        document.getElementById("campaign-tome-sidebar")?.classList.remove("is-mobile-drawer-open");
+        document.getElementById("campaign-tome-sidebar")?.classList.add("hidden");
+        document.getElementById("mobile-chapters-backdrop")?.classList.add("hidden");
+      }
     }
   });
 }
@@ -533,13 +539,14 @@ function renderTopBarWorkspaceControls(
     <!-- GM Tools Dropdown Trigger with Star Notification Badge -->
     <div id="gm-tools-wrapper" class="relative">
       <button type="button" id="gm-tools-toggle-btn"
+        aria-label="GM Tools (${totalStarCount} active items)"
         aria-expanded="${isGmToolsOpen ? "true" : "false"}"
         title="GM Tools: ${escapeHtml(breakdownParts.join(" • "))}"
-        class="rpg-btn-secondary px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+        class="rpg-btn-secondary px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 ${
           isGmToolsOpen ? "rpg-info-btn-active" : ""
         }">
         <i data-lucide="compass" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
-        <span>GM Tools</span>
+        <span class="hidden sm:inline">GM Tools</span>
         <span class="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
           totalStarCount > 0
             ? "bg-amber-500/25 text-amber-200 border border-amber-400/70"
@@ -552,7 +559,7 @@ function renderTopBarWorkspaceControls(
 
       <!-- GM Tools Popover Panel -->
       <div id="gm-tools-popover"
-        class="${isGmToolsOpen ? "" : "hidden"} fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-[640px] max-w-[96vw] rpg-panel-ornate rounded-2xl p-4 sm:p-5 shadow-2xl z-50 max-h-[82vh] overflow-y-auto space-y-4">
+        class="${isGmToolsOpen ? "" : "hidden"} fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-[640px] max-w-[96vw] rpg-panel-ornate rounded-2xl p-3.5 sm:p-5 shadow-2xl z-50 max-h-[82dvh] overflow-y-auto space-y-4">
         <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <div class="flex items-center gap-2">
             <span class="text-amber-300 font-bold text-sm">★ GM Tools &amp; Campaign Prep</span>
@@ -914,29 +921,43 @@ export function renderCampaignWorkspace(container, state) {
     ? "lg:col-span-12 w-full"
     : "lg:col-span-9 xl:col-span-9";
 
+  const currentChapterSections = currentChapter.sections || [];
+  const desktopSidebarClasses = desktopSidebarCollapsed
+    ? "lg:hidden"
+    : "lg:block lg:col-span-3 xl:col-span-3";
+  const mobileSidebarClasses = mobileSidebarOpen ? "is-mobile-drawer-open" : "hidden";
+
   // ==========================================================================
   // UNIFIED 2-COLUMN 4-PHASE CAMPAIGN TOME (STONE, PARCHMENT & SIMPLE UI)
   // ==========================================================================
   container.innerHTML = `
     <!-- Top Hierarchical Breadcrumb + Sidebar Toggle & Compact Section Status -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-4">
-      <nav class="flex items-center gap-2 text-xs sm:text-sm text-slate-300 flex-wrap">
+    <div class="flex items-center justify-between gap-2 flex-wrap mb-3 sm:mb-4">
+      <nav class="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-slate-300 flex-wrap min-w-0">
+        <button type="button" id="toggle-mobile-chapters-btn"
+          aria-expanded="${mobileSidebarOpen ? "true" : "false"}"
+          title="Open Chapters Menu"
+          class="lg:hidden inline-flex items-center gap-1.5 rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-semibold">
+          <i data-lucide="menu" class="w-3.5 h-3.5 text-amber-300"></i>
+          <span>Chapters</span>
+        </button>
         <button type="button" id="toggle-desktop-sidebar-btn"
           title="${desktopSidebarCollapsed ? "Show Chapters Sidebar" : "Hide Chapters Sidebar for Focused Writing"}"
           class="hidden lg:inline-flex items-center gap-1.5 rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
           <i data-lucide="${desktopSidebarCollapsed ? "panel-left-open" : "panel-left-close"}" class="w-3.5 h-3.5 text-amber-300"></i>
           <span>${desktopSidebarCollapsed ? "Chapters" : "Hide Chapters"}</span>
         </button>
-        <button id="ws-to-systems" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium">
-          Game Systems
+        <button id="ws-to-systems" class="rpg-btn-secondary px-2 sm:px-2.5 py-1 rounded-lg text-xs font-medium">
+          <span class="hidden sm:inline">Game Systems</span>
+          <span class="sm:hidden">Systems</span>
         </button>
-        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-        <button id="ws-to-campaigns" class="rpg-btn-secondary px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1.5">
-          <span>${escapeHtml(sys.name)}</span>
-          <span class="text-[10px] opacity-80">(${escapeHtml(getRulesetLabel(sys.templateType))})</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+        <button id="ws-to-campaigns" class="rpg-btn-secondary px-2 sm:px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 sm:gap-1.5 max-w-[140px] sm:max-w-none">
+          <span class="truncate">${escapeHtml(sys.name)}</span>
+          <span class="hidden sm:inline text-[10px] opacity-80">(${escapeHtml(getRulesetLabel(sys.templateType))})</span>
         </button>
-        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-500"></i>
-        <span class="rpg-slot-long px-3 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
+        <i data-lucide="chevron-right" class="hidden sm:inline-block w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+        <span class="hidden sm:inline-flex rpg-slot-long px-3 py-0.5 rounded-full text-amber-200 font-semibold text-xs">
           ${escapeHtml(camp.title)}
         </span>
       </nav>
@@ -944,7 +965,7 @@ export function renderCampaignWorkspace(container, state) {
       ${
         currentSecObj
           ? `
-            <div id="dm-section-status-wrapper" class="relative self-start sm:self-auto">
+            <div id="dm-section-status-wrapper" class="relative ml-auto shrink-0">
               <button type="button" id="dm-section-status-toggle"
                 aria-expanded="${isSectionStatusOpen ? "true" : "false"}"
                 title="${overrideNote ? `Section Reminder: ${escapeHtml(overrideNote)}` : "Section status & optional DM reminder note"}"
@@ -959,7 +980,7 @@ export function renderCampaignWorkspace(container, state) {
               </button>
 
               <div id="dm-section-status-popover"
-                class="${isSectionStatusOpen ? "" : "hidden"} absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] z-40 rpg-panel-ornate rounded-xl p-3.5 shadow-2xl space-y-3">
+                class="${isSectionStatusOpen ? "" : "hidden"} absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] z-40 rpg-panel-ornate rounded-xl p-3.5 shadow-2xl space-y-3">
                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
                   <span class="text-[11px] font-bold uppercase tracking-wider text-amber-200 truncate">
                     ${escapeHtml(currentSecObj.label)} Status
@@ -971,7 +992,7 @@ export function renderCampaignWorkspace(container, state) {
 
                 <div class="inline-flex w-full items-center rounded-lg bg-slate-950/90 border border-slate-800 p-0.5 text-[11px]">
                   <button type="button" data-set-section-override="auto"
-                    class="dm-section-override-btn flex-1 px-2 py-1 rounded-md font-semibold transition ${
+                    class="dm-section-override-btn flex-1 px-2 py-1.5 rounded-md font-semibold transition ${
                       overrideStatus === "auto"
                         ? "bg-slate-800 text-amber-200"
                         : "text-slate-400 hover:text-white"
@@ -979,7 +1000,7 @@ export function renderCampaignWorkspace(container, state) {
                     Auto
                   </button>
                   <button type="button" data-set-section-override="complete"
-                    class="dm-section-override-btn flex-1 px-2 py-1 rounded-md font-semibold transition ${
+                    class="dm-section-override-btn flex-1 px-2 py-1.5 rounded-md font-semibold transition ${
                       overrideStatus === "complete"
                         ? "bg-emerald-900/90 text-emerald-200"
                         : "text-slate-400 hover:text-emerald-300"
@@ -987,7 +1008,7 @@ export function renderCampaignWorkspace(container, state) {
                     ✓ Ready
                   </button>
                   <button type="button" data-set-section-override="incomplete"
-                    class="dm-section-override-btn flex-1 px-2 py-1 rounded-md font-semibold transition ${
+                    class="dm-section-override-btn flex-1 px-2 py-1.5 rounded-md font-semibold transition ${
                       overrideStatus === "incomplete"
                         ? "bg-amber-900/90 text-amber-200"
                         : "text-slate-400 hover:text-amber-300"
@@ -1020,11 +1041,49 @@ export function renderCampaignWorkspace(container, state) {
     <!-- Guided Worldbuilding Prompt Banner -->
     <div id="workspace-prompt-banner-slot"></div>
 
+    ${
+      currentChapterSections.length > 1
+        ? `
+          <!-- Mobile / Tablet Quick Section Switcher Strip -->
+          <div id="mobile-section-pills" class="lg:hidden mb-3 rpg-subtab-bar">
+            ${currentChapterSections
+              .map((sec) => {
+                const isActive = sec.id === currentSecId;
+                const secKey = `${currentChapter.id}:${sec.id}`;
+                const isDone = Boolean(progressionStats.sectionDoneMap[secKey]);
+                const isInc = Boolean(progressionStats.sectionIncompleteMap[secKey]);
+                return `
+                  <button type="button" data-chapter-id="${currentChapter.id}" data-section-id="${sec.id}"
+                    class="mobile-section-pill-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ${
+                      isActive
+                        ? "rpg-sidebar-section-active border border-amber-400/50"
+                        : "bg-slate-900/75 border border-slate-800 text-slate-300"
+                    }">
+                    ${
+                      isInc
+                        ? `<span class="text-amber-300 font-bold">!</span>`
+                        : isDone
+                        ? `<span class="text-emerald-400 font-bold">✓</span>`
+                        : `<i data-lucide="${sec.icon}" class="w-3.5 h-3.5 shrink-0 opacity-80"></i>`
+                    }
+                    <span class="whitespace-nowrap">${escapeHtml(sec.label)}</span>
+                  </button>
+                `;
+              })
+              .join("")}
+          </div>
+        `
+        : ""
+    }
+
+    <!-- Dimmed Backdrop for Mobile Slide-Over Chapter Drawer -->
+    <div id="mobile-chapters-backdrop" class="${mobileSidebarOpen ? "" : "hidden"} lg:hidden rpg-mobile-drawer-backdrop"></div>
+
     <!-- 2-Column Campaign Tome Layout -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <!-- Collapsible Left Sidebar on Desktop -->
+      <!-- Slide-Over Drawer on Mobile/Tablet • Collapsible Left Sidebar on Desktop -->
       <aside id="campaign-tome-sidebar"
-        class="${desktopSidebarCollapsed ? "lg:hidden" : "lg:col-span-3 xl:col-span-3"} rpg-panel rounded-2xl p-3.5 sm:p-4">
+        class="${mobileSidebarClasses} ${desktopSidebarClasses} rpg-panel rounded-2xl p-3.5 sm:p-4">
         <div class="rpg-sidebar-scroll-inner rpg-sidebar-scroll space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
@@ -1036,17 +1095,19 @@ export function renderCampaignWorkspace(container, state) {
               </h2>
             </div>
 
-            <button type="button" id="toggle-mobile-chapters-btn"
-              class="lg:hidden rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1 shrink-0">
-              <i data-lucide="menu" class="w-3.5 h-3.5"></i>
-              <span>Chapters</span>
+            <button type="button" id="close-mobile-chapters-btn"
+              aria-label="Close Chapters Menu"
+              class="lg:hidden rpg-icon-btn w-8 h-8 shrink-0" title="Close Chapters">
+              <img src="./GUI_Fantasy_RPG_Kit/close-btn.png"
+                   data-parchment-src="./Parchwood_UI_Kit/038-round-crimson-close-button-with-cream-X.png"
+                   alt="Close" class="w-7 h-7 object-contain" onerror="this.outerHTML='<span class=\\'text-slate-300 text-sm font-bold\\'>✕</span>'" />
             </button>
           </div>
 
           <div class="rpg-divider"></div>
 
           <!-- 4-Phase Chapter List -->
-          <nav id="campaign-chapters-nav" class="${mobileSidebarOpen ? "block" : "hidden"} lg:block space-y-4">
+          <nav id="campaign-chapters-nav" class="block space-y-4">
             ${CAMPAIGN_PHASES.map((phase) => {
               const phaseChapters = resolvedChapters.filter((c) => c.phaseId === phase.id);
               return `
@@ -1217,12 +1278,38 @@ export function renderCampaignWorkspace(container, state) {
     });
   });
 
-  container.querySelector("#toggle-mobile-chapters-btn")?.addEventListener("click", () => {
-    mobileSidebarOpen = !mobileSidebarOpen;
-    const navEl = container.querySelector("#campaign-chapters-nav");
-    if (navEl) {
-      navEl.classList.toggle("hidden", !mobileSidebarOpen);
+  const setMobileDrawerState = (open) => {
+    mobileSidebarOpen = Boolean(open);
+    const sidebarEl = container.querySelector("#campaign-tome-sidebar");
+    const backdropEl = container.querySelector("#mobile-chapters-backdrop");
+    const toggleBtn = container.querySelector("#toggle-mobile-chapters-btn");
+    if (sidebarEl) {
+      sidebarEl.classList.toggle("is-mobile-drawer-open", mobileSidebarOpen);
+      sidebarEl.classList.toggle("hidden", !mobileSidebarOpen);
     }
+    if (backdropEl) {
+      backdropEl.classList.toggle("hidden", !mobileSidebarOpen);
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", mobileSidebarOpen ? "true" : "false");
+    }
+  };
+
+  container.querySelector("#toggle-mobile-chapters-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    isGmToolsOpen = false;
+    isSectionStatusOpen = false;
+    document.getElementById("gm-tools-popover")?.classList.add("hidden");
+    container.querySelector("#dm-section-status-popover")?.classList.add("hidden");
+    setMobileDrawerState(!mobileSidebarOpen);
+  });
+
+  container.querySelector("#close-mobile-chapters-btn")?.addEventListener("click", () => {
+    setMobileDrawerState(false);
+  });
+
+  container.querySelector("#mobile-chapters-backdrop")?.addEventListener("click", () => {
+    setMobileDrawerState(false);
   });
 
   // Render Guided Prompt Banner
@@ -1242,16 +1329,22 @@ export function renderCampaignWorkspace(container, state) {
         renderCampaignWorkspace(container, state);
         if (window.lucide) window.lucide.createIcons();
         applyThemeToImages(container);
+        if (window.innerWidth < 1024) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       }
     });
   });
 
-  container.querySelectorAll(".chapter-section-btn").forEach((btn) => {
+  container.querySelectorAll(".chapter-section-btn, .mobile-section-pill-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const chapId = btn.getAttribute("data-chapter-id");
       const secId = btn.getAttribute("data-section-id");
       if (chapId && secId) {
         jumpToChapterSection(chapId, secId);
+        if (window.innerWidth < 1024) {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
       }
     });
   });

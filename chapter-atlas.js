@@ -349,12 +349,12 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
   }
 
   const wrapperClass = isFullScreen
-    ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col pt-16 sm:pt-20 p-3 h-screen w-screen"
-    : "flex flex-col flex-1 min-h-[600px] space-y-3";
+    ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col pt-16 sm:pt-20 p-2.5 sm:p-3 h-[100dvh] w-screen"
+    : "flex flex-col flex-1 min-h-[380px] sm:min-h-[560px] space-y-3";
 
   const stageStyle = isFullScreen
     ? "flex: 1 1 0%; min-height: 0;"
-    : "height: 600px; min-height: 520px;";
+    : "height: clamp(380px, 60dvh, 620px); min-height: 360px;";
 
   paneContainer.innerHTML = `
     <div id="atlas-root-wrapper" class="${wrapperClass}">
@@ -367,14 +367,14 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
           <div class="min-w-0">
             <h1 class="font-rpg-display text-lg font-bold text-amber-100 truncate">Interactive Realm Atlas</h1>
             <p class="text-[11px] text-slate-400 truncate">
-              Left/Right-drag to pan • Scroll to zoom • Drop Codex-linked pins, stickers &amp; travel routes (${rulesetLabel})
+              Drag to pan • Pinch or scroll to zoom • Drop Codex pins, stickers &amp; routes (${rulesetLabel})
             </p>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
           <select id="atlas-map-selector"
-            class="px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-semibold text-amber-200 focus:outline-none focus:border-amber-400">
+            class="max-w-[160px] sm:max-w-none px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-semibold text-amber-200 focus:outline-none focus:border-amber-400">
             ${atlasData.maps
               .map(
                 (m) =>
@@ -406,27 +406,27 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
 
       <!-- Map Canvas Stage -->
       <div class="relative flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner" style="${stageStyle}">
-        <div id="atlas-map-canvas" class="w-full h-full bg-slate-950" style="min-height: 480px;"></div>
+        <div id="atlas-map-canvas" class="w-full h-full bg-slate-950" style="min-height: 360px;"></div>
 
         <!-- Floating Tool Pill (Pan / Pin / Route / Sticker) -->
-        <div class="absolute top-3 left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
+        <div class="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
           <button type="button" data-atlas-mode="pan"
-            class="atlas-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
+            class="atlas-mode-btn px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="hand" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Pan</span>
           </button>
           <button type="button" data-atlas-mode="pin"
-            class="atlas-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
+            class="atlas-mode-btn px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Pin</span>
           </button>
           <button type="button" data-atlas-mode="draw"
-            class="atlas-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
+            class="atlas-mode-btn px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="route" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Route</span>
           </button>
           <button type="button" data-atlas-mode="sticker"
-            class="atlas-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
+            class="atlas-mode-btn px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="stamp" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Sticker</span>
           </button>
@@ -434,7 +434,7 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
 
         <!-- Floating Live Route Drawing Bar -->
         <div id="atlas-drawing-hud"
-          class="${currentMode === "draw" ? "" : "hidden"} absolute bottom-4 left-1/2 -translate-x-1/2 z-[400] rpg-panel rounded-xl px-4 py-2 flex items-center gap-2.5 flex-wrap shadow-2xl text-xs">
+          class="${currentMode === "draw" ? "" : "hidden"} absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] w-[max-content] max-w-[calc(100%-1rem)] rpg-panel rounded-xl px-3 sm:px-4 py-2 flex items-center justify-center gap-2 flex-wrap shadow-2xl text-xs">
           <span class="font-bold text-amber-200">Distance: <span id="atlas-dist-val" class="text-white">0 ${escapeHtml(activeMap.unit || "Miles")}</span></span>
           <button type="button" id="atlas-mark-stop-btn" class="rpg-btn-secondary text-[11px] px-2.5 py-1 rounded-lg">
             + Mark Stop
@@ -448,7 +448,7 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
         </div>
 
         <!-- Scale Bar -->
-        <div class="absolute bottom-4 left-4 z-[390] pointer-events-none select-none bg-slate-950/80 border border-slate-700/70 rounded-lg px-2.5 py-1.5 backdrop-blur-sm">
+        <div class="absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-[390] pointer-events-none select-none bg-slate-950/80 border border-slate-700/70 rounded-lg px-2.5 py-1.5 backdrop-blur-sm">
           <div id="atlas-scale-text" class="text-[10px] font-bold text-amber-200 mb-0.5 text-center">
             ${escapeHtml(String(activeMap.milesPerSquare || 10))} ${escapeHtml(activeMap.unit || "Miles")}
           </div>
@@ -457,20 +457,20 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
 
         <!-- Collapsible Routes / Layers Panel -->
         <div id="atlas-layers-panel"
-          class="${isLayersOpen ? "" : "hidden"} absolute top-14 right-3 z-[400] w-64 max-h-80 overflow-y-auto rpg-panel-ornate rounded-xl p-3 space-y-2 shadow-2xl">
+          class="${isLayersOpen ? "" : "hidden"} absolute top-14 right-2.5 sm:right-3 z-[400] w-[min(16rem,calc(100%-1.25rem))] max-h-[68%] overflow-y-auto rpg-panel-ornate rounded-xl p-3 space-y-2 shadow-2xl">
           <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
             <span class="text-xs font-bold uppercase tracking-wider text-amber-200">Saved Routes</span>
-            <button type="button" id="atlas-close-layers-btn" class="text-slate-400 hover:text-white text-xs">✕</button>
+            <button type="button" id="atlas-close-layers-btn" class="text-slate-400 hover:text-white text-xs p-1">✕</button>
           </div>
           <div id="atlas-route-list" class="space-y-1.5"></div>
         </div>
 
         <!-- Collapsible Map Settings Panel -->
         <div id="atlas-settings-panel"
-          class="${isSettingsOpen ? "" : "hidden"} absolute top-14 right-3 z-[410] w-72 rpg-panel-ornate rounded-xl p-4 space-y-3 shadow-2xl">
+          class="${isSettingsOpen ? "" : "hidden"} absolute top-14 right-2.5 sm:right-3 z-[410] w-[min(18rem,calc(100%-1.25rem))] max-h-[72%] overflow-y-auto rpg-panel-ornate rounded-xl p-3.5 sm:p-4 space-y-3 shadow-2xl">
           <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
             <span class="text-xs font-bold uppercase tracking-wider text-amber-200">Map Settings</span>
-            <button type="button" id="atlas-close-settings-btn" class="text-slate-400 hover:text-white text-xs">✕</button>
+            <button type="button" id="atlas-close-settings-btn" class="text-slate-400 hover:text-white text-xs p-1">✕</button>
           </div>
 
           <div class="space-y-2.5 text-xs">
