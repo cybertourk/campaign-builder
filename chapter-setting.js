@@ -4,6 +4,11 @@
 // placeholders, and widescreen 2-column desktop layouts for Kingdoms & Towns.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
+import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
 import { isDaggerheart } from "./system-rulesets.js";
 
 export const SETTING_TABS = [
@@ -87,11 +92,11 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
   }
 
   const dhMode = isDaggerheart(state);
-  const existingDoc = state.entities.find((e) => e.type === "campaign-setting");
-  const data = {
-    ...getDefaultSettingData(),
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "campaign-setting",
+    getDefaultSettingData()
+  );
   if (!Array.isArray(data.kingdoms)) data.kingdoms = [];
   if (!Array.isArray(data.towns)) data.towns = [];
   if (!Array.isArray(data.markets)) data.markets = [];
@@ -105,6 +110,7 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
 
   const currentSection =
     SETTING_TABS.find((t) => t.id === activeSettingTab) || SETTING_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
@@ -131,8 +137,8 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="setting-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="setting-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-setting-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Setting
@@ -146,18 +152,15 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
     </div>
   `;
 
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="campaign-setting"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectFormIntoData(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
+  const statusEl = paneContainer.querySelector("#setting-save-status");
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "campaign-setting",
+    data,
+    statusEl,
+    collectFn: collectFormIntoData,
+    initialDirty: isDirty
   });
 
   // Collapsible card headers
@@ -166,34 +169,20 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
       collectFormIntoData(paneContainer, data);
       const key = btn.getAttribute("data-collapse-key");
       collapsedSettingCards[key] = !collapsedSettingCards[key];
-      const tempEntity = existingDoc
-        ? { ...existingDoc, systemData: data }
-        : { type: "campaign-setting", title: data.worldName || "Campaign Setting", systemData: data };
-      const otherEntities = state.entities.filter((e) => e.type !== "campaign-setting");
-      renderCampaignSettingChapter(paneContainer, {
-        ...state,
-        entities: [tempEntity, ...otherEntities]
-      });
+      draftLifecycle.persistLocalBeforeRerender(false);
+      renderCampaignSettingChapter(paneContainer, state);
       if (window.lucide) window.lucide.createIcons();
     });
   });
 
-  const statusEl = paneContainer.querySelector("#setting-save-status");
-  paneContainer.querySelectorAll("input, textarea").forEach((field) => {
-    field.addEventListener("input", () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
-  });
-
   if (activeSettingTab === "kingdoms") {
-    wireKingdomControls(paneContainer, state, existingDoc, data);
+    wireKingdomControls(paneContainer, state, existingDoc, data, draftLifecycle);
   }
   if (activeSettingTab === "towns") {
-    wireTownControls(paneContainer, state, existingDoc, data);
+    wireTownControls(paneContainer, state, existingDoc, data, draftLifecycle);
   }
   if (activeSettingTab === "markets") {
-    wireMarketControls(paneContainer, state, existingDoc, data);
+    wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle);
   }
 
   if (activeSettingTab === "world-map") {
@@ -731,16 +720,10 @@ function renderKingdomsTab(data) {
   `;
 }
 
-function wireKingdomControls(paneContainer, state, existingDoc, data) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "campaign-setting", title: data.worldName || "Campaign Setting", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "campaign-setting");
-    renderCampaignSettingChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireKingdomControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderCampaignSettingChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 
@@ -767,7 +750,7 @@ function wireKingdomControls(paneContainer, state, existingDoc, data) {
     btn.addEventListener("click", () => {
       collectFormIntoData(paneContainer, data);
       selectedKingdomIndex = Number(btn.getAttribute("data-kingdom-idx")) || 0;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 
@@ -940,16 +923,10 @@ function renderTownsTab(data) {
   `;
 }
 
-function wireTownControls(paneContainer, state, existingDoc, data) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "campaign-setting", title: data.worldName || "Campaign Setting", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "campaign-setting");
-    renderCampaignSettingChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireTownControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderCampaignSettingChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 
@@ -975,7 +952,7 @@ function wireTownControls(paneContainer, state, existingDoc, data) {
     btn.addEventListener("click", () => {
       collectFormIntoData(paneContainer, data);
       selectedTownIndex = Number(btn.getAttribute("data-town-idx")) || 0;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 
@@ -1079,16 +1056,10 @@ function renderMarketsTab(data) {
   `;
 }
 
-function wireMarketControls(paneContainer, state, existingDoc, data) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "campaign-setting", title: data.worldName || "Campaign Setting", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "campaign-setting");
-    renderCampaignSettingChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderCampaignSettingChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 

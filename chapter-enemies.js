@@ -5,6 +5,11 @@
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
+import {
   isDnd5e,
   isPf1e,
   isDaggerheart,
@@ -70,11 +75,11 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
   const dndMode = isDnd5e(state);
   const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
-  const existingDoc = state.entities.find((e) => e.type === "enemies");
-  const data = {
-    ...getDefaultEnemiesData(),
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "enemies",
+    getDefaultEnemiesData()
+  );
   if (!Array.isArray(data.enemies)) data.enemies = [];
 
   if (selectedEnemyIndex >= data.enemies.length) {
@@ -83,6 +88,7 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     ENEMIES_TABS.find((t) => t.id === activeEnemiesTab) || ENEMIES_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   const rulesetBadge = dhMode
     ? " • Daggerheart"
@@ -119,8 +125,8 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="enemies-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="enemies-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-enemies-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Enemies
@@ -134,31 +140,19 @@ export function renderEnemiesChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="enemies"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectEnemiesForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
   const statusEl = paneContainer.querySelector("#enemies-save-status");
-  paneContainer.querySelectorAll("input, textarea, select").forEach((el) => {
-    const ev = el.tagName === "SELECT" ? "change" : "input";
-    el.addEventListener(ev, () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "enemies",
+    data,
+    statusEl,
+    collectFn: collectEnemiesForm,
+    initialDirty: isDirty
   });
 
   if (activeEnemiesTab === "bestiary") {
-    wireEnemyControls(paneContainer, state, existingDoc, data);
+    wireEnemyControls(paneContainer, state, existingDoc, data, draftLifecycle);
   }
 
   paneContainer.querySelector("#save-enemies-btn").addEventListener("click", async () => {
@@ -1206,16 +1200,10 @@ function renderDaggerheartAdversaryBestiary(data) {
   `;
 }
 
-function wireEnemyControls(paneContainer, state, existingDoc, data) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "enemies", title: "Enemies", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "enemies");
-    renderEnemiesChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireEnemyControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderEnemiesChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 
@@ -1223,7 +1211,7 @@ function wireEnemyControls(paneContainer, state, existingDoc, data) {
     btn.addEventListener("click", () => {
       collectEnemiesForm(paneContainer, data);
       activeEnemySubView = btn.getAttribute("data-enemy-subtab") || "all";
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 
@@ -1300,7 +1288,7 @@ function wireEnemyControls(paneContainer, state, existingDoc, data) {
     btn.addEventListener("click", () => {
       collectEnemiesForm(paneContainer, data);
       selectedEnemyIndex = Number(btn.getAttribute("data-enemy-idx")) || 0;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 

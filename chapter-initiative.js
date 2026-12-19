@@ -6,6 +6,11 @@
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
+import {
   isDnd5e,
   isPf1e,
   isDaggerheart,
@@ -113,12 +118,12 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   const dndMode = isDnd5e(state);
   const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
-  const existingDoc = state.entities.find((e) => e.type === "initiative-tracker");
   const defaults = getDefaultInitiativeData(state.activeCampaign?.title || "");
-  const data = {
-    ...defaults,
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "initiative-tracker",
+    defaults
+  );
   if (!Array.isArray(data.completedRounds)) data.completedRounds = [];
   if (!Array.isArray(data.pcNpcs)) data.pcNpcs = defaults.pcNpcs;
   if (!Array.isArray(data.enemies)) data.enemies = defaults.enemies;
@@ -136,6 +141,7 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     INITIATIVE_TABS.find((t) => t.id === activeInitiativeTab) || INITIATIVE_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   const rulesetBadge = dhMode
     ? "Encounter & Spotlight Board • Daggerheart"
@@ -172,8 +178,8 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="init-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="init-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-init-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Tracker
@@ -187,33 +193,19 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  // Preserve unsaved edits in memory when switching vertical sections
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="initiative-tracker"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectInitiativeForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
-  // Unsaved indicator
   const statusEl = paneContainer.querySelector("#init-save-status");
-  paneContainer.querySelectorAll("input, textarea, select").forEach((el) => {
-    const ev = el.tagName === "SELECT" ? "change" : "input";
-    el.addEventListener(ev, () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "initiative-tracker",
+    data,
+    statusEl,
+    collectFn: collectInitiativeForm,
+    initialDirty: isDirty
   });
 
   if (activeInitiativeTab === "combat-tracker") {
-    wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode);
+    wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode, draftLifecycle);
   }
 
   // Save to Firestore
@@ -1003,16 +995,10 @@ function renderDaggerheartCombatantList(list, listKey, isAdversary) {
   `;
 }
 
-function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "initiative-tracker", title: "Initiative Tracker", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "initiative-tracker");
-    renderInitiativeChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderInitiativeChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 

@@ -10,7 +10,11 @@ import {
   updateEntity,
   deleteEntity
 } from "./firebase-manager.js";
-import { setState } from "./state.js";
+import {
+  setState,
+  flushActiveChapterDraft,
+  registerActiveChapterFlush
+} from "./state.js";
 import { isDaggerheart, getRulesetLabel } from "./system-rulesets.js";
 import { getTheme, applyThemeToImages } from "./theme-manager.js";
 import { renderCampaignSettingChapter, SETTING_TABS } from "./chapter-setting.js";
@@ -717,6 +721,7 @@ function renderTopBarWorkspaceControls(
   });
 
   topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
+    flushActiveChapterDraft();
     isGmToolsOpen = false;
     popoverEl?.classList.add("hidden");
     isReaderMode = !isReaderMode;
@@ -738,6 +743,7 @@ export function renderCampaignWorkspace(container, state) {
   const resolvedChapters = getResolvedChapters(state);
 
   const jumpToChapterSection = (chapterId, sectionId = null) => {
+    flushActiveChapterDraft();
     isReaderMode = false;
     isGmToolsOpen = false;
     activeChapterId = chapterId;
@@ -786,6 +792,7 @@ export function renderCampaignWorkspace(container, state) {
   );
 
   if (isReaderMode) {
+    registerActiveChapterFlush(null);
     renderCampaignReaderView(container, state, () => {
       isReaderMode = false;
       renderCampaignWorkspace(container, state);
@@ -1038,6 +1045,8 @@ export function renderCampaignWorkspace(container, state) {
 
   // Wire top breadcrumbs
   container.querySelector("#ws-to-systems")?.addEventListener("click", () => {
+    flushActiveChapterDraft();
+    registerActiveChapterFlush(null);
     setState({
       activeSystem: null,
       activeCampaign: null,
@@ -1047,6 +1056,8 @@ export function renderCampaignWorkspace(container, state) {
   });
 
   container.querySelector("#ws-to-campaigns")?.addEventListener("click", () => {
+    flushActiveChapterDraft();
+    registerActiveChapterFlush(null);
     setState({
       activeCampaign: null,
       entities: [],
@@ -1071,6 +1082,7 @@ export function renderCampaignWorkspace(container, state) {
     btn.addEventListener("click", () => {
       const chapId = btn.getAttribute("data-chapter-id");
       if (chapId) {
+        flushActiveChapterDraft();
         activeChapterId = chapId;
         mobileSidebarOpen = false;
         isGmToolsOpen = false;
@@ -1094,6 +1106,7 @@ export function renderCampaignWorkspace(container, state) {
   // Dispatch Dedicated Chapter Workbooks
   const mainPane = container.querySelector("#chapter-main-pane");
   if (mainPane) {
+    registerActiveChapterFlush(null);
     const activeSec = activeSectionMap[currentChapter.id];
     switch (currentChapter.id) {
       case "campaign-setting":
@@ -1219,6 +1232,7 @@ export function renderCampaignWorkspace(container, state) {
       }
 
       const persistSectionOverride = async (nextStatus, nextNote) => {
+        flushActiveChapterDraft();
         const existingOvDoc = state.entities.find((e) => e.type === "section-overrides");
         const updatedMap = { ...(existingOvDoc?.systemData || {}) };
 

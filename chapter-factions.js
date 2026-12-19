@@ -3,6 +3,11 @@
 // Renders the active section selected from the vertical nested sidebar in ui-campaign.js.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
+import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
 
 export const FACTIONS_TABS = [
   { id: "factions-overview", label: "Power Dynamics", icon: "flag" },
@@ -35,11 +40,11 @@ export function renderFactionsChapter(paneContainer, state, options = {}) {
     activeFactionsTab = options.activeSectionId;
   }
 
-  const existingDoc = state.entities.find((e) => e.type === "faction");
-  const data = {
-    ...getDefaultFactionsData(),
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "faction",
+    getDefaultFactionsData()
+  );
   if (!Array.isArray(data.factions)) data.factions = [];
 
   if (selectedFactionIndex >= data.factions.length) {
@@ -48,6 +53,7 @@ export function renderFactionsChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     FACTIONS_TABS.find((t) => t.id === activeFactionsTab) || FACTIONS_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
@@ -70,8 +76,8 @@ export function renderFactionsChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="factions-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="factions-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-factions-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Factions
@@ -85,32 +91,19 @@ export function renderFactionsChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  // Preserve unsaved edits in memory when switching vertical sections in the sidebar
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="faction"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectFactionsForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
-  // Unsaved indicator
   const statusEl = paneContainer.querySelector("#factions-save-status");
-  paneContainer.querySelectorAll("input, textarea").forEach((el) => {
-    el.addEventListener("input", () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "faction",
+    data,
+    statusEl,
+    collectFn: collectFactionsForm,
+    initialDirty: isDirty
   });
 
   if (activeFactionsTab === "faction-profiles") {
-    wireFactionControls(paneContainer, state, existingDoc, data);
+    wireFactionControls(paneContainer, state, existingDoc, data, draftLifecycle);
   }
 
   // Save to Firestore
@@ -377,16 +370,10 @@ function renderFactionProfilesTab(data) {
   `;
 }
 
-function wireFactionControls(paneContainer, state, existingDoc, data) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "faction", title: "Factions", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "faction");
-    renderFactionsChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireFactionControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderFactionsChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 
@@ -413,7 +400,7 @@ function wireFactionControls(paneContainer, state, existingDoc, data) {
     btn.addEventListener("click", () => {
       collectFactionsForm(paneContainer, data);
       selectedFactionIndex = Number(btn.getAttribute("data-faction-idx")) || 0;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 

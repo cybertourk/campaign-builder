@@ -3,6 +3,11 @@
 // Renders the active section selected from the vertical nested sidebar in ui-campaign.js.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
+import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
 
 export const ENCOUNTERS_TABS = [
   { id: "encounter-tables", label: "Day / Night Encounter Table", icon: "dices" },
@@ -23,15 +28,16 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
     activeEncountersTab = options.activeSectionId;
   }
 
-  const existingDoc = state.entities.find((e) => e.type === "random-encounters");
-  const data = {
-    ...getDefaultEncountersData(),
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "random-encounters",
+    getDefaultEncountersData()
+  );
   if (!Array.isArray(data.rows)) data.rows = [];
 
   const currentSection =
     ENCOUNTERS_TABS.find((t) => t.id === activeEncountersTab) || ENCOUNTERS_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
@@ -54,8 +60,8 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="encounters-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="encounters-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-encounters-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Encounters
@@ -69,32 +75,19 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  // Preserve unsaved edits in memory when switching vertical sections in the sidebar
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="random-encounters"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectEncountersForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
-  // Unsaved indicator
   const statusEl = paneContainer.querySelector("#encounters-save-status");
-  paneContainer.querySelectorAll("input, textarea").forEach((el) => {
-    el.addEventListener("input", () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "random-encounters",
+    data,
+    statusEl,
+    collectFn: collectEncountersForm,
+    initialDirty: isDirty
   });
 
   if (activeEncountersTab === "encounter-tables") {
-    wireEncounterTableControls(paneContainer, state, existingDoc, data);
+    wireEncounterTableControls(paneContainer, state, existingDoc, data, draftLifecycle);
   }
 
   // Save to Firestore
@@ -250,16 +243,10 @@ function renderEncountersTabContent(tabId, data) {
   `;
 }
 
-function wireEncounterTableControls(paneContainer, state, existingDoc, data) {
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "random-encounters", title: "Random Encounters", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "random-encounters");
-    renderEncountersChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wireEncounterTableControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderEncountersChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 

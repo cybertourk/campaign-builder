@@ -6,6 +6,11 @@
 // stepper, and Story Scratchpad.
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
+import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
 import { isDaggerheart, DAGGERHEART_CAMPAIGN_FRAMES } from "./system-rulesets.js";
 
 export const PLOT_TABS = [
@@ -25,7 +30,6 @@ export const DAGGERHEART_PLOT_TABS = [
 
 let activePlotTab = "central-tension";
 let selectedAdventureIndex = 0;
-const draftPlotCache = new Map();
 
 const collapsedFrameCards = {
   identity: false,
@@ -103,16 +107,12 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
     activePlotTab = tabList[0].id;
   }
 
-  const campId = state.activeCampaign?.id || "default";
-  const existingDoc = state.entities.find((e) => e.type === "plot-adventures");
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "plot-adventures",
+    getDefaultPlotData()
+  );
   const settingData = state.entities.find((e) => e.type === "campaign-setting")?.systemData || {};
-
-  const cachedDraft = !existingDoc ? draftPlotCache.get(campId) : null;
-  const data = {
-    ...getDefaultPlotData(),
-    ...(cachedDraft || {}),
-    ...(existingDoc?.systemData || {})
-  };
 
   // Seamless migration if older Daggerheart Frame fields were entered in campaign-setting
   if (dhMode) {
@@ -135,6 +135,7 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     tabList.find((t) => t.id === activePlotTab) || tabList[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
@@ -161,8 +162,8 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="plot-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="plot-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-plot-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Story
@@ -176,34 +177,18 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  // Preserve unsaved edits in memory when switching vertical sections in the left sidebar
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="plot-adventures"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectPlotForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        } else {
-          draftPlotCache.set(campId, data);
-        }
-      },
-      { capture: true }
-    );
-  });
-
-  // Unsaved indicator
   const statusEl = paneContainer.querySelector("#plot-save-status");
-  paneContainer.querySelectorAll("input, textarea, select").forEach((el) => {
-    const ev = el.tagName === "SELECT" ? "change" : "input";
-    el.addEventListener(ev, () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "plot-adventures",
+    data,
+    statusEl,
+    collectFn: collectPlotForm,
+    initialDirty: isDirty
   });
 
-  wirePlotControls(paneContainer, state, existingDoc, data, campId);
+  wirePlotControls(paneContainer, state, existingDoc, data, campId, draftLifecycle);
 
   // Save to Firestore
   paneContainer.querySelector("#save-plot-btn").addEventListener("click", async () => {
@@ -233,7 +218,6 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
           content: summary,
           systemData: data
         });
-        draftPlotCache.delete(campId);
       }
       statusEl.textContent = "Saved to cloud";
       statusEl.className = "text-xs text-emerald-400";
@@ -852,19 +836,10 @@ function renderAdventuresTab(data) {
   `;
 }
 
-function wirePlotControls(paneContainer, state, existingDoc, data, campId) {
-  const rerenderWithLocalData = () => {
-    if (!existingDoc) {
-      draftPlotCache.set(campId, data);
-    }
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "plot-adventures", title: "Plot and Adventures", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "plot-adventures");
-    renderPlotChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+function wirePlotControls(paneContainer, state, existingDoc, data, campId, draftLifecycle) {
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderPlotChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 
@@ -874,7 +849,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId) {
       collectPlotForm(paneContainer, data);
       const key = btn.getAttribute("data-frame-collapse");
       collapsedFrameCards[key] = !collapsedFrameCards[key];
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 
@@ -1027,7 +1002,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId) {
     btn.addEventListener("click", () => {
       collectPlotForm(paneContainer, data);
       selectedAdventureIndex = Number(btn.getAttribute("data-adv-idx")) || 0;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 

@@ -35,11 +35,23 @@ let savedMapCenter = null;
 let savedMapZoom = null;
 let isMapAnimating = false;
 let atlasInitToken = 0;
+let lastAtlasCampaignId = null;
 
 let rightDrag = false;
 let lastMousePos = null;
 let globalListenersWired = false;
 let currentImgDimensions = { w: 2000, h: 1500 };
+
+function captureCurrentMapView() {
+  if (mapInstance && !isMapAnimating) {
+    try {
+      savedMapCenter = mapInstance.getCenter();
+      savedMapZoom = mapInstance.getZoom();
+    } catch (_e) {
+      // ignore if map container is detached
+    }
+  }
+}
 
 function genId(prefix = "id") {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -96,7 +108,14 @@ function getAtlasData(state) {
   };
 }
 
-async function persistAtlasData(state, nextData) {
+async function persistAtlasData(state, nextData, { resetView = false } = {}) {
+  if (resetView) {
+    savedMapCenter = null;
+    savedMapZoom = null;
+  } else {
+    captureCurrentMapView();
+  }
+
   const existing = getAtlasEntity(state);
   const summary = `${nextData.maps.length} map(s) • ${nextData.pins.length} pin(s) • ${nextData.routes.length} route(s)`;
   if (existing && existing.id) {
@@ -295,6 +314,19 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
       </div>
     `;
     return;
+  }
+
+  const activeCampId = state.activeCampaign?.id || null;
+  if (activeCampId !== lastAtlasCampaignId) {
+    lastAtlasCampaignId = activeCampId;
+    currentMapId = null;
+    activeRouteIds = [];
+    savedMapCenter = null;
+    savedMapZoom = null;
+    currentMode = "pan";
+    isFullScreen = false;
+    isSettingsOpen = false;
+    isLayersOpen = false;
   }
 
   const atlasData = getAtlasData(state);
@@ -555,9 +587,9 @@ function initLeafletMap(paneContainer, state, atlasData, activeMap) {
     renderEntities(paneContainer, state, atlasData);
 
     const applyView = (isFinal = false) => {
-      if (!mapInstance) return;
+      if (currentToken !== atlasInitToken || !mapInstance) return;
       mapInstance.invalidateSize();
-      if (savedMapCenter && savedMapZoom !== null && !isFinal) {
+      if (savedMapCenter && savedMapZoom !== null) {
         mapInstance.setView(savedMapCenter, savedMapZoom, { animate: false });
       } else {
         const targetZoom = mapInstance.getBoundsZoom(bounds);
@@ -566,7 +598,9 @@ function initLeafletMap(paneContainer, state, atlasData, activeMap) {
       updateScales();
       if (isFinal) {
         setTimeout(() => {
-          isMapAnimating = false;
+          if (currentToken === atlasInitToken) {
+            isMapAnimating = false;
+          }
         }, 120);
       }
     };
@@ -751,7 +785,9 @@ function renderEntities(paneContainer, state, atlasData) {
             const fresh = getAtlasData(state);
             fresh.pins = fresh.pins.filter((p) => p.id !== pin.id);
             await persistAtlasData(state, fresh);
-            renderEntities(paneContainer, state, fresh);
+            if (paneContainer.isConnected) {
+              renderEntities(paneContainer, state, fresh);
+            }
             showAtlasToast("Pin removed.", "success");
           });
         } else if (currentMode === "pan") {
@@ -762,7 +798,9 @@ function renderEntities(paneContainer, state, atlasData) {
               const fresh = getAtlasData(state);
               fresh.pins = fresh.pins.filter((p) => p.id !== pin.id);
               await persistAtlasData(state, fresh);
-              renderEntities(paneContainer, state, fresh);
+              if (paneContainer.isConnected) {
+                renderEntities(paneContainer, state, fresh);
+              }
               showAtlasToast("Pin removed.", "success");
             }, "Delete Pin");
           }
@@ -791,10 +829,12 @@ function renderEntities(paneContainer, state, atlasData) {
           openDeleteConfirmModal(route.name || "Saved Route", desc, async () => {
             const fresh = getAtlasData(state);
             fresh.routes = fresh.routes.filter((r) => r.id !== route.id);
-            await persistAtlasData(state, fresh);
             activeRouteIds = activeRouteIds.filter((id) => id !== route.id);
-            renderRouteCheckboxes(paneContainer, state, fresh);
-            renderEntities(paneContainer, state, fresh);
+            await persistAtlasData(state, fresh);
+            if (paneContainer.isConnected) {
+              renderRouteCheckboxes(paneContainer, state, fresh);
+              renderEntities(paneContainer, state, fresh);
+            }
             showAtlasToast("Route deleted.", "success");
           }, "Delete Route");
         }
@@ -979,32 +1019,45 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
 
   paneContainer.querySelector("#atlas-save-settings-btn")?.addEventListener("click", async () => {
     const fresh = getAtlasData(state);
+    const prevMap = fresh.maps.find((m) => m.id === currentMapId);
     const name = paneContainer.querySelector("#atlas-cfg-name")?.value.trim() || "Overland Map";
     const url = paneContainer.querySelector("#atlas-cfg-url")?.value.trim() || "";
     const px = parseFloat(paneContainer.querySelector("#atlas-cfg-px")?.value) || 50;
     const dist = parseFloat(paneContainer.querySelector("#atlas-cfg-dist")?.value) || 10;
     const unit = paneContainer.querySelector("#atlas-cfg-unit")?.value.trim() || "Miles";
     const showGrid = Boolean(paneContainer.querySelector("#atlas-cfg-grid")?.checked);
+    const urlChanged = prevMap && prevMap.url !== url;
 
     fresh.maps = fresh.maps.map((m) =>
       m.id === currentMapId ? { ...m, name, url, pixelsPerSquare: px, milesPerSquare: dist, unit, showGrid } : m
     );
-    await persistAtlasData(state, fresh);
     isSettingsOpen = false;
+    await persistAtlasData(state, fresh, { resetView: Boolean(urlChanged) });
     showAtlasToast("Map settings saved!", "success");
-    renderInteractiveAtlasChapter(paneContainer, state);
+    if (paneContainer.isConnected) {
+      renderInteractiveAtlasChapter(paneContainer, state);
+    }
   });
 
   paneContainer.querySelector("#atlas-delete-map-btn")?.addEventListener("click", () => {
     openDeleteConfirmModal("Delete Map?", `Delete "${activeMap.name}" from this campaign?`, async () => {
       const fresh = getAtlasData(state);
       if (fresh.maps.length <= 1) return;
-      fresh.maps = fresh.maps.filter((m) => m.id !== currentMapId);
+      const deletedMapId = currentMapId;
+      fresh.maps = fresh.maps.filter((m) => m.id !== deletedMapId);
+      fresh.pins = fresh.pins.filter((p) => (p.mapId || "default-world") !== deletedMapId);
+      fresh.routes = fresh.routes.filter((r) => (r.mapId || "default-world") !== deletedMapId);
+      fresh.stickers = fresh.stickers.filter((s) => (s.mapId || "default-world") !== deletedMapId);
       currentMapId = fresh.maps[0].id;
+      activeRouteIds = fresh.routes
+        .filter((r) => (r.mapId || "default-world") === currentMapId)
+        .map((r) => r.id);
       isSettingsOpen = false;
-      await persistAtlasData(state, fresh);
+      await persistAtlasData(state, fresh, { resetView: true });
       showAtlasToast("Map deleted.", "success");
-      renderInteractiveAtlasChapter(paneContainer, state);
+      if (paneContainer.isConnected) {
+        renderInteractiveAtlasChapter(paneContainer, state);
+      }
     });
   });
 
@@ -1103,10 +1156,14 @@ function openNewMapModal(paneContainer, state) {
     };
     fresh.maps.push(newMap);
     currentMapId = newMap.id;
-    await persistAtlasData(state, fresh);
+    activeRouteIds = [];
+    currentMode = "pan";
     closeAtlasModal();
+    await persistAtlasData(state, fresh, { resetView: true });
     showAtlasToast(`Created "${name}"!`, "success");
-    renderInteractiveAtlasChapter(paneContainer, state);
+    if (paneContainer.isConnected) {
+      renderInteractiveAtlasChapter(paneContainer, state);
+    }
   });
 }
 
@@ -1163,11 +1220,13 @@ function openPinModal(paneContainer, state, lat, lng) {
       customLabel: label || "Map Pin",
       note
     });
-    await persistAtlasData(state, fresh);
-    closeAtlasModal();
     currentMode = "pan";
-    setModeButtonsUI(paneContainer, "pan");
-    renderEntities(paneContainer, state, fresh);
+    closeAtlasModal();
+    await persistAtlasData(state, fresh);
+    if (paneContainer.isConnected) {
+      setModeButtonsUI(paneContainer, "pan");
+      renderEntities(paneContainer, state, fresh);
+    }
     showAtlasToast("Pin placed on Atlas!", "success");
   });
 }
@@ -1211,9 +1270,11 @@ function openStickerModal(paneContainer, state, lat, lng) {
         height: h,
         opacity: 1
       });
-      await persistAtlasData(state, fresh);
       closeAtlasModal();
-      renderEntities(paneContainer, state, fresh);
+      await persistAtlasData(state, fresh);
+      if (paneContainer.isConnected) {
+        renderEntities(paneContainer, state, fresh);
+      }
       showAtlasToast("Sticker placed!", "success");
     };
     probe.onerror = () => showAtlasToast("Could not load sticker image URL.", "error");
@@ -1263,9 +1324,11 @@ function openStickerEditModal(paneContainer, state, sticker) {
   modal.querySelector("#atlas-st-del")?.addEventListener("click", async () => {
     const fresh = getAtlasData(state);
     fresh.stickers = fresh.stickers.filter((s) => s.id !== sticker.id);
-    await persistAtlasData(state, fresh);
     closeAtlasModal();
-    renderEntities(paneContainer, state, fresh);
+    await persistAtlasData(state, fresh);
+    if (paneContainer.isConnected) {
+      renderEntities(paneContainer, state, fresh);
+    }
     showAtlasToast("Sticker removed.", "success");
   });
   modal.querySelector("#atlas-modal-confirm")?.addEventListener("click", async () => {
@@ -1273,14 +1336,16 @@ function openStickerEditModal(paneContainer, state, sticker) {
     const ratio = sticker.height / Math.max(1, sticker.width);
     const fresh = getAtlasData(state);
     const idx = fresh.stickers.findIndex((s) => s.id === sticker.id);
+    closeAtlasModal();
     if (idx > -1) {
       fresh.stickers[idx].width = newW;
       fresh.stickers[idx].height = Math.round(newW * ratio);
       fresh.stickers[idx].opacity = parseFloat(opInput.value) || 1;
       await persistAtlasData(state, fresh);
     }
-    closeAtlasModal();
-    renderEntities(paneContainer, state, fresh);
+    if (paneContainer.isConnected) {
+      renderEntities(paneContainer, state, fresh);
+    }
   });
 }
 
@@ -1377,12 +1442,16 @@ function openSaveRouteModal(paneContainer, state, activeMap) {
     const fresh = getAtlasData(state);
     fresh.routes.push(newRoute);
     activeRouteIds.push(newRoute.id);
-    await persistAtlasData(state, fresh);
-    closeAtlasModal();
     currentMode = "pan";
-    setModeButtonsUI(paneContainer, "pan");
-    renderRouteCheckboxes(paneContainer, state, fresh);
-    renderEntities(paneContainer, state, fresh);
+    drawingPoints = [];
+    drawingStopIndices = [];
+    closeAtlasModal();
+    await persistAtlasData(state, fresh);
+    if (paneContainer.isConnected) {
+      setModeButtonsUI(paneContainer, "pan");
+      renderRouteCheckboxes(paneContainer, state, fresh);
+      renderEntities(paneContainer, state, fresh);
+    }
     showAtlasToast(`Saved route "${name}"!`, "success");
   });
 }

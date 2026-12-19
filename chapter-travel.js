@@ -7,6 +7,11 @@
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
+import {
   isDnd5e,
   isPf1e,
   isDaggerheart,
@@ -88,12 +93,12 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
   const dndMode = isDnd5e(state);
   const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
-  const existingDoc = state.entities.find((e) => e.type === "overland-travel");
   const defaults = getDefaultTravelData();
-  const data = {
-    ...defaults,
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "overland-travel",
+    defaults
+  );
 
   Object.keys(defaults).forEach((key) => {
     if (Array.isArray(defaults[key]) && !Array.isArray(data[key])) {
@@ -103,6 +108,7 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     TRAVEL_TABS.find((t) => t.id === activeTravelTab) || TRAVEL_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   const rulesetBadge = dhMode
     ? " • Daggerheart"
@@ -133,8 +139,8 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="travel-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="travel-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-travel-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Tables
@@ -156,30 +162,18 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  // Preserve unsaved edits in memory when switching vertical sections
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="overland-travel"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectTravelForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
   const statusEl = paneContainer.querySelector("#travel-save-status");
-  paneContainer.querySelectorAll("input, textarea").forEach((el) => {
-    el.addEventListener("input", () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "overland-travel",
+    data,
+    statusEl,
+    collectFn: collectTravelForm,
+    initialDirty: isDirty
   });
 
-  wireTravelControls(paneContainer, state, existingDoc, data);
+  wireTravelControls(paneContainer, state, existingDoc, data, draftLifecycle);
 
   // Save to Firestore
   paneContainer.querySelector("#save-travel-btn").addEventListener("click", async () => {
@@ -682,7 +676,7 @@ function renderD12TableCard(tableKey, title, rows, tone = "emerald") {
   `;
 }
 
-function wireTravelControls(paneContainer, state, existingDoc, data) {
+function wireTravelControls(paneContainer, state, existingDoc, data, draftLifecycle) {
   const banner = paneContainer.querySelector("#travel-roll-banner");
   const resultEl = paneContainer.querySelector("#travel-roll-result");
 
@@ -722,14 +716,8 @@ function wireTravelControls(paneContainer, state, existingDoc, data) {
       { roll: 6, condition: "Light breezes and clear skies", check: "DC 8 Will / Con", result: "1-5: Party wastes half a day enjoying scenery; 6+: Nothing happens" }
     ];
     activeTravelTab = "weather";
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "overland-travel", title: "Overland Travel Tables", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "overland-travel");
-    renderTravelChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+    draftLifecycle?.persistLocalBeforeRerender(true);
+    renderTravelChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   });
 

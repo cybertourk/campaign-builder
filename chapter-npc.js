@@ -5,6 +5,11 @@
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
+import {
   isDaggerheart,
   DAGGERHEART_TRAITS,
   DAGGERHEART_COMMUNITIES,
@@ -40,11 +45,11 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
   }
 
   const dhMode = isDaggerheart(state);
-  const existingDoc = state.entities.find((e) => e.type === "npc");
-  const data = {
-    ...getDefaultNpcData(),
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "npc",
+    getDefaultNpcData()
+  );
   if (!Array.isArray(data.keyNpcs)) data.keyNpcs = [];
   if (!Array.isArray(data.minorNpcs)) data.minorNpcs = [];
 
@@ -57,6 +62,7 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     NPC_TABS.find((t) => t.id === activeNpcTab) || NPC_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   paneContainer.innerHTML = `
     <!-- Chapter & Active Section Header -->
@@ -83,8 +89,8 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="npc-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="npc-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-npc-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save NPCs
@@ -98,32 +104,21 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="npc"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectNpcForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
   const statusEl = paneContainer.querySelector("#npc-save-status");
-  paneContainer.querySelectorAll("input, textarea").forEach((el) => {
-    el.addEventListener("input", () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "npc",
+    data,
+    statusEl,
+    collectFn: collectNpcForm,
+    initialDirty: isDirty
   });
 
   if (activeNpcTab === "key-npcs") {
-    wireNpcListControls(paneContainer, state, existingDoc, data, "key");
+    wireNpcListControls(paneContainer, state, existingDoc, data, "key", draftLifecycle);
   } else if (activeNpcTab === "minor-npcs") {
-    wireNpcListControls(paneContainer, state, existingDoc, data, "minor");
+    wireNpcListControls(paneContainer, state, existingDoc, data, "minor", draftLifecycle);
   }
 
   paneContainer.querySelector("#save-npc-btn").addEventListener("click", async () => {
@@ -624,18 +619,12 @@ function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMo
   `;
 }
 
-function wireNpcListControls(paneContainer, state, existingDoc, data, kind) {
+function wireNpcListControls(paneContainer, state, existingDoc, data, kind, draftLifecycle) {
   const listKey = kind === "key" ? "keyNpcs" : "minorNpcs";
 
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "npc", title: "NPCs", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "npc");
-    renderNpcChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderNpcChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 
@@ -643,7 +632,7 @@ function wireNpcListControls(paneContainer, state, existingDoc, data, kind) {
     btn.addEventListener("click", () => {
       collectNpcForm(paneContainer, data);
       activeNpcSubView = btn.getAttribute("data-npc-subtab") || "all";
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 
@@ -709,7 +698,7 @@ function wireNpcListControls(paneContainer, state, existingDoc, data, kind) {
       } else {
         selectedMinorNpcIndex = idx;
       }
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     });
   });
 

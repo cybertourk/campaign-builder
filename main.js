@@ -4,7 +4,12 @@
 // the Campaign Muse guide settings, unified User Settings & GM Profile modal,
 // scannable sectional reading cards, universal field bookmarks, and the 3-tier UI views.
 
-import { appState, subscribe } from "./state.js";
+import {
+  appState,
+  subscribe,
+  hasAnyUnsavedChapterDrafts,
+  flushActiveChapterDraft
+} from "./state.js";
 import {
   initAuthListener,
   registerPreferencesHydrateCallback
@@ -447,6 +452,16 @@ registerPreferencesHydrateCallback((prefs) => {
     saveGuideSettings(guideUpdates, { skipCloudSync: true });
   }
 });
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", (e) => {
+    flushActiveChapterDraft();
+    if (hasAnyUnsavedChapterDrafts()) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+}
 
 subscribe(renderApp);
 renderApp(appState);

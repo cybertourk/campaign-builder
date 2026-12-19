@@ -5,6 +5,11 @@
 
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import {
+  loadChapterDataWithDraft,
+  getChapterStatusMeta,
+  wireChapterDraftLifecycle
+} from "./state.js";
+import {
   isDnd5e,
   isPf1e,
   isDaggerheart,
@@ -47,11 +52,11 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
   const dndMode = isDnd5e(state);
   const pf1eMode = isPf1e(state);
   const dhMode = isDaggerheart(state);
-  const existingDoc = state.entities.find((e) => e.type === "item-list");
-  const data = {
-    ...getDefaultItemsData(),
-    ...(existingDoc?.systemData || {})
-  };
+  const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
+    state,
+    "item-list",
+    getDefaultItemsData()
+  );
   if (!Array.isArray(data.items)) data.items = [];
   if (!Array.isArray(data.armor)) data.armor = [];
   if (!Array.isArray(data.weapons)) data.weapons = [];
@@ -59,6 +64,7 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
 
   const currentSection =
     ITEMS_TABS.find((t) => t.id === activeItemsTab) || ITEMS_TABS[0];
+  const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   const sectionDisplayLabel =
     dhMode && currentSection.id === "spell-list"
@@ -100,8 +106,8 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <span id="items-save-status" class="text-xs text-slate-400">
-          ${existingDoc ? "All changes saved" : "Not saved yet"}
+        <span id="items-save-status" class="${statusMeta.className}">
+          ${statusMeta.text}
         </span>
         <button id="save-items-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-medium transition shadow-lg shadow-indigo-600/20">
           <i data-lucide="save" class="w-4 h-4"></i> Save Items
@@ -115,31 +121,19 @@ export function renderItemsChapter(paneContainer, state, options = {}) {
     </div>
   `;
 
-  const sidebarSectionBtns = document.querySelectorAll('.chapter-section-btn[data-chapter-id="item-list"]');
-  sidebarSectionBtns.forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        collectItemsForm(paneContainer, data);
-        if (existingDoc) {
-          existingDoc.systemData = data;
-        }
-      },
-      { capture: true }
-    );
-  });
-
   const statusEl = paneContainer.querySelector("#items-save-status");
-  paneContainer.querySelectorAll("input, textarea, select").forEach((el) => {
-    const ev = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
-    el.addEventListener(ev, () => {
-      statusEl.textContent = "Unsaved changes";
-      statusEl.className = "text-xs text-amber-400";
-    });
+  const draftLifecycle = wireChapterDraftLifecycle({
+    paneContainer,
+    campId,
+    chapterType: "item-list",
+    data,
+    statusEl,
+    collectFn: collectItemsForm,
+    initialDirty: isDirty
   });
 
   if (activeItemsTab !== "misc-notes") {
-    wireItemListControls(paneContainer, state, existingDoc, data, activeItemsTab, pf1eMode, dhMode);
+    wireItemListControls(paneContainer, state, existingDoc, data, activeItemsTab, pf1eMode, dhMode, draftLifecycle);
   }
 
   paneContainer.querySelector("#save-items-btn").addEventListener("click", async () => {
@@ -816,7 +810,7 @@ function renderEmptyState(icon, heading, subtext) {
   `;
 }
 
-function wireItemListControls(paneContainer, state, existingDoc, data, tabId, pf1eMode, dhMode) {
+function wireItemListControls(paneContainer, state, existingDoc, data, tabId, pf1eMode, dhMode, draftLifecycle) {
   const tabToKey = {
     "general-items": "items",
     "armor-list": "armor",
@@ -826,15 +820,9 @@ function wireItemListControls(paneContainer, state, existingDoc, data, tabId, pf
   const listKey = tabToKey[tabId];
   if (!listKey) return;
 
-  const rerenderWithLocalData = () => {
-    const tempEntity = existingDoc
-      ? { ...existingDoc, systemData: data }
-      : { type: "item-list", title: "Item List", systemData: data };
-    const otherEntities = state.entities.filter((e) => e.type !== "item-list");
-    renderItemsChapter(paneContainer, {
-      ...state,
-      entities: [tempEntity, ...otherEntities]
-    });
+  const rerenderWithLocalData = (mutated = true) => {
+    draftLifecycle?.persistLocalBeforeRerender(mutated);
+    renderItemsChapter(paneContainer, state);
     if (window.lucide) window.lucide.createIcons();
   };
 

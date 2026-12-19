@@ -20,18 +20,45 @@ import {
   updateDoc,
   deleteDoc,
   setDoc,
+  writeBatch,
   query,
   orderBy,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-import { appState, setState, setLoading } from "./state.js";
+import {
+  appState,
+  setState,
+  setLoading,
+  clearChapterDraft,
+  clearCampaignDrafts,
+  clearAllChapterDrafts
+} from "./state.js";
 
 // Callback registered by main.js so preferences hydrate cleanly on login
 let preferencesHydrateCallback = null;
+// Holds the chosen GM Display Name during signup so onAuthStateChanged does not
+// overwrite it with the email prefix before updateProfile() completes.
+let pendingRegistrationDisplayName = null;
 
 export function registerPreferencesHydrateCallback(fn) {
   preferencesHydrateCallback = typeof fn === "function" ? fn : null;
+}
+
+/**
+ * Deletes every document in a Firestore collection in safe 450-op batches.
+ */
+async function deleteAllDocsInCollection(colRef) {
+  const snap = await getDocs(colRef);
+  if (snap.empty) return;
+
+  const docs = snap.docs;
+  const BATCH_LIMIT = 450;
+  for (let i = 0; i < docs.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    docs.slice(i, i + BATCH_LIMIT).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
 }
 
 // ============================================================================
@@ -45,7 +72,9 @@ export function registerPreferencesHydrateCallback(fn) {
 export function initAuthListener() {
   onAuthStateChanged(auth, async (user) => {
     if (user) {
-      const userData = await ensureUserDocument(user);
+      const resolvedDisplayName =
+        pendingRegistrationDisplayName || user.displayName || user.email.split("@")[0];
+      const userData = await ensureUserDocument(user, resolvedDisplayName);
       if (preferencesHydrateCallback && userData?.preferences) {
         preferencesHydrateCallback(userData.preferences);
       }
@@ -54,7 +83,7 @@ export function initAuthListener() {
         user: {
           uid: user.uid,
           email: user.email,
-          displayName: user.displayName || user.email.split("@")[0]
+          displayName: resolvedDisplayName
         },
         isAuthReady: true,
         currentView: "systems",
@@ -63,6 +92,7 @@ export function initAuthListener() {
 
       await loadUserSystems();
     } else {
+      clearAllChapterDrafts();
       setState({
         user: null,
         isAuthReady: true,
@@ -78,14 +108,18 @@ export function initAuthListener() {
   });
 }
 
-async function ensureUserDocument(user) {
+async function ensureUserDocument(user, preferredDisplayName = "") {
   try {
     const userRef = doc(db, "users", user.uid);
+    const finalName =
+      String(preferredDisplayName || "").trim() ||
+      user.displayName ||
+      user.email.split("@")[0];
     await setDoc(
       userRef,
       {
         email: user.email,
-        displayName: user.displayName || user.email.split("@")[0],
+        displayName: finalName,
         lastLoginAt: serverTimestamp()
       },
       { merge: true }
@@ -121,16 +155,29 @@ export async function saveUserPreferencesToCloud(partialPrefs) {
 }
 
 export async function registerWithEmail(email, password, displayName) {
+  const trimmedName = String(displayName || "").trim();
+  pendingRegistrationDisplayName = trimmedName || null;
   setLoading(true);
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (displayName) {
-      await updateProfile(cred.user, { displayName });
+    if (trimmedName) {
+      await updateProfile(cred.user, { displayName: trimmedName });
+      await ensureUserDocument(cred.user, trimmedName);
+      if (appState.user && appState.user.uid === cred.user.uid) {
+        setState({
+          user: {
+            ...appState.user,
+            displayName: trimmedName
+          }
+        });
+      }
     }
     setLoading(false);
   } catch (error) {
     setLoading(false, formatAuthError(error));
     throw error;
+  } finally {
+    pendingRegistrationDisplayName = null;
   }
 }
 
@@ -147,6 +194,7 @@ export async function loginWithEmail(email, password) {
 
 export async function logoutUser() {
   try {
+    clearAllChapterDrafts();
     await signOut(auth);
   } catch (error) {
     console.error("Logout failed:", error);
@@ -270,14 +318,36 @@ export async function updateGameSystem(systemId, updates) {
 
 export async function deleteGameSystem(systemId) {
   const uid = appState.user?.uid;
-  if (!uid) return;
+  if (!uid || !systemId) return;
 
   try {
+    const campsRef = collection(db, "users", uid, "systems", systemId, "campaigns");
+    const campsSnap = await getDocs(campsRef);
+    for (const campDoc of campsSnap.docs) {
+      const entitiesRef = collection(
+        db,
+        "users",
+        uid,
+        "systems",
+        systemId,
+        "campaigns",
+        campDoc.id,
+        "entities"
+      );
+      await deleteAllDocsInCollection(entitiesRef);
+      clearCampaignDrafts(campDoc.id);
+    }
+    await deleteAllDocsInCollection(campsRef);
     await deleteDoc(doc(db, "users", uid, "systems", systemId));
+
     const updated = appState.systems.filter((s) => s.id !== systemId);
+    const deletingActive = appState.activeSystem?.id === systemId;
     setState({
       systems: updated,
-      activeSystem: appState.activeSystem?.id === systemId ? null : appState.activeSystem
+      activeSystem: deletingActive ? null : appState.activeSystem,
+      campaigns: deletingActive ? [] : appState.campaigns,
+      activeCampaign: deletingActive ? null : appState.activeCampaign,
+      entities: deletingActive ? [] : appState.entities
     });
   } catch (error) {
     console.error("Error deleting system:", error);
@@ -359,16 +429,32 @@ export async function createCampaign({ title, summary = "", status = "Active" })
 export async function deleteCampaign(campaignId) {
   const uid = appState.user?.uid;
   const systemId = appState.activeSystem?.id;
-  if (!uid || !systemId) return;
+  if (!uid || !systemId || !campaignId) return;
 
   try {
+    const entitiesRef = collection(
+      db,
+      "users",
+      uid,
+      "systems",
+      systemId,
+      "campaigns",
+      campaignId,
+      "entities"
+    );
+    await deleteAllDocsInCollection(entitiesRef);
     await deleteDoc(doc(db, "users", uid, "systems", systemId, "campaigns", campaignId));
+    clearCampaignDrafts(campaignId);
+
+    const deletingActive = appState.activeCampaign?.id === campaignId;
     setState({
       campaigns: appState.campaigns.filter((c) => c.id !== campaignId),
-      activeCampaign: appState.activeCampaign?.id === campaignId ? null : appState.activeCampaign
+      activeCampaign: deletingActive ? null : appState.activeCampaign,
+      entities: deletingActive ? [] : appState.entities
     });
   } catch (error) {
     console.error("Error deleting campaign:", error);
+    setLoading(false, "Failed to delete campaign.");
   }
 }
 
@@ -452,6 +538,8 @@ export async function createEntity({ type = "Session", title, content = "", tags
     const docRef = await addDoc(entitiesRef, newEntity);
     const created = { id: docRef.id, ...newEntity };
 
+    clearChapterDraft(campaignId, type);
+
     setState({
       entities: [created, ...appState.entities],
       activeEntity: created
@@ -490,6 +578,12 @@ export async function updateEntity(entityId, updates) {
 
     await updateDoc(entityRef, payload);
 
+    const targetEntity = appState.entities.find((ent) => ent.id === entityId);
+    const resolvedType = updates.type || targetEntity?.type;
+    if (resolvedType) {
+      clearChapterDraft(campaignId, resolvedType);
+    }
+
     const updatedList = appState.entities.map((ent) =>
       ent.id === entityId ? { ...ent, ...updates } : ent
     );
@@ -515,9 +609,13 @@ export async function deleteEntity(entityId) {
   if (!uid || !systemId || !campaignId) return;
 
   try {
+    const targetEntity = appState.entities.find((e) => e.id === entityId);
     await deleteDoc(
       doc(db, "users", uid, "systems", systemId, "campaigns", campaignId, "entities", entityId)
     );
+    if (targetEntity?.type) {
+      clearChapterDraft(campaignId, targetEntity.type);
+    }
     const remaining = appState.entities.filter((e) => e.id !== entityId);
     setState({
       entities: remaining,
