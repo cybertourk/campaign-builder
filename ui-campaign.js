@@ -910,10 +910,8 @@ export function renderCampaignWorkspace(container, state) {
       ? "Ready ✓"
       : "Not Started";
 
-  const isWideWorkspaceSection =
-    currentSecId === "interactive-atlas" || currentChapter.id === "initiative-tracker";
   const mainPaneLayoutClass = desktopSidebarCollapsed
-    ? `lg:col-span-12 ${isWideWorkspaceSection ? "max-w-[1440px]" : "max-w-[1040px]"} w-full mx-auto`
+    ? "lg:col-span-12 w-full"
     : "lg:col-span-9 xl:col-span-9";
 
   // ==========================================================================
