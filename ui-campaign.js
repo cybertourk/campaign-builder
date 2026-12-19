@@ -1294,28 +1294,6 @@ export function renderCampaignWorkspace(container, state) {
           saveNoteHandler();
         }
       });
-
-      stepperBar.querySelectorAll(".workspace-step-pill").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const targetSec = btn.getAttribute("data-step-sec-id");
-          if (targetSec && targetSec !== currentSecId) {
-            jumpToChapterSection(currentChapter.id, targetSec);
-          }
-        });
-      });
-
-      stepperBar.querySelector("#workspace-next-step-btn")?.addEventListener("click", () => {
-        if (nextStepObj) {
-          jumpToChapterSection(currentChapter.id, nextStepObj.id);
-        }
-      });
-
-      stepperBar.querySelector("#workspace-next-chapter-btn")?.addEventListener("click", () => {
-        if (nextChapterObj) {
-          const firstNextSec = nextChapterObj.sections?.[0]?.id || null;
-          jumpToChapterSection(nextChapterObj.id, firstNextSec);
-        }
-      });
     }
   }
 

@@ -161,8 +161,16 @@ function ensureThemeCascadeGuards() {
     `;
   }
 
-  document.head.appendChild(parchmentStyleEl);
-  document.head.appendChild(simpleStyleEl);
+  const head = document.head;
+  if (
+    parchmentStyleEl.parentNode !== head ||
+    simpleStyleEl.parentNode !== head ||
+    head.lastElementChild !== simpleStyleEl ||
+    simpleStyleEl.previousElementSibling !== parchmentStyleEl
+  ) {
+    head.appendChild(parchmentStyleEl);
+    head.appendChild(simpleStyleEl);
+  }
 }
 
 /**
