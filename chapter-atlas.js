@@ -351,11 +351,15 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
 
   const wrapperClass = isFullScreen
     ? "fixed inset-0 z-[70] bg-slate-950 flex flex-col pt-16 sm:pt-20 p-2.5 sm:p-3 h-[100dvh] w-screen"
-    : "flex flex-col flex-1 min-h-[380px] sm:min-h-[560px] space-y-3";
+    : "flex flex-col flex-1 space-y-3";
+
+  const stageClass = isFullScreen
+    ? "relative flex-1 w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner"
+    : "relative w-full rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner";
 
   const stageStyle = isFullScreen
-    ? "flex: 1 1 0%; min-height: 0;"
-    : "height: clamp(380px, 60dvh, 620px); min-height: 360px;";
+    ? "min-height: 0;"
+    : "height: clamp(420px, 64dvh, 660px); min-height: 380px;";
 
   paneContainer.innerHTML = `
     <div id="atlas-root-wrapper" class="${wrapperClass}">
@@ -408,8 +412,8 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
       </div>
 
       <!-- Map Canvas Stage -->
-      <div class="relative flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-950 shadow-inner" style="${stageStyle}">
-        <div id="atlas-map-canvas" class="w-full h-full bg-slate-950" style="min-height: 360px;"></div>
+      <div class="${stageClass}" style="${stageStyle}">
+        <div id="atlas-map-canvas" class="absolute inset-0 w-full h-full bg-slate-950"></div>
 
         <!-- Floating Tool Pill (Pan / Pin / Route / Sticker) -->
         <div id="atlas-mode-toolbar" class="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
@@ -563,8 +567,10 @@ function initLeafletMap(paneContainer, state, atlasData, activeMap) {
 
   mapInstance = L.map(container, {
     crs: L.CRS.Simple,
-    minZoom: -3,
+    minZoom: -4,
     maxZoom: 2,
+    zoomSnap: 0.25,
+    zoomDelta: 0.5,
     zoomControl: false,
     attributionControl: false,
     center: [0, 0],
@@ -601,8 +607,7 @@ function initLeafletMap(paneContainer, state, atlasData, activeMap) {
       if (savedMapCenter && savedMapZoom !== null) {
         mapInstance.setView(savedMapCenter, savedMapZoom, { animate: false });
       } else {
-        const targetZoom = mapInstance.getBoundsZoom(bounds);
-        mapInstance.setView([h / 2, w / 2], targetZoom, { animate: false });
+        mapInstance.fitBounds(bounds, { padding: [20, 20], animate: false });
       }
       updateScales();
       if (isFinal) {
