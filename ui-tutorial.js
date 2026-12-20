@@ -77,6 +77,7 @@ function dismissCalloutKey(key) {
 
 function getCalloutDefinitionsForView(state) {
   const isReaderOpen = Boolean(document.getElementById("campaign-tome-printable"));
+  const isAtlasOpen = Boolean(document.getElementById("atlas-root-wrapper"));
 
   if (state.currentView === "workspace" && state.activeCampaign && isReaderOpen) {
     return [
@@ -87,53 +88,177 @@ function getCalloutDefinitionsForView(state) {
         text: "Click here anytime to switch back to the interactive chapter editor."
       },
       {
+        key: "reader-media",
+        selector: "#reader-toggle-media",
+        title: "Include Maps & Portraits",
+        text: "Toggle whether character portraits, battle maps, and Interactive Atlas map snapshots appear in your Read-Only Tome and exported PDF."
+      },
+      {
         key: "reader-pdf",
         selector: "#export-campaign-pdf-btn",
         title: "Direct PDF Export",
-        text: "Compiles all populated chapters into a clean multi-page PDF book and downloads it straight to your device."
+        text: "Compiles all populated chapters—including Interactive Atlas maps, pins, and routes—into a clean multi-page PDF and downloads it to your device."
       },
       {
         key: "reader-toc",
         selector: ".reader-toc",
         title: "Interactive Table of Contents",
-        text: "Jump directly to any populated chapter—and click any highlighted Codex term in the text to open its dossier."
+        text: "Jump directly to any populated chapter—and click any highlighted Codex term in the text to open its full dossier."
       }
     ];
   }
 
   if (state.currentView === "workspace" && state.activeCampaign) {
-    return [
+    const workspaceCallouts = [
       {
         key: "ws-gm-tools",
         selector: "#gm-tools-toggle-btn",
         title: "GM Tools & ★ Notifications",
-        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), Campaign Codex, and Read Tome / PDF Export. The ★ counter tracks open bookmarks, incomplete Session 1 goals, and flagged sections."
+        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), Campaign Codex, and Read Tome / PDF Export. The ★ badge tracks open items."
+      },
+      {
+        key: "ws-sidebar-toggle-desktop",
+        selector: "#toggle-desktop-sidebar-btn",
+        title: "Hide / Show Chapters Sidebar",
+        text: "Collapse the left chapters panel whenever you want the main chapter workbook to expand across the full screen width."
+      },
+      {
+        key: "ws-sidebar-toggle-mobile",
+        selector: "#toggle-mobile-chapters-btn",
+        title: "Chapters Drawer Menu",
+        text: "Tap to open the slide-over 4-Phase Campaign Tome drawer and jump to any of the 12 chapters on phones or tablets."
       },
       {
         key: "ws-chapters",
         selector: "#campaign-chapters-nav",
-        title: "Campaign Chapters Navigation",
-        text: "Switch seamlessly between all 12 campaign chapters—or click Hide Chapters in the breadcrumb bar whenever you want a focused writing view."
+        title: "4-Phase Campaign Tome Sidebar",
+        text: "Navigate across all 12 campaign chapters organized from big-picture story to at-the-table tools. Active sections show counts and readiness checkmarks."
+      },
+      {
+        key: "ws-mobile-sections",
+        selector: "#mobile-section-pills",
+        title: "Quick Section Switcher",
+        text: "Swipe and tap to jump between sections inside the current chapter without opening the Chapters menu."
       },
       {
         key: "ws-stepper-override",
         selector: "#dm-section-status-toggle",
         title: "DM Section Status & Reminder Note",
-        text: "Click to manually override this section's readiness status (Auto / ✓ Ready / ! Incomplete) and leave yourself a reminder note."
+        text: "Click to manually override this section's readiness status (Auto / ✓ Ready / ! Incomplete) and leave yourself a private reminder note."
       },
       {
         key: "ws-user-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Open User Settings to switch between Stone, Parchment, and Simple UI, change Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
+        text: "Switch between Stone, Parchment, and Simple UI, pick your Campaign Muse persona, adjust table text size, download or restore a JSON vault backup, or sign out."
       },
       {
-        key: "ws-main-sheet",
-        selector: "#chapter-main-pane > div:first-child",
-        title: "Active Chapter Workbook & Save",
-        text: "Fill out the active section below and click Save here in the top-right corner to sync your work to the cloud."
+        key: "ws-prompt-banner",
+        selector: "#workspace-prompt-banner-slot > div",
+        title: "Campaign Muse Guided Prompt",
+        text: "Suggests your next quick worldbuilding question and auto-saves answers straight into the matching chapter. You can hide this banner anytime in User Settings."
       }
     ];
+
+    if (isAtlasOpen) {
+      workspaceCallouts.push(
+        {
+          key: "atlas-maps",
+          selector: "#atlas-map-switcher-group",
+          title: "Multi-Map Switcher & Sub-Maps",
+          text: "Switch between your overland world map and regional, city, or dungeon sub-maps—or click + New Map to add another map image URL."
+        },
+        {
+          key: "atlas-tools",
+          selector: "#atlas-mode-toolbar",
+          title: "Map Tools: Pan, Pin, Route & Sticker",
+          text: "Pan: drag to move (pinch/scroll to zoom) and click pins to open their Codex Dossier. Pin: drop Codex-linked markers. Route: plot paths & measure travel ETA. Sticker: place & drag custom map icons."
+        },
+        {
+          key: "atlas-routes-layer",
+          selector: "#atlas-toggle-layers-btn",
+          title: "Saved Routes Layer",
+          text: "Toggle saved travel routes on or off for this map and review each route's measured distance and estimated travel time."
+        },
+        {
+          key: "atlas-settings",
+          selector: "#atlas-toggle-settings-btn",
+          title: "Map Image, Scale & Grid Settings",
+          text: "Change the map image URL, calibrate pixel-to-distance scale (e.g., 50 px = 10 Miles), customize distance units, or toggle the coordinate grid overlay."
+        },
+        {
+          key: "atlas-fullscreen",
+          selector: "#atlas-fullscreen-btn",
+          title: "Full-Screen Atlas View",
+          text: "Expand the Interactive Atlas to fill your entire screen for tabletop play. Press Esc or click again to exit."
+        },
+        {
+          key: "atlas-drawing-hud",
+          selector: "#atlas-drawing-hud",
+          title: "Live Route Drawing & Travel ETA",
+          text: "Click or tap points along the map to measure distance live. Mark intermediate camp stops, undo points, or click Finish & Save Route to calculate travel time by mode, pace, and terrain."
+        }
+      );
+    } else {
+      workspaceCallouts.push(
+        {
+          key: "ws-main-sheet",
+          selector: "#chapter-main-pane > div:first-child",
+          title: "Active Chapter Workbook & Cloud Save",
+          text: "Edit fields directly below—unsaved drafts are preserved if you switch sections, and clicking Save syncs everything to the cloud. Focus any text box to drop a Bookmark, or highlight text to link it to your Codex."
+        },
+        {
+          key: "ws-frame-templates",
+          selector: "#toggle-frame-templates-btn",
+          title: "Daggerheart Campaign Frame Templates",
+          text: "Load any of the 6 official Chapter 5 Campaign Frame scaffolds (like The Witherwild or Age of Umbra) as a starting point, or reset to a blank custom frame."
+        },
+        {
+          key: "ws-frame-clocks",
+          selector: "#add-frame-clock-btn",
+          title: "Campaign Countdown Clocks",
+          text: "Create segmented countdown clocks to track looming dangers or story timers—any clocks you add also appear live on your Spotlight Board during play."
+        },
+        {
+          key: "ws-dh-fear",
+          selector: "#dh-fear-pool-panel",
+          title: "Daggerheart GM Fear Pool (0–12)",
+          text: "Click skulls or the +/- buttons to track Fear tokens live at the table when players roll with Fear or when you spotlight Adversaries."
+        },
+        {
+          key: "ws-dh-bp",
+          selector: "#dh-bp-budget-panel",
+          title: "Battle Points Encounter Budget",
+          text: "Automatically calculates your Daggerheart Battle Points budget from party size and tracks BP spent across Adversaries in the scene."
+        },
+        {
+          key: "ws-d20-importer",
+          selector: "#toggle-5e-importer-btn",
+          title: "Roster Importer & Difficulty Meter",
+          text: "Pull saved party heroes and monster statblocks directly into combat with one click while auto-calculating encounter CR/XP difficulty."
+        },
+        {
+          key: "ws-sheet-subtabs",
+          selector: "#chapter-main-pane .rpg-subtab-bar",
+          title: "Sheet Section Filter Tabs",
+          text: "View the entire sheet at once or focus on just Stats, Identity & Gear, Spells, or Story—especially handy on smaller screens."
+        },
+        {
+          key: "ws-one-by-one-add",
+          selector: "#add-faction-btn, #add-deity-btn, #add-npc-btn, #add-kingdom-btn, #add-town-btn, #add-market-btn, #add-adventure-btn",
+          title: "Build One Entry at a Time",
+          text: "Fill out the active card below and click here whenever you want to add another entry. Every named entry you save automatically links into your Campaign Codex."
+        },
+        {
+          key: "ws-footer-nav",
+          selector: ".rpg-section-footer-nav",
+          title: "Previous & Next Step Navigation",
+          text: "Step smoothly forward or backward through your Campaign Tome sections from the bottom of each page."
+        }
+      );
+    }
+
+    return workspaceCallouts;
   }
 
   if (state.currentView === "campaigns" && state.activeSystem) {
@@ -142,19 +267,19 @@ function getCalloutDefinitionsForView(state) {
         key: "camp-new",
         selector: "#open-new-campaign-modal",
         title: "Create a Campaign",
-        text: "Start a new campaign or chronicle inside this Game System with its own world, cast, quests, and session logs."
+        text: "Start a new campaign or chronicle inside this Game System with its own world, cast, quests, Interactive Atlas, and session logs."
       },
       {
         key: "camp-card",
         selector: ".campaign-card",
         title: "Open Campaign Tome",
-        text: "Click any campaign card to enter its Campaign Planner workspace."
+        text: "Click any campaign card to enter its 4-Phase Campaign Planner workspace."
       },
       {
         key: "camp-settings",
         selector: "#open-user-settings-btn",
         title: "User Settings & GM Profile",
-        text: "Customize your Campaign Muse guide personality, switch between Stone, Parchment, and Simple UI, edit your GM name, or sign out."
+        text: "Customize your Campaign Muse guide personality, switch between Stone, Parchment, and Simple UI, export/restore a JSON backup, edit your GM name, or sign out."
       }
     ];
   }
@@ -164,7 +289,7 @@ function getCalloutDefinitionsForView(state) {
       key: "sys-new",
       selector: "#open-new-system-modal",
       title: "Create a Game System",
-      text: "Create a ruleset folder (such as D&D 5e, Pathfinder 1e, Daggerheart, or System-Agnostic) to organize your campaigns."
+      text: "Create a ruleset folder (D&D 5e, Pathfinder 1e, Daggerheart, or System-Agnostic) to organize your campaigns with tailored sheets and trackers."
     },
     {
       key: "sys-card",
@@ -176,7 +301,7 @@ function getCalloutDefinitionsForView(state) {
       key: "sys-settings",
       selector: "#open-user-settings-btn",
       title: "User Settings & GM Profile",
-      text: "Open User Settings to switch between Stone, Parchment, and Simple UI, customize your Campaign Muse personality, download or restore a JSON backup, or sign out."
+      text: "Open User Settings to switch between Stone, Parchment, and Simple UI, customize your Campaign Muse personality, adjust table text size, download or restore a JSON backup, or sign out."
     }
   ];
 }
@@ -281,7 +406,7 @@ function renderOpenPopupsAndBeacons(state) {
 
   const layer = document.createElement("div");
   layer.id = "realmforge-info-tutorial-layer";
-  layer.className = "fixed inset-0 z-40 pointer-events-none";
+  layer.className = "fixed inset-0 z-[450] pointer-events-none";
   document.body.appendChild(layer);
 
   activeTargets.forEach(({ def, rect, isSelected }) => {
@@ -403,7 +528,7 @@ function renderOpenPopupsAndBeacons(state) {
   const bar = document.createElement("div");
   bar.id = "realmforge-info-tutorial-bar";
   bar.className =
-    "fixed bottom-3 left-1/2 -translate-x-1/2 z-50 rpg-panel rounded-full px-4 py-2 flex items-center gap-3 shadow-2xl text-xs max-w-[95vw]";
+    "fixed bottom-3 left-1/2 -translate-x-1/2 z-[460] rpg-panel rounded-full px-4 py-2 flex items-center gap-3 shadow-2xl text-xs max-w-[95vw]";
   bar.innerHTML = `
     <span class="flex items-center gap-1.5 font-semibold text-amber-200 truncate">
       <span class="rpg-info-letter-badge is-mini" aria-hidden="true">i</span>

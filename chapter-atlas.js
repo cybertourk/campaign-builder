@@ -9,6 +9,7 @@ import { createEntity, updateEntity } from "./firebase-manager.js";
 import { buildCodexRegistry, openCodexDossierModal } from "./codex-linker.js";
 import { applyThemeToImages } from "./theme-manager.js";
 import { isDnd5e, isPf1e, isDaggerheart } from "./system-rulesets.js";
+import { syncTutorialOverlays } from "./ui-tutorial.js";
 
 // ============================================================================
 // 1. MODULE STATE & HELPERS
@@ -373,20 +374,22 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
         </div>
 
         <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
-          <select id="atlas-map-selector"
-            class="max-w-[160px] sm:max-w-none px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-semibold text-amber-200 focus:outline-none focus:border-amber-400">
-            ${atlasData.maps
-              .map(
-                (m) =>
-                  `<option value="${escapeHtml(m.id)}" ${m.id === currentMapId ? "selected" : ""}>${escapeHtml(m.name)}</option>`
-              )
-              .join("")}
-          </select>
+          <div id="atlas-map-switcher-group" class="inline-flex items-center gap-1.5">
+            <select id="atlas-map-selector"
+              class="max-w-[160px] sm:max-w-none px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-semibold text-amber-200 focus:outline-none focus:border-amber-400">
+              ${atlasData.maps
+                .map(
+                  (m) =>
+                    `<option value="${escapeHtml(m.id)}" ${m.id === currentMapId ? "selected" : ""}>${escapeHtml(m.name)}</option>`
+                )
+                .join("")}
+            </select>
 
-          <button type="button" id="atlas-new-map-btn" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1" title="Add Sub-Map">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">New Map</span>
-          </button>
+            <button type="button" id="atlas-new-map-btn" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1" title="Add Sub-Map">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">New Map</span>
+            </button>
+          </div>
 
           <button type="button" id="atlas-toggle-layers-btn" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1" title="Toggle Routes Layer">
             <i data-lucide="layers" class="w-3.5 h-3.5"></i>
@@ -409,7 +412,7 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
         <div id="atlas-map-canvas" class="w-full h-full bg-slate-950" style="min-height: 360px;"></div>
 
         <!-- Floating Tool Pill (Pan / Pin / Route / Sticker) -->
-        <div class="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
+        <div id="atlas-mode-toolbar" class="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-[400] flex items-center gap-1 p-1 rounded-full bg-slate-950/90 border border-amber-500/40 shadow-2xl backdrop-blur-sm">
           <button type="button" data-atlas-mode="pan"
             class="atlas-mode-btn px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition">
             <i data-lucide="hand" class="w-3.5 h-3.5"></i>
@@ -935,6 +938,7 @@ function setModeButtonsUI(paneContainer, mode) {
   }
 
   updateCursor();
+  syncTutorialOverlays();
 }
 
 function renderRouteCheckboxes(paneContainer, state, atlasData) {

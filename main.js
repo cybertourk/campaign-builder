@@ -205,6 +205,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
         if (window.lucide && mainContainer.querySelector("[data-lucide]")) {
           window.lucide.createIcons();
         }
+        syncTutorialOverlays(appState);
       } finally {
         formObserver.observe(mainContainer, { childList: true, subtree: true });
       }

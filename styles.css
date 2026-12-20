@@ -1651,7 +1651,7 @@ border: 2px solid #fef3c7;
 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
 cursor: pointer;
 transition: transform 0.15s ease, background-color 0.15s ease;
-z-index: 44;
+z-index: 454;
 }
 
 .rpg-info-beacon-pin:hover,
@@ -1694,7 +1694,7 @@ border: 1.5px solid rgba(251, 191, 36, 0.82);
 box-shadow: 0 14px 32px rgba(0, 0, 0, 0.74), 0 0 0 1px rgba(251, 191, 36, 0.22);
 color: #f8fafc;
 animation: rpgCalloutPopIn 0.16s ease-out;
-z-index: 48;
+z-index: 458;
 }
 
 .rpg-info-callout-arrow {
