@@ -1074,6 +1074,58 @@ html[data-theme="parchment"] #atlas-mode-toolbar .atlas-mode-btn.bg-amber-500\/3
 color: #ffffff !important;
 }
 
+/* Relationship Web Stage Canvas & Mermaid Node Highlights */
+#web-stage-canvas {
+background-color: #0b1120;
+background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1px, transparent 1px);
+background-size: 20px 20px;
+}
+
+html[data-theme="parchment"] #web-stage-canvas {
+background-color: #fdfbf6 !important;
+background-image: radial-gradient(rgba(161, 117, 69, 0.34) 1px, transparent 1px) !important;
+background-size: 20px 20px !important;
+border-color: rgba(133, 88, 46, 0.5) !important;
+}
+
+html[data-theme="simple"] #web-stage-canvas {
+background-color: #09090b !important;
+background-image: radial-gradient(rgba(212, 175, 55, 0.14) 1px, transparent 1px) !important;
+background-size: 22px 22px !important;
+}
+
+html[data-theme="parchment"] #web-legend-card,
+html[data-theme="parchment"] #web-zoom-controls button {
+background-color: rgba(252, 245, 228, 0.96) !important;
+border-color: rgba(133, 88, 46, 0.55) !important;
+color: #2b180a !important;
+}
+
+html[data-theme="parchment"] #web-zoom-controls button:hover {
+border-color: #8b261d !important;
+color: #7c2218 !important;
+}
+
+#web-mermaid-container g.node {
+transition: filter 0.15s ease;
+}
+
+#web-mermaid-container g.node:hover {
+filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.5));
+}
+
+html[data-theme="parchment"] #web-mermaid-container g.node:hover {
+filter: drop-shadow(0 2px 6px rgba(139, 38, 29, 0.38));
+}
+
+#web-mermaid-container g.node.rf-web-node-focused {
+filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.95));
+}
+
+html[data-theme="parchment"] #web-mermaid-container g.node.rf-web-node-focused {
+filter: drop-shadow(0 0 10px rgba(139, 38, 29, 0.85));
+}
+
 /* 12. Custom Scrollbars & Modal Inner Scroll Body
 ---------------------------------------------------------------------------- */
 .rpg-modal-body {

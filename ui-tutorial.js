@@ -78,6 +78,7 @@ function dismissCalloutKey(key) {
 function getCalloutDefinitionsForView(state) {
   const isReaderOpen = Boolean(document.getElementById("campaign-tome-printable"));
   const isAtlasOpen = Boolean(document.getElementById("atlas-root-wrapper"));
+  const isWebOpen = Boolean(document.getElementById("web-root-wrapper"));
 
   if (state.currentView === "workspace" && state.activeCampaign && isReaderOpen) {
     return [
@@ -197,6 +198,45 @@ function getCalloutDefinitionsForView(state) {
           selector: "#atlas-drawing-hud",
           title: "Live Route Drawing & Travel ETA",
           text: "Click or tap points along the map to measure distance live. Mark intermediate camp stops, undo points, or click Finish & Save Route to calculate travel time by mode, pace, and terrain."
+        }
+      );
+    } else if (isWebOpen) {
+      workspaceCallouts.push(
+        {
+          key: "web-switcher",
+          selector: "#web-switcher-group",
+          title: "Multiple Relationship Webs",
+          text: "Create separate webs for different arcs, courts, or regions—switch between them, rename, or delete a web without touching your underlying Codex entries."
+        },
+        {
+          key: "web-tools",
+          selector: "#web-toggle-tools-btn",
+          title: "Web Tools: Entities, Groups & Ties",
+          text: "Open Web Tools to search & add entities from your Codex (or quick-create new ones), group members inside Factions, Locations, or Deities, and forge Ally, Enemy, Affiliated, Debt, or Family links."
+        },
+        {
+          key: "web-direction",
+          selector: "#web-direction-btn",
+          title: "Layout Flow Direction",
+          text: "Toggle the graph between Top → Down hierarchy view and Left → Right timeline/flow view."
+        },
+        {
+          key: "web-sync",
+          selector: "#web-sync-btn",
+          title: "Sync with Campaign Codex",
+          text: "Re-syncs nodes if you renamed or reordered entries in your chapters and removes any deleted orphans cleanly."
+        },
+        {
+          key: "web-stage",
+          selector: "#web-stage-canvas",
+          title: "Interactive Relationship Canvas",
+          text: "Click any node to open its Codex Dossier, click +/- on a Faction or Location to expand or collapse its members, drag to pan, and use +/- or Ctrl+Scroll to zoom."
+        },
+        {
+          key: "web-fullscreen",
+          selector: "#web-fullscreen-btn",
+          title: "Full-Screen Web View",
+          text: "Expand the Relationship Web across your whole screen when navigating sprawling faction intrigue. Press Esc or click again to exit."
         }
       );
     } else {

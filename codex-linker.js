@@ -161,6 +161,9 @@ let codexAtlasHandlers = {
   onViewOnAtlas: null,
   onSwitchAtlasMap: null
 };
+let codexWebHandlers = {
+  onViewOnWeb: null
+};
 let lastCapturedSelection = "";
 let lastCapturedField = null;
 let codexListenersWired = false;
@@ -186,6 +189,16 @@ export function setCodexAtlasHandlers({ onViewOnAtlas = null, onSwitchAtlasMap =
   codexAtlasHandlers = {
     onViewOnAtlas: typeof onViewOnAtlas === "function" ? onViewOnAtlas : null,
     onSwitchAtlasMap: typeof onSwitchAtlasMap === "function" ? onSwitchAtlasMap : null
+  };
+}
+
+/**
+ * Registers Relationship Web jump handler from ui-campaign.js so Codex Dossiers
+ * can jump straight to "View on Web" for any linked node.
+ */
+export function setCodexWebHandlers({ onViewOnWeb = null } = {}) {
+  codexWebHandlers = {
+    onViewOnWeb: typeof onViewOnWeb === "function" ? onViewOnWeb : null
   };
 }
 
@@ -1727,6 +1740,47 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
   const linkedRoute = atlasRoutes.find((r) => r.codexId && r.codexId === resolvedEntry.id);
   const hasAtlasAnchor = Boolean(linkedPin || linkedRoute);
 
+  // Check Relationship Web appearances & direct connections
+  const websDoc = appState.entities.find((e) => e.type === "relationship-webs")?.systemData || {};
+  const allWebs = Array.isArray(websDoc.webs) ? websDoc.webs : [];
+  const fullRegistry = buildCodexRegistry(appState.entities);
+  const entryNorm = String(resolvedEntry.name || "").trim().toLowerCase();
+  const webAppearances = [];
+  allWebs.forEach((w) => {
+    const wNodes = Array.isArray(w.nodes) ? w.nodes : [];
+    const matched = wNodes.find(
+      (n) => n.id === resolvedEntry.id || (n.name && String(n.name).trim().toLowerCase() === entryNorm)
+    );
+    if (!matched) return;
+    const nodeNameById = new Map();
+    wNodes.forEach((n) => {
+      const regHit =
+        fullRegistry.find((r) => r.id === n.id) ||
+        (n.name ? fullRegistry.find((r) => r.normName === String(n.name).trim().toLowerCase()) : null);
+      nodeNameById.set(n.id, { name: regHit?.name || n.name || "Unknown", entry: regHit || null });
+    });
+    const rels = (w.connections || [])
+      .filter((c) => c.source === matched.id || c.target === matched.id)
+      .map((c) => {
+        const otherId = c.source === matched.id ? c.target : c.source;
+        const other = nodeNameById.get(otherId) || { name: "Unknown", entry: null };
+        return {
+          direction: c.source === matched.id ? "→" : "←",
+          otherName: other.name,
+          otherEntry: other.entry,
+          type: c.type || "ally",
+          label: c.label || ""
+        };
+      });
+    webAppearances.push({
+      webId: w.id,
+      webName: w.name || "Untitled Web",
+      nodeId: matched.id,
+      relationships: rels
+    });
+  });
+  const primaryWebAppearance = webAppearances[0] || null;
+
   const aliases = Array.isArray(resolvedEntry.aliases) ? resolvedEntry.aliases : [];
   let isEditingAliases = false;
 
@@ -1794,7 +1848,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           }
 
           ${
-            linkedSubMap || hasAtlasAnchor
+            linkedSubMap || hasAtlasAnchor || primaryWebAppearance
               ? `<div class="flex flex-wrap items-center gap-2">
                   ${
                     linkedSubMap
@@ -1811,6 +1865,15 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                           class="${linkedSubMap ? "" : "flex-1"} py-2.5 px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-100 text-xs font-bold flex items-center justify-center gap-2 transition">
                           <i data-lucide="map-pin" class="w-4 h-4 text-amber-300 shrink-0"></i>
                           <span>View on Atlas</span>
+                        </button>`
+                      : ""
+                  }
+                  ${
+                    primaryWebAppearance
+                      ? `<button type="button" id="codex-view-on-web-btn"
+                          class="${linkedSubMap || hasAtlasAnchor ? "" : "flex-1"} py-2.5 px-3.5 rounded-xl bg-indigo-900/65 hover:bg-indigo-800/75 border border-indigo-400/50 text-indigo-100 text-xs font-bold flex items-center justify-center gap-2 transition">
+                          <i data-lucide="network" class="w-4 h-4 text-indigo-300 shrink-0"></i>
+                          <span>View on Web${webAppearances.length > 1 ? ` (${webAppearances.length})` : ""}</span>
                         </button>`
                       : ""
                   }
@@ -1892,6 +1955,70 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           }
 
           <!-- Cross-App Backlinks ("Mentioned In") -->
+          ${
+            webAppearances.length > 0
+              ? `<div class="bg-slate-950/65 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                      <i data-lucide="network" class="w-3.5 h-3.5"></i>
+                      <span>Relationship Web Ties</span>
+                    </span>
+                  </div>
+                  <div class="space-y-2">
+                    ${webAppearances
+                      .map(
+                        (wa) => `
+                        <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-1.5">
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-amber-200">${escapeHtml(wa.webName)}</span>
+                            <button type="button" data-open-web-id="${escapeHtml(wa.webId)}"
+                              class="codex-web-jump-btn text-[11px] text-amber-300 hover:underline font-semibold shrink-0">
+                              Open Web ↗
+                            </button>
+                          </div>
+                          ${
+                            wa.relationships.length === 0
+                              ? `<p class="text-[11px] text-slate-400 italic">Placed on this web (no direct links yet).</p>`
+                              : `<div class="flex flex-wrap gap-1.5">
+                                  ${wa.relationships
+                                    .map((rel) => {
+                                      const pillTone =
+                                        rel.type === "enemy"
+                                          ? "border-rose-500/45 text-rose-200 bg-rose-950/60"
+                                          : rel.type === "debt"
+                                          ? "border-amber-500/45 text-amber-200 bg-amber-950/60"
+                                          : rel.type === "blood"
+                                          ? "border-purple-500/45 text-purple-200 bg-purple-950/60"
+                                          : rel.type === "affiliated"
+                                          ? "border-slate-600/60 text-slate-200 bg-slate-800/70"
+                                          : "border-emerald-500/45 text-emerald-200 bg-emerald-950/60";
+                                      const partnerHtml = rel.otherEntry
+                                        ? `<button type="button" data-codex-id="${escapeHtml(
+                                            rel.otherEntry.id
+                                          )}" data-codex-name="${escapeHtml(
+                                            rel.otherEntry.name
+                                          )}" class="codex-inline-link underline font-semibold">${escapeHtml(
+                                            rel.otherName
+                                          )}</button>`
+                                        : `<span class="font-semibold">${escapeHtml(rel.otherName)}</span>`;
+                                      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${pillTone}">
+                                        <span>${rel.direction}</span>
+                                        ${partnerHtml}
+                                        <span class="opacity-80">(${escapeHtml(rel.label || rel.type)})</span>
+                                      </span>`;
+                                    })
+                                    .join("")}
+                                </div>`
+                          }
+                        </div>
+                      `
+                      )
+                      .join("")}
+                  </div>
+                </div>`
+              : ""
+          }
+
           <div class="bg-slate-950/65 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
@@ -1988,6 +2115,28 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       } else if (codexNavCallback) {
         codexNavCallback("campaign-setting", "interactive-atlas");
       }
+    });
+
+    const jumpToWeb = (targetWebId) => {
+      closeModal();
+      if (codexWebHandlers.onViewOnWeb) {
+        codexWebHandlers.onViewOnWeb({
+          webId: targetWebId || primaryWebAppearance?.webId || null,
+          codexId: resolvedEntry.id
+        });
+      } else if (codexNavCallback) {
+        codexNavCallback("faction", "relationship-web");
+      }
+    };
+
+    modal.querySelector("#codex-view-on-web-btn")?.addEventListener("click", () => {
+      jumpToWeb(primaryWebAppearance?.webId || null);
+    });
+
+    modal.querySelectorAll(".codex-web-jump-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        jumpToWeb(btn.getAttribute("data-open-web-id"));
+      });
     });
 
     modal.querySelector("#codex-dossier-edit-aliases-btn")?.addEventListener("click", () => {

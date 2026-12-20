@@ -29,6 +29,11 @@ import { renderSessionLogChapter, SESSION_LOG_TABS } from "./chapter-session-log
 import { renderInitiativeChapter, INITIATIVE_TABS } from "./chapter-initiative.js";
 import { renderTravelChapter, TRAVEL_TABS } from "./chapter-travel.js";
 import { renderFactionsChapter, FACTIONS_TABS } from "./chapter-factions.js";
+import {
+  renderRelationshipWebChapter,
+  setPendingWebTarget,
+  getWebsData
+} from "./chapter-webs.js";
 import { renderNpcChapter, NPC_TABS } from "./chapter-npc.js";
 import {
   renderWorkspacePromptBanner,
@@ -40,6 +45,7 @@ import {
   openCodexDirectoryModal,
   setCodexNavigationHandler,
   setCodexAtlasHandlers,
+  setCodexWebHandlers,
   buildCodexRegistry
 } from "./codex-linker.js";
 import {
@@ -105,7 +111,11 @@ function getResolvedChapters(state) {
       dockIcon: "shield",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/shield-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/338-protective-ward.png",
-      sections: FACTIONS_TABS
+      sections: [
+        ...FACTIONS_TABS.slice(0, 2),
+        { id: "relationship-web", label: "Relationship Web", icon: "network" },
+        ...FACTIONS_TABS.slice(2)
+      ]
     },
     {
       id: "enemies",
@@ -224,6 +234,7 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 
   const settingDoc = getData("campaign-setting");
   const atlasDoc = getData("interactive-atlas");
+  const websDoc = getData("relationship-webs");
   const plotDoc = getData("plot-adventures");
   const encountersDoc = getData("random-encounters");
   const enemiesDoc = getData("enemies");
@@ -263,6 +274,8 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       hasText(factionsDoc.factionsSummaryList) ||
       hasText(factionsDoc.mainQuestInteraction),
     "faction:faction-profiles": (factionsDoc.factions || []).length > 0,
+    "faction:relationship-web":
+      (websDoc.webs || []).some((w) => (w.nodes || []).length > 0 || (w.connections || []).length > 0),
     "faction:misc-notes": hasText(factionsDoc.miscNotes),
 
     "enemies:bbg-hierarchy":
@@ -701,6 +714,17 @@ function renderTopBarWorkspaceControls(
                 </span>
               </button>
 
+              <button type="button" id="open-relationship-web-shortcut-btn"
+                class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="network" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                  <span class="truncate">Relationship Web</span>
+                </span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
+                  ${getWebsData(state).webs.length}
+                </span>
+              </button>
+
               <button type="button" id="open-reader-mode-btn"
                 title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
                 class="rpg-btn-primary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
@@ -766,6 +790,12 @@ function renderTopBarWorkspaceControls(
     openCodexDirectoryModal();
   });
 
+  topActionsSlot.querySelector("#open-relationship-web-shortcut-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
+    jumpToChapterSection("faction", "relationship-web");
+  });
+
   topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
     flushActiveChapterDraft();
     isGmToolsOpen = false;
@@ -816,6 +846,12 @@ export function renderCampaignWorkspace(container, state) {
     onSwitchAtlasMap: (mapId) => {
       setPendingAtlasTarget({ mapId });
       jumpToChapterSection("campaign-setting", "interactive-atlas");
+    }
+  });
+  setCodexWebHandlers({
+    onViewOnWeb: ({ webId = null, codexId = null } = {}) => {
+      setPendingWebTarget({ webId, codexId });
+      jumpToChapterSection("faction", "relationship-web");
     }
   });
 
@@ -1404,10 +1440,14 @@ export function renderCampaignWorkspace(container, state) {
         });
         break;
       case "faction":
-        renderFactionsChapter(mainPane, state, {
-          activeSectionId: activeSec,
-          onNavigateSection: (secId) => jumpToChapterSection("faction", secId)
-        });
+        if (activeSec === "relationship-web") {
+          renderRelationshipWebChapter(mainPane, state);
+        } else {
+          renderFactionsChapter(mainPane, state, {
+            activeSectionId: activeSec,
+            onNavigateSection: (secId) => jumpToChapterSection("faction", secId)
+          });
+        }
         break;
       case "npc":
         renderNpcChapter(mainPane, state, {

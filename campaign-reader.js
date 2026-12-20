@@ -43,6 +43,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
 
   const setting = getData("campaign-setting");
   const atlas = getData("interactive-atlas");
+  const websDoc = getData("relationship-webs");
   const plot = getData("plot-adventures");
   const chars = getData("character-sheets");
   const npc = getData("npc");
@@ -100,6 +101,15 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       phase: "Phase II • Cast & Factions",
       title: "Factions & Rivalries",
       html: renderFactionsSection(factions)
+    });
+  }
+
+  if (hasWebsContent(websDoc)) {
+    sections.push({
+      id: "reader-webs",
+      phase: "Phase II • Cast & Factions",
+      title: "Relationship Webs",
+      html: renderRelationshipWebsSection(websDoc)
     });
   }
 
@@ -671,6 +681,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
 
     const setting = getData("campaign-setting");
     const atlas = getData("interactive-atlas");
+    const websDoc = getData("relationship-webs");
     const plot = getData("plot-adventures");
     const chars = getData("character-sheets");
     const npc = getData("npc");
@@ -690,6 +701,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       Array.isArray(chars.characters) && chars.characters.length > 0,
       hasNpcContent(npc),
       hasFactionContent(factions),
+      hasWebsContent(websDoc),
       hasEnemiesContent(enemies),
       hasSettingContent(setting),
       hasAtlasContent(atlas),
@@ -1026,6 +1038,45 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Enemies", f.enemies);
         pdf.writeField("Characteristics & Symbols", f.characteristics);
         pdf.writeField("Key Members & Roles", f.keyMembersRoles);
+      }
+    }
+
+    if (hasWebsContent(websDoc)) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Relationship Webs");
+      for (const web of websDoc.webs || []) {
+        const wNodes = Array.isArray(web.nodes) ? web.nodes : [];
+        const wConns = Array.isArray(web.connections) ? web.connections : [];
+        if (wNodes.length === 0 && wConns.length === 0) continue;
+        const nameById = new Map(wNodes.map((n) => [n.id, n.name || "Unknown"]));
+        pdf.writeEntryBanner(
+          web.name || "Relationship Web",
+          `${wNodes.length} entity node(s) • ${wConns.length} connection(s)`
+        );
+        if (wNodes.length > 0) {
+          pdf.writeField(
+            "Entities",
+            wNodes
+              .map((n) => {
+                const parentName = n.parent ? nameById.get(n.parent) : "";
+                return parentName ? `${n.name || "Unknown"} (inside ${parentName})` : n.name || "Unknown";
+              })
+              .join(", ")
+          );
+        }
+        if (wConns.length > 0) {
+          pdf.writeField(
+            "Connections",
+            wConns
+              .map((c) => {
+                const s = nameById.get(c.source) || "Unknown";
+                const t = nameById.get(c.target) || "Unknown";
+                const lbl = c.label ? ` "${c.label}"` : "";
+                return `${s} → [${c.type || "ally"}]${lbl} → ${t}`;
+              })
+              .join("\n")
+          );
+        }
       }
     }
 
@@ -1533,6 +1584,15 @@ function hasFactionContent(factions) {
       "mainQuestInteraction"
     ]) ||
     (Array.isArray(factions.factions) && factions.factions.length > 0)
+  );
+}
+
+function hasWebsContent(websDoc) {
+  return (
+    Array.isArray(websDoc?.webs) &&
+    websDoc.webs.some(
+      (w) => (Array.isArray(w.nodes) && w.nodes.length > 0) || (Array.isArray(w.connections) && w.connections.length > 0)
+    )
   );
 }
 
@@ -2279,6 +2339,71 @@ function renderFactionsSection(factions) {
       )
       .join("")}
   `;
+}
+
+function renderRelationshipWebsSection(websDoc) {
+  const webs = (websDoc?.webs || []).filter(
+    (w) => (w.nodes || []).length > 0 || (w.connections || []).length > 0
+  );
+  return webs
+    .map((web) => {
+      const wNodes = Array.isArray(web.nodes) ? web.nodes : [];
+      const wConns = Array.isArray(web.connections) ? web.connections : [];
+      const nameById = new Map(wNodes.map((n) => [n.id, n.name || "Unknown"]));
+      return `
+        <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+            <h3 class="text-base font-bold text-white">${escapeHtml(web.name || "Relationship Web")}</h3>
+            <span class="text-xs text-amber-300">${wNodes.length} entity node(s) • ${wConns.length} connection(s)</span>
+          </div>
+          ${
+            wNodes.length > 0
+              ? `<div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 mb-1.5">Entities &amp; Groups</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${wNodes
+                      .map((n) => {
+                        const parentName = n.parent ? nameById.get(n.parent) : "";
+                        return `<span class="px-2.5 py-1 rounded-full text-xs bg-slate-900/80 border border-slate-700 text-slate-200">${escapeHtml(
+                          n.name || "Unknown"
+                        )}${parentName ? ` <span class="text-amber-300/80">(in ${escapeHtml(parentName)})</span>` : ""}</span>`;
+                      })
+                      .join("")}
+                  </div>
+                </div>`
+              : ""
+          }
+          ${
+            wConns.length > 0
+              ? `<div>
+                  <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300/90 mb-1.5">Connections</div>
+                  <ul class="space-y-1.5 text-xs text-slate-200">
+                    ${wConns
+                      .map((c) => {
+                        const s = nameById.get(c.source) || "Unknown";
+                        const t = nameById.get(c.target) || "Unknown";
+                        const typeLabel = c.type || "ally";
+                        const lbl = c.label ? ` — “${escapeHtml(c.label)}”` : "";
+                        return `<li class="flex items-center gap-1.5 flex-wrap">
+                          <span class="font-semibold text-amber-100">${escapeHtml(s)}</span>
+                          <span class="text-slate-400">→</span>
+                          <span class="uppercase text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300">${escapeHtml(
+                            typeLabel
+                          )}</span>
+                          <span class="text-slate-400">→</span>
+                          <span class="font-semibold text-amber-100">${escapeHtml(t)}</span>
+                          ${lbl ? `<span class="italic text-slate-300">${lbl}</span>` : ""}
+                        </li>`;
+                      })
+                      .join("")}
+                  </ul>
+                </div>`
+              : ""
+          }
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
