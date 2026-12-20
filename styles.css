@@ -1167,6 +1167,54 @@ border-color: #8b261d;
 color: #6b1a12;
 }
 
+/* AdventureJournal-Style Codex Archive Cards & Dossier Hero Banner */
+html[data-theme="parchment"] .rf-codex-folder > .codex-folder-toggle {
+background-color: #3d2412 !important;
+color: #fef3c7 !important;
+}
+
+html[data-theme="parchment"] .rf-codex-folder > .codex-folder-toggle:hover {
+background-color: #523018 !important;
+}
+
+html[data-theme="parchment"] .rf-codex-folder > .codex-folder-toggle * {
+color: #fef3c7 !important;
+}
+
+html[data-theme="parchment"] .rf-codex-folder > .codex-folder-toggle .rounded-full {
+background-color: rgba(255, 253, 248, 0.16) !important;
+border-color: rgba(254, 243, 199, 0.35) !important;
+color: #fef3c7 !important;
+}
+
+html[data-theme="parchment"] .rf-codex-card {
+background-color: #fffdf8 !important;
+border-color: rgba(133, 88, 46, 0.42) !important;
+}
+
+html[data-theme="parchment"] .rf-codex-card:hover {
+border-color: #8b261d !important;
+}
+
+html[data-theme="parchment"] .rf-codex-card-accent {
+background-color: #b08a5d !important;
+}
+
+html[data-theme="parchment"] .rf-codex-card:hover .rf-codex-card-accent {
+background-color: #8b261d !important;
+}
+
+html[data-theme="parchment"] .rf-codex-tag-chip {
+background-color: #f3e4c6 !important;
+border-color: rgba(133, 88, 46, 0.35) !important;
+color: #4a321e !important;
+}
+
+html[data-theme="parchment"] .rf-codex-hero-frame {
+background-color: #1c1917 !important;
+border-color: rgba(133, 88, 46, 0.55) !important;
+}
+
 /* 12. Custom Scrollbars & Modal Inner Scroll Body
 ---------------------------------------------------------------------------- */
 .rpg-modal-body {

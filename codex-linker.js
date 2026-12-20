@@ -169,6 +169,8 @@ let lastCapturedField = null;
 let codexListenersWired = false;
 let activeDirectoryFilter = "all";
 let activeDirectorySearch = "";
+let activeDirectoryTags = new Set();
+let isTagFilterDrawerOpen = false;
 let dossierHistoryStack = [];
 let directoryCollapsedCategories = new Set();
 let directoryCollapseInitialized = false;
@@ -223,32 +225,121 @@ function getCodexAliasesMap(entities = []) {
   return meta.aliasesByKey && typeof meta.aliasesByKey === "object" ? meta.aliasesByKey : {};
 }
 
+function getCodexImagesMap(entities = []) {
+  const meta = entities.find((e) => e.type === "codex-meta")?.systemData || {};
+  return meta.imagesByKey && typeof meta.imagesByKey === "object" ? meta.imagesByKey : {};
+}
+
+function getCodexTagsMap(entities = []) {
+  const meta = entities.find((e) => e.type === "codex-meta")?.systemData || {};
+  return meta.tagsByKey && typeof meta.tagsByKey === "object" ? meta.tagsByKey : {};
+}
+
+async function upsertCodexMeta(state, mutatorFn) {
+  const existing = (state.entities || []).find((e) => e.type === "codex-meta");
+  const nextMeta = JSON.parse(JSON.stringify(existing?.systemData || {}));
+  mutatorFn(nextMeta);
+  if (existing && existing.id) {
+    await updateEntity(existing.id, { systemData: nextMeta });
+  } else {
+    await createEntity({
+      type: "codex-meta",
+      title: "Codex Metadata",
+      content: "Codex entry aliases, tags, images, and linking preferences",
+      systemData: nextMeta
+    });
+  }
+}
+
 async function saveCodexEntryAliases(state, entryName, aliasesInput) {
   const normKey = String(entryName || "").trim().toLowerCase();
   if (!normKey) return [];
   const cleaned = parseAliasList(aliasesInput).filter((a) => a.toLowerCase() !== normKey);
-  const existing = (state.entities || []).find((e) => e.type === "codex-meta");
-  const nextMeta = JSON.parse(JSON.stringify(existing?.systemData || {}));
-  if (!nextMeta.aliasesByKey || typeof nextMeta.aliasesByKey !== "object") {
-    nextMeta.aliasesByKey = {};
-  }
-  if (cleaned.length > 0) {
-    nextMeta.aliasesByKey[normKey] = cleaned;
-  } else {
-    delete nextMeta.aliasesByKey[normKey];
+  await upsertCodexMeta(state, (nextMeta) => {
+    if (!nextMeta.aliasesByKey || typeof nextMeta.aliasesByKey !== "object") {
+      nextMeta.aliasesByKey = {};
+    }
+    if (cleaned.length > 0) {
+      nextMeta.aliasesByKey[normKey] = cleaned;
+    } else {
+      delete nextMeta.aliasesByKey[normKey];
+    }
+  });
+  return cleaned;
+}
+
+async function saveCodexEntryTags(state, entryName, tagsInput) {
+  const normKey = String(entryName || "").trim().toLowerCase();
+  if (!normKey) return [];
+  const cleaned = parseAliasList(tagsInput);
+  await upsertCodexMeta(state, (nextMeta) => {
+    if (!nextMeta.tagsByKey || typeof nextMeta.tagsByKey !== "object") {
+      nextMeta.tagsByKey = {};
+    }
+    if (cleaned.length > 0) {
+      nextMeta.tagsByKey[normKey] = cleaned;
+    } else {
+      delete nextMeta.tagsByKey[normKey];
+    }
+  });
+  return cleaned;
+}
+
+/**
+ * Saves an image URL for any Codex entry—both in its underlying chapter document
+ * (keeping Character Sheets, NPCs, Factions, Towns, Deities, Items in sync) AND
+ * in `codex-meta.imagesByKey` so every category (including Markets & Quests) supports artwork.
+ */
+async function saveCodexEntryImage(state, entry, rawImageUrl) {
+  const url = String(rawImageUrl || "").trim();
+  const normKey = String(entry?.name || "").trim().toLowerCase();
+  if (!normKey) return "";
+
+  // 1. Persist in codex-meta.imagesByKey (universal support for all categories)
+  await upsertCodexMeta(state, (nextMeta) => {
+    if (!nextMeta.imagesByKey || typeof nextMeta.imagesByKey !== "object") {
+      nextMeta.imagesByKey = {};
+    }
+    if (url) {
+      nextMeta.imagesByKey[normKey] = url;
+    } else {
+      delete nextMeta.imagesByKey[normKey];
+    }
+  });
+
+  // 2. Also mirror directly into the underlying chapter record if it has an image/map field
+  const idStr = String(entry?.id || "");
+  const dashIdx = idStr.lastIndexOf("-");
+  const prefix = dashIdx > 0 ? idStr.slice(0, dashIdx) : "";
+  const itemIdx = dashIdx > 0 ? parseInt(idStr.slice(dashIdx + 1), 10) : -1;
+
+  const syncMap = {
+    pc: { entityType: "character-sheets", listKey: "characters", field: "imageUrl" },
+    "key-npc": { entityType: "npc", listKey: "keyNpcs", field: "imageUrl" },
+    "minor-npc": { entityType: "npc", listKey: "minorNpcs", field: "imageUrl" },
+    town: { entityType: "campaign-setting", listKey: "towns", field: "townMapUrl" },
+    kingdom: { entityType: "campaign-setting", listKey: "kingdoms", field: "kingdomMapUrl" },
+    faction: { entityType: "faction", listKey: "factions", field: "imageUrl" },
+    enemy: { entityType: "enemies", listKey: "enemies", field: "imageUrl" },
+    deity: { entityType: "deities", listKey: "deities", field: "imageUrl" },
+    item: { entityType: "item-list", listKey: "items", field: "imageUrl" },
+    weapon: { entityType: "item-list", listKey: "weapons", field: "imageUrl" },
+    armor: { entityType: "item-list", listKey: "armor", field: "imageUrl" },
+    spell: { entityType: "item-list", listKey: "spells", field: "imageUrl" },
+    event: { entityType: "plot-adventures", listKey: "adventures", field: "battleMapUrl" }
+  };
+
+  const target = syncMap[prefix];
+  if (target && Number.isInteger(itemIdx) && itemIdx >= 0) {
+    const doc = (state.entities || []).find((e) => e.type === target.entityType);
+    if (doc && doc.id && Array.isArray(doc.systemData?.[target.listKey]) && doc.systemData[target.listKey][itemIdx]) {
+      const nextSys = JSON.parse(JSON.stringify(doc.systemData));
+      nextSys[target.listKey][itemIdx][target.field] = url;
+      await updateEntity(doc.id, { systemData: nextSys });
+    }
   }
 
-  if (existing && existing.id) {
-    await updateEntity(existing.id, { systemData: nextMeta });
-  } else if (cleaned.length > 0) {
-    await createEntity({
-      type: "codex-meta",
-      title: "Codex Metadata",
-      content: "Codex entry aliases and linking preferences",
-      systemData: nextMeta
-    });
-  }
-  return cleaned;
+  return url;
 }
 
 // ============================================================================
@@ -263,8 +354,35 @@ export function buildCodexRegistry(entities = []) {
   const list = [];
   const seenNames = new Set();
   const aliasesMap = getCodexAliasesMap(entities);
+  const imagesMap = getCodexImagesMap(entities);
+  const tagsMap = getCodexTagsMap(entities);
 
   const getData = (type) => entities.find((e) => e.type === type)?.systemData || {};
+
+  const normalizeTagList = (rawTags = []) => {
+    const seen = new Set();
+    const out = [];
+    rawTags.forEach((t) => {
+      const clean = String(t || "").trim();
+      if (clean.length < 2 || clean.length > 36) return;
+      const lower = clean.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        out.push(clean);
+      }
+    });
+    return out;
+  };
+
+  const buildSnippet = (fields = [], fallback = "") => {
+    for (const f of fields) {
+      const txt = String(f?.value || "").replace(/\s+/g, " ").trim();
+      if (txt.length > 0) {
+        return txt.length > 140 ? `${txt.slice(0, 137)}...` : txt;
+      }
+    }
+    return fallback;
+  };
 
   const pushEntry = (entry) => {
     const cleanName = String(entry.name || "").trim();
@@ -275,16 +393,32 @@ export function buildCodexRegistry(entities = []) {
     const aliases = parseAliasList(aliasesMap[norm] || []).filter(
       (a) => a.toLowerCase() !== norm
     );
+    const customTags = parseAliasList(tagsMap[norm] || []);
+    const autoTags = Array.isArray(entry.autoTags) ? entry.autoTags : [];
+    const tags = normalizeTagList([...customTags, ...autoTags]);
+    const resolvedImage = (imagesMap[norm] !== undefined ? imagesMap[norm] : "") || entry.imageUrl || "";
+    const metaGrid = (Array.isArray(entry.metaGrid) ? entry.metaGrid : []).filter(
+      (m) => m && String(m.value || "").trim().length > 0
+    );
+    const snippet = entry.snippet || buildSnippet(entry.fields, entry.subtitle || "");
+
     list.push({
       ...entry,
       name: cleanName,
       normName: norm,
-      aliases
+      imageUrl: resolvedImage,
+      aliases,
+      customTags,
+      tags,
+      metaGrid,
+      snippet
     });
   };
 
   const chars = getData("character-sheets");
   (chars.characters || []).forEach((ch, idx) => {
+    const classStr = ch.dhClass ? `Level ${ch.dhLevel || 1} ${ch.dhClass}` : ch.classAndLevel;
+    const heritageStr = [ch.dhCommunity, ch.dhAncestry || ch.race].filter(Boolean).join(" ");
     pushEntry({
       id: `pc-${idx}`,
       categoryId: "pc",
@@ -293,9 +427,15 @@ export function buildCodexRegistry(entities = []) {
         .filter(Boolean)
         .join(" • "),
       imageUrl: ch.imageUrl || "",
+      autoTags: ["Hero", ch.dhClass || ch.classAndLevel, ch.dhAncestry || ch.race, ch.dhCommunity, ch.alignment],
+      metaGrid: [
+        { label: "Class & Level", value: classStr },
+        { label: "Heritage / Race", value: heritageStr },
+        { label: "Player", value: ch.playerName },
+        { label: "Alignment", value: ch.alignment },
+        { label: "Background", value: ch.background }
+      ],
       fields: [
-        { label: "Class & Level", value: ch.dhClass ? `Level ${ch.dhLevel || 1} ${ch.dhClass}` : ch.classAndLevel },
-        { label: "Heritage / Ancestry", value: [ch.dhCommunity, ch.dhAncestry || ch.race].filter(Boolean).join(" ") },
         { label: "Features & Connections", value: [ch.dhClassHopeFeature, ch.dhConnectionsNotes, ch.classFeatures, ch.personalityTraits].filter(Boolean).join("\n") },
         { label: "Equipment", value: ch.equipment }
       ]
@@ -310,6 +450,16 @@ export function buildCodexRegistry(entities = []) {
       name: person.name,
       subtitle: [person.profession, person.location, person.dhCommunity || person.race].filter(Boolean).join(" • "),
       imageUrl: person.imageUrl || "",
+      autoTags: ["Major NPC", person.profession, person.location, person.dhAncestry || person.race, person.alignment],
+      metaGrid: [
+        { label: "Profession / Role", value: person.profession },
+        { label: "Location", value: person.location },
+        { label: "Race / Ancestry", value: [person.dhCommunity, person.dhAncestry || person.race].filter(Boolean).join(" ") },
+        { label: "Alignment", value: person.alignment },
+        { label: "Age", value: person.age },
+        { label: "Gender", value: person.gender },
+        { label: "Languages", value: person.languages }
+      ],
       fields: [
         { label: "Appearance", value: person.appearance },
         { label: "Personality", value: person.personality },
@@ -327,6 +477,15 @@ export function buildCodexRegistry(entities = []) {
       name: person.name,
       subtitle: [person.profession, person.location, person.dhCommunity || person.race].filter(Boolean).join(" • "),
       imageUrl: person.imageUrl || "",
+      autoTags: ["Townsfolk", person.profession, person.location, person.dhAncestry || person.race],
+      metaGrid: [
+        { label: "Profession / Role", value: person.profession },
+        { label: "Location", value: person.location },
+        { label: "Race / Ancestry", value: [person.dhCommunity, person.dhAncestry || person.race].filter(Boolean).join(" ") },
+        { label: "Alignment", value: person.alignment },
+        { label: "Age", value: person.age },
+        { label: "Gender", value: person.gender }
+      ],
       fields: [
         { label: "Appearance", value: person.appearance },
         { label: "Personality", value: person.personality },
@@ -344,9 +503,14 @@ export function buildCodexRegistry(entities = []) {
       name: t.name,
       subtitle: "Settlement / Town",
       imageUrl: t.townMapUrl || "",
+      autoTags: ["Settlement", "Town"],
+      metaGrid: [
+        { label: "Scale / Type", value: "Settlement / Town" },
+        { label: "Government", value: t.localGovernment },
+        { label: "Laws", value: t.laws }
+      ],
       fields: [
         { label: "Notable Locations & Landmarks", value: t.notableLocations },
-        { label: "Leadership & Laws", value: [t.localGovernment, t.laws].filter(Boolean).join("\n") },
         { label: "Key Locals", value: t.keyNpcs },
         { label: "Local History", value: t.localHistory },
         { label: "Tavern Rumors", value: t.rumors }
@@ -361,9 +525,14 @@ export function buildCodexRegistry(entities = []) {
       name: k.name,
       subtitle: "Kingdom / Province",
       imageUrl: k.kingdomMapUrl || "",
+      autoTags: ["Kingdom", "Region"],
+      metaGrid: [
+        { label: "Scale / Type", value: "Kingdom / Province" },
+        { label: "Government", value: k.government },
+        { label: "Laws", value: k.laws }
+      ],
       fields: [
         { label: "Characteristics", value: k.characteristics },
-        { label: "Government & Laws", value: [k.government, k.laws].filter(Boolean).join("\n") },
         { label: "Major Settlements", value: k.settlements },
         { label: "History", value: k.history },
         { label: "Local Rumors", value: k.rumors }
@@ -377,10 +546,13 @@ export function buildCodexRegistry(entities = []) {
       categoryId: "market",
       name: m.marketName,
       subtitle: [m.traderName && `Proprietor: ${m.traderName}`, m.townLocation].filter(Boolean).join(" • "),
-      imageUrl: "",
-      fields: [
+      imageUrl: m.imageUrl || "",
+      autoTags: ["Tavern / Shop", m.townLocation],
+      metaGrid: [
         { label: "Location", value: m.townLocation },
-        { label: "Proprietor", value: m.traderName },
+        { label: "Proprietor", value: m.traderName }
+      ],
+      fields: [
         { label: "Wares, Drinks & Prices", value: m.itemsAndPrices }
       ]
     });
@@ -394,11 +566,17 @@ export function buildCodexRegistry(entities = []) {
       name: f.factionName,
       subtitle: [f.leader && `Leader: ${f.leader}`, f.location, f.alignment].filter(Boolean).join(" • "),
       imageUrl: f.imageUrl || "",
+      autoTags: ["Faction", f.location, f.alignment],
+      metaGrid: [
+        { label: "Leader", value: f.leader },
+        { label: "Headquarters / Location", value: f.location },
+        { label: "Alignment", value: f.alignment },
+        { label: "Allies", value: f.allies },
+        { label: "Rivals & Enemies", value: f.enemies }
+      ],
       fields: [
         { label: "Goal & Motivation", value: f.motivationGoal },
         { label: "Description & Methods", value: f.description },
-        { label: "Allies", value: f.allies },
-        { label: "Rivals & Enemies", value: f.enemies },
         { label: "Key Members", value: f.keyMembersRoles }
       ]
     });
@@ -406,19 +584,22 @@ export function buildCodexRegistry(entities = []) {
 
   const enemies = getData("enemies");
   (enemies.enemies || []).forEach((en, idx) => {
+    const vitalsStr = en.difficulty
+      ? `Difficulty ${en.difficulty} • Thresholds ${en.thresholdMajor || 6}/${en.thresholdSevere || 12} • HP ${en.hitPoints || 5} • Stress ${en.stress || 3}`
+      : [en.armorClass && `AC ${en.armorClass}`, en.hitPoints && `HP ${en.hitPoints}`, en.speed && `Speed ${en.speed}`].filter(Boolean).join(" • ");
     pushEntry({
       id: `enemy-${idx}`,
       categoryId: "enemy",
       name: en.name,
       subtitle: [en.tier || en.challenge, en.adversaryType || en.creatureType].filter(Boolean).join(" • "),
       imageUrl: en.imageUrl || "",
+      autoTags: ["Threat", en.tier || en.challenge, en.adversaryType || en.creatureType],
+      metaGrid: [
+        { label: "Tier / CR", value: en.tier || en.challenge },
+        { label: "Type", value: en.adversaryType || en.creatureType },
+        { label: "Combat Vitals", value: vitalsStr }
+      ],
       fields: [
-        {
-          label: "Combat Vitals",
-          value: en.difficulty
-            ? `Difficulty ${en.difficulty} • Thresholds ${en.thresholdMajor || 6}/${en.thresholdSevere || 12} • HP ${en.hitPoints || 5} • Stress ${en.stress || 3}`
-            : [en.armorClass && `AC ${en.armorClass}`, en.hitPoints && `HP ${en.hitPoints}`, en.speed && `Speed ${en.speed}`].filter(Boolean).join(" • ")
-        },
         { label: "Motives & Tactics", value: en.motivesTactics },
         { label: "Features & Actions", value: [en.traitsDescription, en.actions].filter(Boolean).join("\n") },
         { label: "Loot & Salvage", value: en.droppedLoot }
@@ -434,8 +615,13 @@ export function buildCodexRegistry(entities = []) {
       name: d.name,
       subtitle: [d.domain, d.alignment].filter(Boolean).join(" • "),
       imageUrl: d.imageUrl || "",
+      autoTags: ["Deity", d.domain, d.alignment],
+      metaGrid: [
+        { label: "Domains", value: d.domain },
+        { label: "Alignment", value: d.alignment },
+        { label: "Titles", value: d.titles }
+      ],
       fields: [
-        { label: "Titles", value: d.titles },
         { label: "Holy Symbol & Tenets", value: d.symbolTenets },
         { label: "Characteristics & Dogma", value: d.characteristics },
         { label: "Temples & Sacred Sites", value: d.templeLocations }
@@ -451,6 +637,11 @@ export function buildCodexRegistry(entities = []) {
       name: it.name,
       subtitle: it.rarity ? `Relic • ${it.rarity}` : "Relic / Curiosity",
       imageUrl: it.imageUrl || "",
+      autoTags: ["Relic", it.rarity],
+      metaGrid: [
+        { label: "Category", value: "Relic / Item" },
+        { label: "Rarity", value: it.rarity }
+      ],
       fields: [{ label: "Description & Properties", value: it.description }]
     });
   });
@@ -462,6 +653,12 @@ export function buildCodexRegistry(entities = []) {
       name: wpn.nameLevel,
       subtitle: ["Weapon", wpn.damage, wpn.dhTrait, wpn.dhRange].filter(Boolean).join(" • "),
       imageUrl: wpn.imageUrl || "",
+      autoTags: ["Weapon", wpn.dhTrait, wpn.dhRange],
+      metaGrid: [
+        { label: "Category", value: "Weapon" },
+        { label: "Damage", value: wpn.damage },
+        { label: "Trait / Range", value: [wpn.dhTrait, wpn.dhRange].filter(Boolean).join(" • ") }
+      ],
       fields: [{ label: "Weapon Properties", value: wpn.description }]
     });
   });
@@ -473,6 +670,12 @@ export function buildCodexRegistry(entities = []) {
       name: arm.nameLevel,
       subtitle: ["Armor", arm.ac && `Score/AC ${arm.ac}`, arm.cost].filter(Boolean).join(" • "),
       imageUrl: arm.imageUrl || "",
+      autoTags: ["Armor"],
+      metaGrid: [
+        { label: "Category", value: "Armor" },
+        { label: "Score / AC", value: arm.ac },
+        { label: "Cost", value: arm.cost }
+      ],
       fields: [{ label: "Armor Properties", value: arm.description }]
     });
   });
@@ -484,6 +687,12 @@ export function buildCodexRegistry(entities = []) {
       name: spl.nameLevel,
       subtitle: [spl.dhDomain || spl.school, spl.spellLevel, spl.damage].filter(Boolean).join(" • "),
       imageUrl: spl.imageUrl || "",
+      autoTags: ["Spell", spl.dhDomain || spl.school, spl.spellLevel],
+      metaGrid: [
+        { label: "Domain / School", value: spl.dhDomain || spl.school },
+        { label: "Level", value: spl.spellLevel },
+        { label: "Damage / Effect", value: spl.damage }
+      ],
       fields: [{ label: "Rules & Effect", value: spl.description }]
     });
   });
@@ -496,9 +705,14 @@ export function buildCodexRegistry(entities = []) {
       name: adv.title,
       subtitle: [adv.startLocation && `Location: ${adv.startLocation}`, adv.playerLevel].filter(Boolean).join(" • "),
       imageUrl: adv.battleMapUrl || "",
+      autoTags: ["Quest", adv.startLocation, adv.playerLevel],
+      metaGrid: [
+        { label: "Starting Location", value: adv.startLocation },
+        { label: "Party Level / Tier", value: adv.playerLevel },
+        { label: "Key Figures", value: adv.keyNpcs }
+      ],
       fields: [
         { label: "Plot Hook", value: adv.plotHook },
-        { label: "Key Figures", value: adv.keyNpcs },
         { label: "Encounters & Obstacles", value: adv.battlesEnemiesXp },
         { label: "Rewards & Loot", value: adv.loot },
         { label: "Walkthrough & Notes", value: adv.description }
@@ -1254,6 +1468,8 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
     const catMeta = getCategoryMeta(selectedCatId);
     const currentInputName = modal.querySelector("#codex-define-name")?.value ?? initialName;
     const currentInputAliases = modal.querySelector("#codex-define-aliases")?.value ?? "";
+    const currentInputImage = modal.querySelector("#codex-define-image")?.value ?? "";
+    const currentInputTags = modal.querySelector("#codex-define-tags")?.value ?? "";
     const currentInputNote = modal.querySelector("#codex-define-note")?.value ?? "";
     const duplicateMatch = findEntryByPhrase(registry, currentInputName);
 
@@ -1302,6 +1518,25 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
               <input type="text" id="codex-define-aliases" value="${escapeHtml(currentInputAliases)}"
                 placeholder="Comma-separated (e.g., Scarlet Queen, Stira)"
                 class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                Portrait / Image URL (Optional)
+              </label>
+              <input type="url" id="codex-define-image" value="${escapeHtml(currentInputImage)}"
+                placeholder="https://... (portrait, crest, or map)"
+                class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                Tags (Optional)
+              </label>
+              <input type="text" id="codex-define-tags" value="${escapeHtml(currentInputTags)}"
+                placeholder="Comma-separated (e.g., Royalty, Ally, Harbor)"
+                class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
             </div>
           </div>
 
@@ -1389,6 +1624,8 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
       const saveBtn = modal.querySelector("#confirm-codex-define-btn");
       const termName = modal.querySelector("#codex-define-name")?.value.trim() || "";
       const aliasesRaw = modal.querySelector("#codex-define-aliases")?.value.trim() || "";
+      const imageRaw = modal.querySelector("#codex-define-image")?.value.trim() || "";
+      const tagsRaw = modal.querySelector("#codex-define-tags")?.value.trim() || "";
       const noteText = modal.querySelector("#codex-define-note")?.value.trim() || "";
       if (!termName) return;
 
@@ -1399,6 +1636,15 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
 
       try {
         await createCodexEntryInChapter(appState, selectedCatId, termName, noteText, aliasesRaw);
+        const createdLookup = buildCodexRegistry(appState.entities).find(
+          (r) => r.normName === termName.toLowerCase()
+        );
+        if (imageRaw && createdLookup) {
+          await saveCodexEntryImage(appState, createdLookup, imageRaw);
+        }
+        if (tagsRaw) {
+          await saveCodexEntryTags(appState, termName, tagsRaw);
+        }
         closeModal();
         const updatedRegistry = buildCodexRegistry(appState.entities);
         const createdEntry = updatedRegistry.find((r) => r.normName === termName.toLowerCase());
@@ -1781,13 +2027,37 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
   });
   const primaryWebAppearance = webAppearances[0] || null;
 
-  const aliases = Array.isArray(resolvedEntry.aliases) ? resolvedEntry.aliases : [];
   let isEditingAliases = false;
+  let isEditingTags = false;
+  let isEditingImage = false;
+
+  const detailsHeadingByCategory = {
+    pc: { title: "Hero Characteristics", icon: "user-check" },
+    "key-npc": { title: "Character Details", icon: "star" },
+    "minor-npc": { title: "Character Details", icon: "user" },
+    town: { title: "Location Details", icon: "building-2" },
+    kingdom: { title: "Realm Details", icon: "castle" },
+    market: { title: "Establishment Details", icon: "store" },
+    faction: { title: "Faction Details", icon: "flag" },
+    enemy: { title: "Threat Profile", icon: "skull" },
+    deity: { title: "Divine Details", icon: "sun" },
+    item: { title: "Relic & Gear Details", icon: "package" },
+    event: { title: "Quest Details", icon: "compass" }
+  };
 
   const renderDossier = (activeToast = bannerToast) => {
     const currentAliases = Array.isArray(resolvedEntry.aliases) ? resolvedEntry.aliases : [];
+    const currentTags = Array.isArray(resolvedEntry.tags) ? resolvedEntry.tags : [];
+    const currentCustomTags = Array.isArray(resolvedEntry.customTags) ? resolvedEntry.customTags : [];
+    const currentImage = resolvedEntry.imageUrl || "";
+    const metaGrid = Array.isArray(resolvedEntry.metaGrid) ? resolvedEntry.metaGrid : [];
+    const detailsHeading = detailsHeadingByCategory[resolvedEntry.categoryId] || {
+      title: "Entry Details",
+      icon: catMeta.icon
+    };
+
     modal.innerHTML = `
-      <div class="rpg-panel-ornate rounded-2xl max-w-2xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
+      <div class="rpg-panel-ornate rounded-2xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] flex flex-col">
         <!-- Pinned Header -->
         <div class="shrink-0">
           <div class="flex items-start justify-between gap-3 mb-2">
@@ -1806,7 +2076,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                         </button>`
                       : ""
                   }
-                  <h2 class="font-rpg-display text-lg sm:text-xl font-bold text-amber-100 truncate">
+                  <h2 class="font-rpg-display text-lg sm:text-2xl font-bold text-amber-100 truncate">
                     ${escapeHtml(resolvedEntry.name)}
                   </h2>
                   <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${catMeta.badgeClass}">
@@ -1847,6 +2117,48 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
               : ""
           }
 
+          <!-- Hero Portrait / Artwork Banner (AdventureJournal-Style) -->
+          ${
+            isEditingImage
+              ? `<div class="bg-slate-950/75 border border-amber-500/45 rounded-xl p-3.5 space-y-2.5">
+                  <label class="block text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    Portrait / Artwork Image URL (syncs to your Chapter Sheet &amp; Codex cards)
+                  </label>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="url" id="codex-dossier-image-input" value="${escapeHtml(currentImage)}"
+                      placeholder="https://... (leave blank to remove image)"
+                      class="flex-1 px-3 py-1.5 rounded-lg text-xs focus:outline-none" />
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" id="codex-dossier-image-cancel" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg">Cancel</button>
+                      <button type="button" id="codex-dossier-image-save" class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold">Save Image</button>
+                    </div>
+                  </div>
+                </div>`
+              : currentImage
+              ? `<div class="rf-codex-hero-frame relative w-full h-52 sm:h-64 bg-slate-950/90 border border-slate-800 rounded-xl overflow-hidden shadow-inner group">
+                  <img src="${escapeHtml(currentImage)}" alt="${escapeHtml(resolvedEntry.name)}"
+                    referrerpolicy="no-referrer"
+                    class="w-full h-full object-contain object-top"
+                    onerror="this.parentElement.classList.add('hidden')" />
+                  <button type="button" id="codex-dossier-edit-image-btn"
+                    class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/85 hover:bg-slate-900 border border-slate-700 hover:border-amber-400 text-[11px] font-semibold text-amber-200 inline-flex items-center gap-1 shadow-lg transition">
+                    <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                    <span>Change Image</span>
+                  </button>
+                </div>`
+              : `<div class="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-950/50 border border-dashed border-slate-800 text-xs">
+                  <span class="text-slate-400 inline-flex items-center gap-1.5">
+                    <i data-lucide="image" class="w-3.5 h-3.5 text-amber-300/80"></i>
+                    <span>No portrait or artwork set yet.</span>
+                  </span>
+                  <button type="button" id="codex-dossier-edit-image-btn"
+                    class="text-[11px] text-amber-300 hover:underline font-semibold shrink-0">
+                    + Add Image URL
+                  </button>
+                </div>`
+          }
+
+          <!-- Quick Jump Buttons (Atlas Sub-Map / Atlas Pin / Relationship Web) -->
           ${
             linkedSubMap || hasAtlasAnchor || primaryWebAppearance
               ? `<div class="flex flex-wrap items-center gap-2">
@@ -1881,67 +2193,125 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
               : ""
           }
 
-          <!-- Aliases / Nicknames Row -->
-          <div class="bg-slate-950/55 border border-slate-800/80 rounded-xl px-3.5 py-2.5">
+          <!-- Tags & Aliases Strip -->
+          <div class="bg-slate-950/55 border border-slate-800/80 rounded-xl px-3.5 py-2.5 space-y-2">
+            <!-- Tags Row -->
             ${
-              isEditingAliases
+              isEditingTags
                 ? `<div class="space-y-2">
                     <label class="block text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                      Aliases / Nicknames (comma-separated — all auto-link to this entry)
+                      Custom Tags (comma-separated — filterable in Codex Archive)
                     </label>
                     <div class="flex flex-col sm:flex-row gap-2">
-                      <input type="text" id="codex-dossier-aliases-input" value="${escapeHtml(currentAliases.join(", "))}"
-                        placeholder="e.g., The Scarlet Queen, Lady Stira"
+                      <input type="text" id="codex-dossier-tags-input" value="${escapeHtml(currentCustomTags.join(", "))}"
+                        placeholder="e.g., Royalty, Quest Giver, Port City, Secret Spy"
                         class="flex-1 px-3 py-1.5 rounded-lg text-xs focus:outline-none" />
                       <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" id="codex-dossier-aliases-cancel" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg">Cancel</button>
-                        <button type="button" id="codex-dossier-aliases-save" class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold">Save</button>
+                        <button type="button" id="codex-dossier-tags-cancel" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg">Cancel</button>
+                        <button type="button" id="codex-dossier-tags-save" class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold">Save</button>
                       </div>
                     </div>
                   </div>`
                 : `<div class="flex items-center justify-between gap-2 flex-wrap">
                     <div class="flex items-center gap-1.5 flex-wrap text-xs min-w-0">
-                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Aliases:</span>
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Tags:</span>
                       ${
-                        currentAliases.length > 0
-                          ? currentAliases
+                        currentTags.length > 0
+                          ? currentTags
                               .map(
-                                (al) =>
-                                  `<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-amber-200/90 text-[11px]">${escapeHtml(al)}</span>`
+                                (tg) =>
+                                  `<span class="rf-codex-tag-chip px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[10px] uppercase font-bold tracking-wider">${escapeHtml(tg)}</span>`
                               )
                               .join("")
-                          : `<span class="text-[11px] text-slate-500 italic">None added</span>`
+                          : `<span class="text-[11px] text-slate-500 italic">None</span>`
                       }
                     </div>
-                    <button type="button" id="codex-dossier-edit-aliases-btn"
+                    <button type="button" id="codex-dossier-edit-tags-btn"
                       class="text-[11px] text-amber-300 hover:underline font-semibold shrink-0">
-                      ${currentAliases.length > 0 ? "Edit Aliases" : "+ Add Aliases"}
+                      ${currentCustomTags.length > 0 ? "Edit Tags" : "+ Add Tags"}
                     </button>
                   </div>`
             }
+
+            <!-- Aliases Row -->
+            <div class="pt-2 border-t border-slate-800/70">
+              ${
+                isEditingAliases
+                  ? `<div class="space-y-2">
+                      <label class="block text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                        Aliases / Nicknames (comma-separated — all auto-link to this entry)
+                      </label>
+                      <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="codex-dossier-aliases-input" value="${escapeHtml(currentAliases.join(", "))}"
+                          placeholder="e.g., The Scarlet Queen, Lady Stira"
+                          class="flex-1 px-3 py-1.5 rounded-lg text-xs focus:outline-none" />
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button type="button" id="codex-dossier-aliases-cancel" class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg">Cancel</button>
+                          <button type="button" id="codex-dossier-aliases-save" class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold">Save</button>
+                        </div>
+                      </div>
+                    </div>`
+                  : `<div class="flex items-center justify-between gap-2 flex-wrap">
+                      <div class="flex items-center gap-1.5 flex-wrap text-xs min-w-0">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">Aliases:</span>
+                        ${
+                          currentAliases.length > 0
+                            ? currentAliases
+                                .map(
+                                  (al) =>
+                                    `<span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-amber-200/90 text-[11px]">${escapeHtml(al)}</span>`
+                                )
+                                .join("")
+                            : `<span class="text-[11px] text-slate-500 italic">None added</span>`
+                        }
+                      </div>
+                      <button type="button" id="codex-dossier-edit-aliases-btn"
+                        class="text-[11px] text-amber-300 hover:underline font-semibold shrink-0">
+                        ${currentAliases.length > 0 ? "Edit Aliases" : "+ Add Aliases"}
+                      </button>
+                    </div>`
+              }
+            </div>
           </div>
 
+          <!-- Structured Characteristics / Details Grid (AdventureJournal-Style) -->
           ${
-            resolvedEntry.imageUrl
-              ? `<div class="text-center bg-slate-950/60 border border-slate-800 rounded-xl p-3">
-                  <img src="${escapeHtml(resolvedEntry.imageUrl)}" alt="${escapeHtml(resolvedEntry.name)}"
-                    class="max-h-60 mx-auto rounded-lg border border-slate-700 object-contain"
-                    onerror="this.parentElement.style.display='none'" />
+            metaGrid.length > 0
+              ? `<div class="bg-slate-950/65 border border-slate-800 rounded-xl p-4 space-y-3">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-amber-300 border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
+                    <i data-lucide="${detailsHeading.icon}" class="w-3.5 h-3.5"></i>
+                    <span>${escapeHtml(detailsHeading.title)}</span>
+                  </h3>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                    ${metaGrid
+                      .map(
+                        (m) => `
+                        <div class="min-w-0">
+                          <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">${escapeHtml(m.label)}</span>
+                          <div class="text-slate-100 font-medium leading-snug break-words">
+                            ${linkifyHtmlWithCodex(escapeHtml(String(m.value).trim()), appState.entities, { excludeId: resolvedEntry.id })}
+                          </div>
+                        </div>
+                      `
+                      )
+                      .join("")}
+                  </div>
                 </div>`
               : ""
           }
 
           ${
-            populatedFields.length === 0
+            populatedFields.length === 0 && metaGrid.length === 0
               ? `<div class="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300">
                   No detailed notes have been written for <strong>${escapeHtml(resolvedEntry.name)}</strong> yet. Click <strong>Edit in Chapter Sheet ↗</strong> below to flesh out their full profile!
                 </div>`
-              : `<div class="space-y-3">
+              : populatedFields.length > 0
+              ? `<div class="space-y-3">
                   ${populatedFields
                     .map(
                       (f) => `
-                    <div class="bg-slate-950/65 border border-slate-800 rounded-xl p-3.5 space-y-1">
-                      <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                    <div class="bg-slate-950/65 border border-slate-800 rounded-xl p-3.5 sm:p-4 space-y-1.5">
+                      <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300 border-b border-slate-800/70 pb-1">
                         ${escapeHtml(f.label)}
                       </div>
                       <div class="text-xs sm:text-sm text-slate-100 leading-relaxed whitespace-pre-line">
@@ -1952,6 +2322,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                     )
                     .join("")}
                 </div>`
+              : ""
           }
 
           <!-- Cross-App Backlinks ("Mentioned In") -->
@@ -2139,6 +2510,80 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       });
     });
 
+    modal.querySelector("#codex-dossier-edit-image-btn")?.addEventListener("click", () => {
+      isEditingImage = true;
+      renderDossier("");
+      modal.querySelector("#codex-dossier-image-input")?.focus();
+    });
+
+    modal.querySelector("#codex-dossier-image-cancel")?.addEventListener("click", () => {
+      isEditingImage = false;
+      renderDossier("");
+    });
+
+    modal.querySelector("#codex-dossier-image-save")?.addEventListener("click", async () => {
+      const val = modal.querySelector("#codex-dossier-image-input")?.value || "";
+      const saveBtn = modal.querySelector("#codex-dossier-image-save");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+      }
+      try {
+        const savedUrl = await saveCodexEntryImage(appState, resolvedEntry, val);
+        resolvedEntry.imageUrl = savedUrl;
+        isEditingImage = false;
+        renderDossier(
+          savedUrl
+            ? `Updated portrait / artwork for "${resolvedEntry.name}".`
+            : `Removed image for "${resolvedEntry.name}".`
+        );
+      } catch (err) {
+        console.error("Failed to save Codex image:", err);
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Image";
+        }
+      }
+    });
+
+    modal.querySelector("#codex-dossier-edit-tags-btn")?.addEventListener("click", () => {
+      isEditingTags = true;
+      renderDossier("");
+      modal.querySelector("#codex-dossier-tags-input")?.focus();
+    });
+
+    modal.querySelector("#codex-dossier-tags-cancel")?.addEventListener("click", () => {
+      isEditingTags = false;
+      renderDossier("");
+    });
+
+    modal.querySelector("#codex-dossier-tags-save")?.addEventListener("click", async () => {
+      const val = modal.querySelector("#codex-dossier-tags-input")?.value || "";
+      const saveBtn = modal.querySelector("#codex-dossier-tags-save");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+      }
+      try {
+        const nextCustomTags = await saveCodexEntryTags(appState, resolvedEntry.name, val);
+        const refreshed = buildCodexRegistry(appState.entities).find((r) => r.id === resolvedEntry.id);
+        resolvedEntry.customTags = nextCustomTags;
+        resolvedEntry.tags = refreshed?.tags || nextCustomTags;
+        isEditingTags = false;
+        renderDossier(
+          nextCustomTags.length > 0
+            ? `Saved ${nextCustomTags.length} custom tag${nextCustomTags.length === 1 ? "" : "s"} for "${resolvedEntry.name}".`
+            : `Cleared custom tags for "${resolvedEntry.name}".`
+        );
+      } catch (err) {
+        console.error("Failed to save Codex tags:", err);
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save";
+        }
+      }
+    });
+
     modal.querySelector("#codex-dossier-edit-aliases-btn")?.addEventListener("click", () => {
       isEditingAliases = true;
       renderDossier("");
@@ -2191,7 +2636,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
 }
 
 // ============================================================================
-// 6. FULL CODEX DIRECTORY MODAL (COLLAPSIBLE FOLDERS, PORTRAITS & SEARCH)
+// 6. FULL CODEX DIRECTORY MODAL (ADVENTUREJOURNAL-STYLE ARCHIVE & IMAGE CARDS)
 // ============================================================================
 
 export function openCodexDirectoryModal() {
@@ -2199,7 +2644,7 @@ export function openCodexDirectoryModal() {
   if (!modal) {
     modal = document.createElement("div");
     modal.id = "realmforge-codex-modal";
-    modal.className = "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
+    modal.className = "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4";
     document.body.appendChild(modal);
   }
 
@@ -2213,6 +2658,32 @@ export function openCodexDirectoryModal() {
     ].filter(Boolean)
   );
 
+  const websDoc = appState.entities.find((e) => e.type === "relationship-webs")?.systemData || {};
+  const webNodeIds = new Set();
+  const webNodeNames = new Set();
+  (websDoc.webs || []).forEach((w) => {
+    (w.nodes || []).forEach((n) => {
+      if (n.id) webNodeIds.add(n.id);
+      if (n.name) webNodeNames.add(String(n.name).trim().toLowerCase());
+    });
+  });
+
+  // Extract all unique tags across the Codex and group alphabetically (A–Z, #)
+  const allTags = [...new Set(registry.flatMap((c) => c.tags || []))].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  // Drop stale active tags that no longer exist
+  for (const t of [...activeDirectoryTags]) {
+    if (!allTags.includes(t)) activeDirectoryTags.delete(t);
+  }
+  const groupedTags = {};
+  allTags.forEach((tag) => {
+    let letter = tag.charAt(0).toUpperCase();
+    if (!/[A-Z]/.test(letter)) letter = "#";
+    if (!groupedTags[letter]) groupedTags[letter] = [];
+    groupedTags[letter].push(tag);
+  });
+
   // If the campaign is large (> 18 entries), start folders collapsed on first open for calm scanning
   if (!directoryCollapseInitialized) {
     directoryCollapseInitialized = true;
@@ -2224,55 +2695,98 @@ export function openCodexDirectoryModal() {
   const renderEntryCard = (item) => {
     const cat = getCategoryMeta(item.categoryId);
     const isPinned = pinnedCodexIds.has(item.id);
+    const isOnWeb = webNodeIds.has(item.id) || webNodeNames.has(item.normName);
+    const cardTags = (item.tags || []).slice(0, 4);
     const aliases = Array.isArray(item.aliases) ? item.aliases : [];
+    const snippetText = item.snippet || (aliases.length > 0 ? `aka ${aliases.join(", ")}` : "");
+
     return `
       <button type="button" data-open-codex-entry="${escapeHtml(item.id)}"
-        class="open-codex-entry-card text-left p-2.5 sm:p-3 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-400/60 transition flex items-center gap-2.5">
+        class="open-codex-entry-card rf-codex-card group relative text-left p-0 rounded-xl bg-slate-950/75 border border-slate-800 hover:border-amber-400/70 hover:-translate-y-[1px] transition-all duration-200 flex items-stretch overflow-hidden h-24 shadow-sm hover:shadow-lg w-full">
+        <!-- Left hover accent strip -->
+        <div class="rf-codex-card-accent absolute top-0 left-0 w-1 h-full bg-slate-600/70 group-hover:bg-amber-400 transition-colors z-20"></div>
+
+        <!-- Edge-to-edge Portrait / Artwork Thumbnail (or Category Emblem Fallback) -->
         ${
           item.imageUrl
-            ? `<div class="w-11 h-11 rounded-lg overflow-hidden border border-slate-700/80 bg-slate-900 shrink-0">
-                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" loading="lazy"
-                  class="w-full h-full object-cover object-top" onerror="this.parentElement.style.display='none'" />
+            ? `<div class="w-20 sm:w-24 h-full shrink-0 border-r border-slate-800/90 bg-slate-900 overflow-hidden relative z-10">
+                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}"
+                  loading="lazy" decoding="async" referrerpolicy="no-referrer"
+                  class="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+                  onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-900/90 text-amber-300/60\\'><span class=\\'text-xs font-bold uppercase\\'>${escapeHtml(cat.shortLabel.slice(0, 2))}</span></div>'" />
               </div>`
-            : `<div class="w-9 h-9 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-center shrink-0">
-                <i data-lucide="${cat.icon}" class="w-4 h-4 text-amber-300/85"></i>
+            : `<div class="w-14 sm:w-16 h-full shrink-0 border-r border-slate-800/80 bg-slate-900/70 flex items-center justify-center relative z-10">
+                <i data-lucide="${cat.icon}" class="w-5 h-5 text-amber-300/75 group-hover:text-amber-300 transition-colors"></i>
               </div>`
         }
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.name)}</span>
-            ${
-              isPinned
-                ? `<span class="text-amber-300 shrink-0" title="Linked on Interactive Atlas"><i data-lucide="map-pin" class="w-3 h-3"></i></span>`
-                : ""
-            }
+
+        <!-- Card Text Body -->
+        <div class="p-2.5 sm:p-3 flex-1 flex flex-col justify-center min-w-0 relative z-10">
+          <div class="flex items-start justify-between gap-1.5 mb-1">
+            <h3 class="font-rpg-display font-bold text-xs sm:text-sm text-amber-100 truncate leading-tight" title="${escapeHtml(item.name)}">
+              ${escapeHtml(item.name)}
+            </h3>
+            <div class="flex items-center gap-1 shrink-0">
+              ${
+                isPinned
+                  ? `<span class="text-amber-300" title="Linked on Interactive Atlas"><i data-lucide="map-pin" class="w-3 h-3"></i></span>`
+                  : ""
+              }
+              ${
+                isOnWeb
+                  ? `<span class="text-indigo-300" title="Linked on Relationship Web"><i data-lucide="network" class="w-3 h-3"></i></span>`
+                  : ""
+              }
+            </div>
           </div>
+
           ${
-            item.subtitle
-              ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(item.subtitle)}</p>`
+            cardTags.length > 0
+              ? `<div class="flex items-center gap-1 mb-1 flex-wrap overflow-hidden max-h-[19px]">
+                  ${cardTags
+                    .map(
+                      (t) =>
+                        `<span class="rf-codex-tag-chip text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-700/80 text-slate-300 truncate max-w-[92px]" title="${escapeHtml(t)}">${escapeHtml(t)}</span>`
+                    )
+                    .join("")}
+                </div>`
               : ""
           }
-          ${
-            aliases.length > 0
-              ? `<p class="text-[10px] text-amber-300/75 truncate mt-0.5">aka ${escapeHtml(aliases.join(", "))}</p>`
-              : ""
-          }
+
+          <p class="text-[11px] text-slate-400 truncate italic leading-tight">
+            ${snippetText ? `“${escapeHtml(snippetText)}”` : "No description recorded yet..."}
+          </p>
         </div>
-        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-500 shrink-0"></i>
       </button>
     `;
   };
 
   const renderDirectory = () => {
     const q = activeDirectorySearch.trim().toLowerCase();
+    const hasTagFilters = activeDirectoryTags.size > 0;
+
     const filtered = registry.filter((item) => {
       const matchesCat = activeDirectoryFilter === "all" || item.categoryId === activeDirectoryFilter;
       const matchesText =
         !q ||
         item.name.toLowerCase().includes(q) ||
         (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
-        (item.aliases || []).some((al) => al.toLowerCase().includes(q));
-      return matchesCat && matchesText;
+        (item.snippet && item.snippet.toLowerCase().includes(q)) ||
+        (item.aliases || []).some((al) => al.toLowerCase().includes(q)) ||
+        (item.tags || []).some((tg) => tg.toLowerCase().includes(q));
+
+      let matchesTags = true;
+      if (hasTagFilters) {
+        const itemTagsLower = new Set((item.tags || []).map((t) => t.toLowerCase()));
+        for (const reqTag of activeDirectoryTags) {
+          if (!itemTagsLower.has(reqTag.toLowerCase())) {
+            matchesTags = false;
+            break;
+          }
+        }
+      }
+
+      return matchesCat && matchesText && matchesTags;
     });
 
     const groupedFolders = CODEX_CATEGORIES.map((cat) => ({
@@ -2283,10 +2797,38 @@ export function openCodexDirectoryModal() {
     })).filter((g) => g.items.length > 0);
 
     const anyExpanded = groupedFolders.some((g) => !directoryCollapsedCategories.has(g.cat.id));
+    const isFiltering = Boolean(q) || hasTagFilters;
+
+    const tagsDrawerHtml =
+      allTags.length === 0
+        ? `<p class="text-xs text-slate-400 italic py-2">No tags yet. Open any entry to add custom tags, or fill in roles, classes, and locations.</p>`
+        : Object.keys(groupedTags)
+            .sort()
+            .map(
+              (letter) => `
+              <div class="mb-3 last:mb-0">
+                <div class="sticky top-0 bg-slate-900/95 text-amber-200 font-bold text-[10px] px-2 py-0.5 rounded uppercase tracking-widest border border-slate-700/80 z-10">${letter}</div>
+                <div class="flex flex-wrap gap-1.5 mt-1.5 pl-0.5">
+                  ${groupedTags[letter]
+                    .map((tag) => {
+                      const isActive = activeDirectoryTags.has(tag);
+                      return `<button type="button" data-codex-filter-tag="${escapeHtml(tag)}"
+                        class="codex-tag-filter-btn px-2 py-1 rounded text-[10px] uppercase font-bold border transition ${
+                          isActive
+                            ? "bg-amber-500/25 border-amber-400 text-amber-100 shadow-sm"
+                            : "bg-slate-950/80 border-slate-700/80 text-slate-300 hover:border-amber-400/60 hover:text-amber-200"
+                        }">${escapeHtml(tag)}</button>`;
+                    })
+                    .join("")}
+                </div>
+              </div>
+            `
+            )
+            .join("");
 
     modal.innerHTML = `
-      <div class="rpg-panel-ornate rounded-2xl max-w-3xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
-        <!-- Pinned Header -->
+      <div class="rpg-panel-ornate rounded-2xl max-w-5xl w-full p-4 sm:p-6 max-h-[90vh] flex flex-col">
+        <!-- Pinned Header & Archive Search -->
         <div class="shrink-0">
           <div class="flex items-center justify-between gap-3 mb-2">
             <div class="flex items-center gap-2.5 min-w-0">
@@ -2294,17 +2836,18 @@ export function openCodexDirectoryModal() {
                 <i data-lucide="book-marked" class="w-5 h-5 text-amber-300"></i>
               </div>
               <div class="min-w-0">
-                <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                  Campaign Codex (${registry.length} Entries)
+                <h2 class="font-rpg-display text-base sm:text-xl font-bold text-amber-100 truncate">
+                  Campaign Codex Archive (${registry.length})
                 </h2>
                 <p class="text-[11px] text-slate-400 truncate">
-                  Type 3+ letters in any text box for autocomplete, or highlight text to define &amp; link.
+                  Browse portraits, dossiers, and tags • Type 3+ letters in any text box for live autocomplete.
                 </p>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button type="button" id="codex-dir-new-btn" class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold">
-                + New Entry
+              <button type="button" id="codex-dir-new-btn" class="rpg-btn-primary text-xs px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>New Entry</span>
               </button>
               <button type="button" id="close-codex-dir-btn" class="rpg-icon-btn w-7 h-7" title="Close">
                 <img src="./GUI_Fantasy_RPG_Kit/close-btn.png"
@@ -2314,40 +2857,84 @@ export function openCodexDirectoryModal() {
             </div>
           </div>
 
-          <div class="flex flex-col sm:flex-row gap-2 mt-3">
-            <input type="text" id="codex-dir-search-input" value="${escapeHtml(activeDirectorySearch)}"
-              placeholder="Search names, aliases, locations, factions..."
-              class="flex-1 px-3 py-1.5 rounded-lg text-xs focus:outline-none" />
-            <div class="flex items-center gap-2">
-              <select id="codex-dir-cat-select" class="flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs focus:outline-none">
-                <option value="all" ${activeDirectoryFilter === "all" ? "selected" : ""}>All Categories (${registry.length})</option>
-                ${CODEX_CATEGORIES.map((c) => {
-                  const cnt = registry.filter((r) => r.categoryId === c.id).length;
-                  return `<option value="${c.id}" ${activeDirectoryFilter === c.id ? "selected" : ""}>${escapeHtml(c.label)} (${cnt})</option>`;
-                }).join("")}
-              </select>
-              ${
-                activeDirectoryFilter === "all" && groupedFolders.length > 1 && !q
-                  ? `<button type="button" id="codex-dir-toggle-all-btn" class="rpg-btn-secondary text-[11px] px-2.5 py-1.5 rounded-lg shrink-0">
-                      ${anyExpanded ? "Collapse All" : "Expand All"}
-                    </button>`
-                  : ""
-              }
+          <!-- Search Bar + Category & Expand Controls -->
+          <div class="space-y-2 mt-3">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input type="text" id="codex-dir-search-input" value="${escapeHtml(activeDirectorySearch)}"
+                  placeholder="Search the archives by name, alias, tag, or lore..."
+                  class="w-full pl-9 pr-3 py-2 rounded-lg text-xs sm:text-sm font-medium focus:outline-none" />
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="codex-dir-cat-select" class="flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs focus:outline-none">
+                  <option value="all" ${activeDirectoryFilter === "all" ? "selected" : ""}>All Categories (${registry.length})</option>
+                  ${CODEX_CATEGORIES.map((c) => {
+                    const cnt = registry.filter((r) => r.categoryId === c.id).length;
+                    return `<option value="${c.id}" ${activeDirectoryFilter === c.id ? "selected" : ""}>${escapeHtml(c.label)} (${cnt})</option>`;
+                  }).join("")}
+                </select>
+                ${
+                  activeDirectoryFilter === "all" && groupedFolders.length > 1 && !isFiltering
+                    ? `<button type="button" id="codex-dir-toggle-all-btn" class="rpg-btn-secondary text-[11px] px-2.5 py-2 rounded-lg shrink-0">
+                        ${anyExpanded ? "Collapse All" : "Expand All"}
+                      </button>`
+                    : ""
+                }
+              </div>
             </div>
+
+            <!-- Collapsible Alphabetical Filter by Tags -->
+            ${
+              allTags.length > 0
+                ? `<div class="rounded-xl border border-slate-800 bg-slate-950/60 overflow-hidden">
+                    <button type="button" id="codex-dir-tag-drawer-toggle"
+                      class="w-full flex items-center justify-between px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-300 hover:text-amber-200 transition">
+                      <span class="inline-flex items-center gap-1.5">
+                        <i data-lucide="tags" class="w-3.5 h-3.5 text-amber-300"></i>
+                        <span>Filter by Tags</span>
+                        ${
+                          hasTagFilters
+                            ? `<span class="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-500/25 border border-amber-400/50 text-amber-200">${activeDirectoryTags.size} active</span>`
+                            : ""
+                        }
+                      </span>
+                      <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 transition-transform ${isTagFilterDrawerOpen ? "rotate-180" : ""}"></i>
+                    </button>
+                    <div class="${isTagFilterDrawerOpen ? "" : "hidden"} p-3 border-t border-slate-800 space-y-2">
+                      <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80">
+                        <span class="text-[10px] text-slate-400 italic">Entries must match all selected tags.</span>
+                        ${
+                          hasTagFilters
+                            ? `<button type="button" id="codex-dir-clear-tags-btn" class="rpg-btn-secondary text-[10px] px-2.5 py-1 rounded">Clear Filters</button>`
+                            : ""
+                        }
+                      </div>
+                      <div class="max-h-40 overflow-y-auto pr-1">
+                        ${tagsDrawerHtml}
+                      </div>
+                    </div>
+                  </div>`
+                : ""
+            }
           </div>
 
           <div class="rpg-divider my-3"></div>
         </div>
 
-        <!-- Scrollable Collapsible Category Folders / Entries Grid -->
-        <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 space-y-3">
+        <!-- Scrollable Collapsible Archive Folders & Image Cards -->
+        <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 space-y-3.5">
           ${
             filtered.length === 0
-              ? `<div class="text-center py-12 text-xs text-slate-400">
-                  No matching Codex entries found. Highlight any name in a text box or click <strong>+ New Entry</strong> to add one!
+              ? `<div class="text-center py-12 px-4 space-y-2">
+                  <i data-lucide="book-open" class="w-10 h-10 text-slate-500 mx-auto opacity-60"></i>
+                  <p class="font-rpg-display text-sm text-amber-200">No Matching Codex Entries</p>
+                  <p class="text-xs text-slate-400">
+                    Try clearing your search or tag filters, highlight any name in a text box, or click <strong>+ New Entry</strong> to add one.
+                  </p>
                 </div>`
               : activeDirectoryFilter !== "all"
-              ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                   ${filtered
                     .slice()
                     .sort((a, b) => a.name.localeCompare(b.name))
@@ -2356,19 +2943,19 @@ export function openCodexDirectoryModal() {
                 </div>`
               : groupedFolders
                   .map(({ cat, items }) => {
-                    const isOpen = Boolean(q) || !directoryCollapsedCategories.has(cat.id);
+                    const isOpen = isFiltering || !directoryCollapsedCategories.has(cat.id);
                     return `
-                      <div class="rounded-xl border border-slate-800/90 bg-slate-950/45 overflow-hidden">
+                      <div class="rf-codex-folder rounded-xl border border-slate-800/95 bg-slate-950/45 overflow-hidden shadow-sm">
                         <button type="button" data-toggle-codex-folder="${cat.id}"
-                          class="codex-folder-toggle w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-slate-900/75 hover:bg-slate-900 transition text-left">
-                          <span class="flex items-center gap-2 min-w-0">
-                            <i data-lucide="${cat.icon}" class="w-4 h-4 text-amber-300 shrink-0"></i>
-                            <span class="font-rpg-display text-xs sm:text-sm font-bold text-amber-100 truncate">${escapeHtml(cat.label)}</span>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-950/80 border border-slate-700 text-slate-300">${items.length}</span>
+                          class="codex-folder-toggle w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2 bg-slate-900/90 hover:bg-slate-800/90 transition text-left">
+                          <span class="flex items-center gap-2.5 min-w-0">
+                            <i data-lucide="${cat.icon}" class="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 shrink-0"></i>
+                            <span class="font-rpg-display text-sm sm:text-base font-bold text-amber-200 truncate tracking-wide">${escapeHtml(cat.label)}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-950/90 border border-slate-700 text-slate-300 shrink-0">${items.length}</span>
                           </span>
-                          <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}"></i>
+                          <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}"></i>
                         </button>
-                        <div class="${isOpen ? "" : "hidden"} p-2.5 sm:p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-slate-800/70">
+                        <div class="${isOpen ? "" : "hidden"} p-3 sm:p-3.5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 border-t border-slate-800/80">
                           ${items.map(renderEntryCard).join("")}
                         </div>
                       </div>
@@ -2399,6 +2986,29 @@ export function openCodexDirectoryModal() {
         directoryCollapsedCategories.clear();
       }
       renderDirectory();
+    });
+
+    modal.querySelector("#codex-dir-tag-drawer-toggle")?.addEventListener("click", () => {
+      isTagFilterDrawerOpen = !isTagFilterDrawerOpen;
+      renderDirectory();
+    });
+
+    modal.querySelector("#codex-dir-clear-tags-btn")?.addEventListener("click", () => {
+      activeDirectoryTags.clear();
+      renderDirectory();
+    });
+
+    modal.querySelectorAll(".codex-tag-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tag = btn.getAttribute("data-codex-filter-tag");
+        if (!tag) return;
+        if (activeDirectoryTags.has(tag)) {
+          activeDirectoryTags.delete(tag);
+        } else {
+          activeDirectoryTags.add(tag);
+        }
+        renderDirectory();
+      });
     });
 
     modal.querySelectorAll(".codex-folder-toggle").forEach((btn) => {
