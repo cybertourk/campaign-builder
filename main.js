@@ -64,7 +64,6 @@ export function enhanceWorkspaceForms(root = document.body) {
     "#enemy-image-preview",
     "#deity-image-preview",
     "#faction-image-preview",
-    "#world-map-preview",
     "#kingdom-map-preview",
     "#town-map-preview",
     "#adventure-map-preview",

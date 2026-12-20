@@ -15,7 +15,6 @@ export const SETTING_TABS = [
   { id: "overview", label: "World Pitch & Tone", icon: "compass" },
   { id: "world-profile", label: "Realm Identity", icon: "globe" },
   { id: "world-details", label: "Magic, Nature & Culture", icon: "sparkles" },
-  { id: "world-map", label: "Realm Atlas Map", icon: "map" },
   { id: "kingdoms", label: "Realms & Provinces", icon: "castle" },
   { id: "towns", label: "Settlements & Hubs", icon: "building-2" },
   { id: "markets", label: "Taverns & Bazaars", icon: "store" },
@@ -227,19 +226,6 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
   }
   if (activeSettingTab === "markets") {
     wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle, options);
-  }
-
-  if (activeSettingTab === "world-map") {
-    const urlInput = paneContainer.querySelector('[data-field="worldMapUrl"]');
-    const previewWrap = paneContainer.querySelector("#world-map-preview");
-    urlInput?.addEventListener("input", () => {
-      const val = urlInput.value.trim();
-      if (val) {
-        previewWrap.innerHTML = `<img src="${escapeHtml(val)}" alt="World Map" class="max-h-96 mx-auto rounded-lg border border-slate-700 object-contain" onerror="this.outerHTML='<p class=\\'text-xs text-rose-400 py-6\\'>Could not load image from that URL.</p>'" />`;
-      } else {
-        previewWrap.innerHTML = `<p class="text-xs text-slate-500 py-8">Paste an image URL above to preview your world map here.</p>`;
-      }
-    });
   }
 
   paneContainer.querySelector("#save-setting-btn").addEventListener("click", async () => {
@@ -578,35 +564,6 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
             ${renderField("societyNotes", "Society & Faith Notes", "Additional notes...", data.societyNotes, 3)}
           `
         )}
-      `;
-
-    case "world-map":
-      return `
-        <div class="space-y-4">
-          <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-              World Map Image URL (Optional)
-            </label>
-            <input type="url" data-field="worldMapUrl" value="${escapeHtml(data.worldMapUrl)}"
-              placeholder="https://... (Paste an Inkarnate, Wonderdraft, Imgur, or GitHub image link)"
-              class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-            <div id="world-map-preview" class="mt-2.5 border border-dashed border-slate-700 rounded-xl bg-slate-950/60 p-4 text-center">
-              ${
-                data.worldMapUrl
-                  ? `<img src="${escapeHtml(data.worldMapUrl)}" alt="World Map" class="max-h-96 mx-auto rounded-lg border border-slate-700 object-contain" />`
-                  : `<p class="text-xs text-slate-500 py-6">Paste an image URL above to preview your world map here.</p>`
-              }
-            </div>
-          </div>
-
-          ${renderField(
-            "worldMapNotes",
-            "Geography, Landmarks & Travel Scale Notes",
-            "Hex/mile scale, major mountain ranges, seas, borders, and key map coordinates...",
-            data.worldMapNotes,
-            6
-          )}
-        </div>
       `;
 
     case "kingdoms":

@@ -117,7 +117,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       id: "reader-setting",
       phase: "Phase III • The Living World",
       title: setting.worldName ? `Atlas & Realms: ${setting.worldName}` : "Atlas & Realms",
-      html: renderSettingSection(setting)
+      html: renderSettingSection(setting, atlas)
     });
   }
 
@@ -126,7 +126,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       id: "reader-interactive-atlas",
       phase: "Phase III • The Living World",
       title: "Interactive Atlas & Travel Routes",
-      html: renderInteractiveAtlasSection(atlas)
+      html: renderInteractiveAtlasSection(atlas, setting)
     });
   }
 
@@ -1123,8 +1123,18 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       pdf.writeField("Flora & Fauna", [setting.animalLife, setting.plantLife].filter(Boolean).join("\n"));
       pdf.writeField("Environmental Phenomena & Disasters", [setting.environmentalBuffs, setting.naturalDisasters].filter(Boolean).join("\n"));
       pdf.writeField("Social Hierarchy & Underworld", [setting.socialStatus, setting.gangsCrime].filter(Boolean).join("\n"));
-      await pdf.tryEmbedImage(setting.worldMapUrl);
-      pdf.writeField("Realm Map Notes", setting.worldMapNotes);
+      const atlasHasData = hasAtlasContent(atlas);
+      const atlasMaps = Array.isArray(atlas.maps) ? atlas.maps : [];
+      const legacyUrlTrimmed = (setting.worldMapUrl || "").trim();
+      const mapAlreadyInAtlas =
+        legacyUrlTrimmed &&
+        atlasMaps.some((m) => (m.url || "").trim() === legacyUrlTrimmed);
+      if (legacyUrlTrimmed && !mapAlreadyInAtlas) {
+        await pdf.tryEmbedImage(setting.worldMapUrl);
+      }
+      if (!atlasHasData) {
+        pdf.writeField("Realm Map Notes", setting.worldMapNotes);
+      }
 
       for (const k of setting.kingdoms || []) {
         pdf.writeEntryBanner(`Province / Realm: ${k.name || "Unnamed Realm"}`);
@@ -1165,6 +1175,10 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
       const maps = Array.isArray(atlas.maps) ? atlas.maps : [];
       const pins = Array.isArray(atlas.pins) ? atlas.pins : [];
       const routes = Array.isArray(atlas.routes) ? atlas.routes : [];
+      const atlasNotes =
+        typeof atlas.worldMapNotes === "string" && atlas.worldMapNotes.trim()
+          ? atlas.worldMapNotes
+          : setting.worldMapNotes;
 
       for (const m of maps) {
         const mapId = m.id || "default-world";
@@ -1199,6 +1213,10 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
             )
           );
         }
+      }
+
+      if (hasText(atlasNotes)) {
+        pdf.writeField("Geography, Landmarks & Travel Scale Notes", atlasNotes);
       }
     }
 
@@ -1583,7 +1601,7 @@ function hasAtlasContent(atlas) {
         hasText(m.url) &&
         !String(m.url).includes("transparenttextures.com/patterns/aged-paper.png")
     );
-  return hasCustomMap || pins.length > 0 || routes.length > 0 || stickers.length > 0;
+  return hasCustomMap || pins.length > 0 || routes.length > 0 || stickers.length > 0 || hasText(atlas.worldMapNotes);
 }
 
 function hasDeitiesContent(deities) {
@@ -2366,10 +2384,16 @@ function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
   `;
 }
 
-function renderSettingSection(setting) {
+function renderSettingSection(setting, atlas = {}) {
   const kingdoms = Array.isArray(setting.kingdoms) ? setting.kingdoms : [];
   const towns = Array.isArray(setting.towns) ? setting.towns : [];
   const markets = Array.isArray(setting.markets) ? setting.markets : [];
+  const atlasHasData = hasAtlasContent(atlas);
+  const atlasMaps = Array.isArray(atlas?.maps) ? atlas.maps : [];
+  const legacyUrlTrimmed = (setting.worldMapUrl || "").trim();
+  const mapAlreadyInAtlas =
+    legacyUrlTrimmed &&
+    atlasMaps.some((m) => (m.url || "").trim() === legacyUrlTrimmed);
 
   return `
     <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-4">
@@ -2389,8 +2413,8 @@ function renderSettingSection(setting) {
         ${renderFieldBlock("Environmental Phenomena & Disasters", [setting.environmentalBuffs, setting.naturalDisasters].filter(Boolean).join("\n"))}
         ${renderFieldBlock("Social Hierarchy & Underworld", [setting.socialStatus, setting.gangsCrime].filter(Boolean).join("\n"))}
       </div>
-      ${renderImageBlock(setting.worldMapUrl, "Realm Atlas Map")}
-      ${renderFieldBlock("Realm Map Notes", setting.worldMapNotes, true)}
+      ${mapAlreadyInAtlas ? "" : renderImageBlock(setting.worldMapUrl, "Realm Atlas Map")}
+      ${atlasHasData ? "" : renderFieldBlock("Realm Map Notes", setting.worldMapNotes, true)}
     </div>
 
     ${kingdoms
@@ -2455,12 +2479,16 @@ function renderSettingSection(setting) {
   `;
 }
 
-function renderInteractiveAtlasSection(atlas) {
+function renderInteractiveAtlasSection(atlas, setting = {}) {
   const maps = Array.isArray(atlas.maps) ? atlas.maps : [];
   const pins = Array.isArray(atlas.pins) ? atlas.pins : [];
   const routes = Array.isArray(atlas.routes) ? atlas.routes : [];
+  const atlasNotes =
+    typeof atlas.worldMapNotes === "string" && atlas.worldMapNotes.trim()
+      ? atlas.worldMapNotes
+      : setting?.worldMapNotes || "";
 
-  return maps
+  const mapsHtml = maps
     .map((m) => {
       const mapId = m.id || "default-world";
       const mapPins = pins.filter((p) => (p.mapId || "default-world") === mapId);
@@ -2527,6 +2555,16 @@ function renderInteractiveAtlasSection(atlas) {
       `;
     })
     .join("");
+
+  const notesHtml = hasText(atlasNotes)
+    ? `
+      <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
+        ${renderFieldBlock("Geography, Landmarks & Travel Scale Notes", atlasNotes, true)}
+      </div>
+    `
+    : "";
+
+  return `${mapsHtml}${notesHtml}`;
 }
 
 function renderDeitiesSection(deities) {

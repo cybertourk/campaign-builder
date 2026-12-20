@@ -158,6 +158,7 @@ function getCategoryMeta(catId) {
 
 let codexNavCallback = null;
 let lastCapturedSelection = "";
+let lastCapturedField = null;
 let codexListenersWired = false;
 let activeDirectoryFilter = "all";
 let activeDirectorySearch = "";
@@ -495,30 +496,38 @@ function findCodexBacklinks(term, entities = []) {
 // 3. SELECTION CAPTURE, RIGHT-CLICK CONTEXT MENU & SHORTCUTS
 // ============================================================================
 
-function getActiveHighlightedText() {
-  const activeEl = document.activeElement;
-  if (
-    activeEl &&
-    (activeEl.tagName === "TEXTAREA" ||
-      (activeEl.tagName === "INPUT" && ["text", "search"].includes(activeEl.type)))
-  ) {
-    const start = activeEl.selectionStart ?? 0;
-    const end = activeEl.selectionEnd ?? 0;
-    if (end > start) {
-      const slice = activeEl.value.slice(start, end).trim();
-      if (slice.length >= 2 && slice.length <= 70 && !slice.includes("\n")) {
-        return slice;
-      }
+function getUserWritingField(target) {
+  if (!target || target.nodeType !== 1) return null;
+  const chapterPane = document.getElementById("chapter-main-pane");
+  if (!chapterPane || !chapterPane.contains(target)) return null;
+  if (target.closest("[data-no-codex]") || target.closest("#atlas-settings-panel")) return null;
+  if (target.readOnly || target.disabled) return null;
+
+  if (target.tagName === "TEXTAREA") return target;
+  if (target.tagName === "INPUT") {
+    const rawType = (target.getAttribute("type") || "text").toLowerCase();
+    if (rawType === "text") return target;
+  }
+  return null;
+}
+
+function getHighlightedTextInField(field) {
+  const validField = getUserWritingField(field);
+  if (!validField) return "";
+
+  const start = validField.selectionStart ?? 0;
+  const end = validField.selectionEnd ?? 0;
+  if (end > start) {
+    const slice = validField.value.slice(start, end).trim();
+    if (slice.length >= 2 && slice.length <= 70 && !slice.includes("\n")) {
+      return slice;
     }
   }
-
-  const sel = window.getSelection ? window.getSelection() : null;
-  const text = sel ? sel.toString().trim() : "";
-  if (text.length >= 2 && text.length <= 70 && !text.includes("\n")) {
-    return text;
-  }
-
   return "";
+}
+
+function getActiveHighlightedText() {
+  return getHighlightedTextInField(document.activeElement);
 }
 
 function hideFloatingSelectionPill() {
@@ -661,20 +670,35 @@ export function initCodexLinker() {
   if (codexListenersWired || typeof document === "undefined") return;
   codexListenersWired = true;
 
-  // 1. Right-click on highlighted text inside the campaign workspace
+  let pointerDownField = null;
+
+  document.addEventListener("mousedown", (e) => {
+    if (
+      e.target.closest("#realmforge-codex-context-menu") ||
+      e.target.closest("#realmforge-codex-selection-pill") ||
+      e.target.closest("#realmforge-codex-modal")
+    ) {
+      return;
+    }
+    pointerDownField = getUserWritingField(e.target);
+  });
+
+  // 1. Right-click on highlighted text inside an editable campaign text box
   document.addEventListener("contextmenu", (e) => {
     if (appState.currentView !== "workspace" || !appState.activeCampaign) return;
-    const mainEl = document.getElementById("app-main");
-    if (!mainEl || !mainEl.contains(e.target)) return;
+    const field = getUserWritingField(e.target);
+    if (!field) return;
 
-    const selected = getActiveHighlightedText() || lastCapturedSelection;
+    const selected =
+      getHighlightedTextInField(field) ||
+      (field === lastCapturedField ? lastCapturedSelection : "");
     if (selected) {
       e.preventDefault();
       showCodexContextMenu(selected, e.clientX, e.clientY);
     }
   });
 
-  // 2. Mouseup selection pill
+  // 2. Mouseup selection pill (editable campaign text boxes only)
   document.addEventListener("mouseup", (e) => {
     if (
       e.target.closest("#realmforge-codex-context-menu") ||
@@ -686,41 +710,54 @@ export function initCodexLinker() {
 
     hideCodexContextMenu();
 
+    const startedField = pointerDownField;
+    pointerDownField = null;
+
     if (appState.currentView !== "workspace" || !appState.activeCampaign) {
+      lastCapturedSelection = "";
+      lastCapturedField = null;
       hideFloatingSelectionPill();
       return;
     }
 
-    const mainEl = document.getElementById("app-main");
-    if (!mainEl || !mainEl.contains(e.target)) {
+    const field = getUserWritingField(e.target) || startedField;
+    if (!field) {
+      lastCapturedSelection = "";
+      lastCapturedField = null;
       hideFloatingSelectionPill();
       return;
     }
 
     setTimeout(() => {
-      const selected = getActiveHighlightedText();
+      const selected = getHighlightedTextInField(field);
       if (selected) {
         lastCapturedSelection = selected;
+        lastCapturedField = field;
         showFloatingSelectionPill(selected, e.clientX, e.clientY);
       } else {
         lastCapturedSelection = "";
+        lastCapturedField = null;
         hideFloatingSelectionPill();
       }
     }, 15);
   });
 
-  // 3. Keyboard shortcuts:
+  // 3. Keyboard shortcuts (active only when editing inside a campaign text box):
   //    - Ctrl+Shift+C / Cmd+Shift+C / Ctrl+Shift+D / Alt+C -> Opens Define Codex modal immediately
   //    - Standard Ctrl+C / Cmd+C while text is highlighted -> Preserves native copy AND pops up the floating Define pill
   document.addEventListener("keydown", (e) => {
     if (appState.currentView !== "workspace" || !appState.activeCampaign) return;
+    const field = getUserWritingField(document.activeElement);
+    if (!field) return;
 
     const isDirectShortcut =
       ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "d")) ||
       (e.altKey && e.key.toLowerCase() === "c");
 
     if (isDirectShortcut) {
-      const selected = getActiveHighlightedText() || lastCapturedSelection;
+      const selected =
+        getHighlightedTextInField(field) ||
+        (field === lastCapturedField ? lastCapturedSelection : "");
       if (selected) {
         e.preventDefault();
         hideCodexContextMenu();
@@ -731,10 +768,11 @@ export function initCodexLinker() {
     }
 
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "c") {
-      const selected = getActiveHighlightedText();
+      const selected = getHighlightedTextInField(field);
       if (selected) {
         lastCapturedSelection = selected;
-        const rect = document.activeElement?.getBoundingClientRect?.();
+        lastCapturedField = field;
+        const rect = field.getBoundingClientRect?.();
         const cx = rect ? rect.left + Math.min(rect.width / 2, 180) : window.innerWidth / 2;
         const cy = rect ? Math.max(80, rect.top + 24) : 140;
         showFloatingSelectionPill(selected, cx, cy);

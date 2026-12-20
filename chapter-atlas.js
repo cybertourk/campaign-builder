@@ -31,6 +31,7 @@ let activeRouteIds = [];
 let isFullScreen = false;
 let isSettingsOpen = false;
 let isLayersOpen = false;
+let isNotesOpen = false;
 
 let savedMapCenter = null;
 let savedMapZoom = null;
@@ -42,6 +43,8 @@ let rightDrag = false;
 let lastMousePos = null;
 let globalListenersWired = false;
 let currentImgDimensions = { w: 2000, h: 1500 };
+
+const DEFAULT_ATLAS_PAPER_URL = "https://www.transparenttextures.com/patterns/aged-paper.png";
 
 function captureCurrentMapView() {
   if (mapInstance && !isMapAnimating) {
@@ -68,10 +71,10 @@ function escapeHtml(str) {
 }
 
 function getDefaultAtlasData(state) {
-  const settingMapUrl =
-    state.entities.find((e) => e.type === "campaign-setting")?.systemData?.worldMapUrl || "";
-  const defaultUrl =
-    settingMapUrl.trim() || "https://www.transparenttextures.com/patterns/aged-paper.png";
+  const settingData =
+    state.entities.find((e) => e.type === "campaign-setting")?.systemData || {};
+  const settingMapUrl = settingData.worldMapUrl || "";
+  const defaultUrl = settingMapUrl.trim() || DEFAULT_ATLAS_PAPER_URL;
 
   return {
     maps: [
@@ -88,7 +91,8 @@ function getDefaultAtlasData(state) {
     ],
     pins: [],
     routes: [],
-    stickers: []
+    stickers: [],
+    worldMapNotes: settingData.worldMapNotes || ""
   };
 }
 
@@ -99,13 +103,32 @@ function getAtlasEntity(state) {
 function getAtlasData(state) {
   const doc = getAtlasEntity(state);
   const defaults = getDefaultAtlasData(state);
+  const settingData =
+    state.entities.find((e) => e.type === "campaign-setting")?.systemData || {};
   const raw = doc?.systemData || {};
-  const maps = Array.isArray(raw.maps) && raw.maps.length > 0 ? raw.maps : defaults.maps;
+  let maps = Array.isArray(raw.maps) && raw.maps.length > 0 ? raw.maps.map((m) => ({ ...m })) : defaults.maps;
+
+  // Migrate legacy Realm Atlas Map URL into the default placeholder map if no custom map URL was set yet
+  const legacyUrl = (settingData.worldMapUrl || "").trim();
+  if (
+    legacyUrl &&
+    maps.length === 1 &&
+    (!maps[0].url || String(maps[0].url).includes("transparenttextures.com/patterns/aged-paper.png"))
+  ) {
+    maps[0] = { ...maps[0], url: legacyUrl };
+  }
+
+  const worldMapNotes =
+    typeof raw.worldMapNotes === "string"
+      ? raw.worldMapNotes
+      : settingData.worldMapNotes || "";
+
   return {
     maps,
     pins: Array.isArray(raw.pins) ? raw.pins : [],
     routes: Array.isArray(raw.routes) ? raw.routes : [],
-    stickers: Array.isArray(raw.stickers) ? raw.stickers : []
+    stickers: Array.isArray(raw.stickers) ? raw.stickers : [],
+    worldMapNotes
   };
 }
 
@@ -328,6 +351,7 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
     isFullScreen = false;
     isSettingsOpen = false;
     isLayersOpen = false;
+    isNotesOpen = false;
   }
 
   const atlasData = getAtlasData(state);
@@ -526,6 +550,38 @@ export function renderInteractiveAtlasChapter(paneContainer, state) {
           </div>
         </div>
       </div>
+
+      ${
+        isFullScreen
+          ? ""
+          : `
+      <!-- Collapsible Geography & Travel Scale Notes (merged from Realm Atlas Map) -->
+      <details id="atlas-notes-details" ${isNotesOpen ? "open" : ""} class="rounded-xl border border-slate-800/80 bg-slate-950/60 overflow-hidden shrink-0">
+        <summary class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer select-none hover:bg-slate-900/60 transition">
+          <span class="flex items-center gap-2 text-xs font-semibold text-amber-200 min-w-0">
+            <i data-lucide="scroll-text" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+            <span class="truncate">Geography, Landmarks &amp; Travel Scale Notes</span>
+          </span>
+          <span class="text-[11px] text-slate-400 shrink-0">
+            ${atlasData.worldMapNotes && atlasData.worldMapNotes.trim() ? "Has notes" : "Optional"}
+          </span>
+        </summary>
+        <div class="px-3.5 pb-3.5 pt-2 border-t border-slate-800/70 space-y-2.5">
+          <textarea id="atlas-world-notes" rows="4"
+            placeholder="Hex/mile scale, major mountain ranges, seas, borders, and key map coordinates..."
+            class="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/70">${escapeHtml(atlasData.worldMapNotes || "")}</textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="atlas-notes-status" class="text-[11px] text-slate-400">
+              Tip: Change the map image URL or grid scale anytime via Settings above.
+            </span>
+            <button type="button" id="atlas-save-notes-btn" class="rpg-btn-primary text-xs px-3.5 py-1.5 rounded-lg font-semibold">
+              Save Notes
+            </button>
+          </div>
+        </div>
+      </details>
+      `
+      }
     </div>
   `;
 
@@ -1107,6 +1163,39 @@ function wireAtlasToolbar(paneContainer, state, atlasData) {
       return;
     }
     openSaveRouteModal(paneContainer, state, activeMap);
+  });
+
+  const notesDetails = paneContainer.querySelector("#atlas-notes-details");
+  notesDetails?.addEventListener("toggle", () => {
+    isNotesOpen = Boolean(notesDetails.open);
+  });
+
+  paneContainer.querySelector("#atlas-save-notes-btn")?.addEventListener("click", async () => {
+    const notesInput = paneContainer.querySelector("#atlas-world-notes");
+    const statusEl = paneContainer.querySelector("#atlas-notes-status");
+    const nextNotes = notesInput ? notesInput.value : "";
+    if (statusEl) {
+      statusEl.textContent = "Saving notes...";
+      statusEl.className = "text-[11px] text-amber-300";
+    }
+    try {
+      const fresh = getAtlasData(state);
+      fresh.worldMapNotes = nextNotes;
+      isNotesOpen = true;
+      await persistAtlasData(state, fresh);
+      showAtlasToast("Atlas notes saved!", "success");
+      if (statusEl && statusEl.isConnected) {
+        statusEl.textContent = "Notes saved to your campaign.";
+        statusEl.className = "text-[11px] text-emerald-400";
+      }
+    } catch (err) {
+      console.error("Failed to save Atlas notes:", err);
+      showAtlasToast("Could not save Atlas notes. Please try again.", "error");
+      if (statusEl && statusEl.isConnected) {
+        statusEl.textContent = "Save failed. Please try again.";
+        statusEl.className = "text-[11px] text-rose-400";
+      }
+    }
   });
 }
 

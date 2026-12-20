@@ -127,8 +127,9 @@ function getResolvedChapters(state) {
       rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
       sections: [
-        ...SETTING_TABS,
-        { id: "interactive-atlas", label: "Interactive Atlas", icon: "map-pin" }
+        ...SETTING_TABS.slice(0, 3),
+        { id: "interactive-atlas", label: "Interactive Atlas", icon: "map" },
+        ...SETTING_TABS.slice(3)
       ]
     },
     {
@@ -280,7 +281,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       hasText(settingDoc.races) ||
       hasText(settingDoc.currencyEconomy) ||
       hasText(settingDoc.animalLife),
-    "campaign-setting:world-map": hasText(settingDoc.worldMapUrl) || hasText(settingDoc.worldMapNotes),
     "campaign-setting:kingdoms": (settingDoc.kingdoms || []).length > 0,
     "campaign-setting:towns": (settingDoc.towns || []).length > 0,
     "campaign-setting:markets": (settingDoc.markets || []).length > 0,
@@ -294,7 +294,10 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
         (m) =>
           hasText(m.url) &&
           !String(m.url).includes("transparenttextures.com/patterns/aged-paper.png")
-      ),
+      ) ||
+      hasText(atlasDoc.worldMapNotes) ||
+      hasText(settingDoc.worldMapUrl) ||
+      hasText(settingDoc.worldMapNotes),
 
     "deities:religion-overview":
       hasText(deitiesDoc.religionEssentialToPlot) ||
@@ -791,7 +794,11 @@ export function renderCampaignWorkspace(container, state) {
     isSectionStatusOpen = false;
     activeChapterId = chapterId;
     if (sectionId) {
-      activeSectionMap[chapterId] = sectionId;
+      const normalizedSec =
+        chapterId === "campaign-setting" && sectionId === "world-map"
+          ? "interactive-atlas"
+          : sectionId;
+      activeSectionMap[chapterId] = normalizedSec;
     }
     mobileSidebarOpen = false;
     renderCampaignWorkspace(container, state);
@@ -1361,7 +1368,7 @@ export function renderCampaignWorkspace(container, state) {
     const activeSec = activeSectionMap[currentChapter.id];
     switch (currentChapter.id) {
       case "campaign-setting":
-        if (activeSec === "interactive-atlas") {
+        if (activeSec === "interactive-atlas" || activeSec === "world-map") {
           renderInteractiveAtlasChapter(mainPane, state);
         } else {
           renderCampaignSettingChapter(mainPane, state, {
