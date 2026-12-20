@@ -1205,12 +1205,14 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         if (mapRoutes.length > 0) {
           pdf.writeBulletList(
             "Saved Travel Routes",
-            mapRoutes.map(
-              (r) =>
-                `${r.name || "Unnamed Route"}: ${r.distance || 0} ${r.unit || "Miles"}${
-                  r.travelTime ? ` (Est. ${r.travelTime})` : ""
-                }`
-            )
+            mapRoutes.map((r) => {
+              const stopList = Array.isArray(r.stops) && r.stops.length > 0
+                ? ` — Stops: ${r.stops.map((s) => `${s.desc || "Stop"} (${s.hours || 0}h)`).join(", ")}`
+                : "";
+              return `${r.name || "Unnamed Route"}: ${r.distance || 0} ${r.unit || "Miles"}${
+                r.travelTime ? ` (Est. ${r.travelTime})` : ""
+              }${stopList}`;
+            })
           );
         }
       }
@@ -2537,14 +2539,27 @@ function renderInteractiveAtlasSection(atlas, setting = {}) {
                   <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Saved Travel Routes</div>
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
                     ${mapRoutes
-                      .map(
-                        (r) => `
+                      .map((r) => {
+                        const stops = Array.isArray(r.stops) ? r.stops : [];
+                        return `
                       <div class="p-2.5 rounded-lg bg-slate-900/75 border border-slate-800 text-xs">
                         <div class="font-bold text-white">${escapeHtml(r.name || "Unnamed Route")}</div>
                         <div class="text-amber-200/90 mt-0.5">${escapeHtml(`${r.distance || 0} ${r.unit || "Miles"}${r.travelTime ? ` • Est. ${r.travelTime}` : ""}`)}</div>
+                        ${
+                          stops.length > 0
+                            ? `<div class="text-[11px] text-slate-300 mt-1 space-y-0.5">
+                                ${stops
+                                  .map(
+                                    (s) =>
+                                      `<div>• ${escapeHtml(s.desc || "Stop")} <span class="text-slate-400">(${s.hours || 0}h)</span></div>`
+                                  )
+                                  .join("")}
+                              </div>`
+                            : ""
+                        }
                       </div>
-                    `
-                      )
+                    `;
+                      })
                       .join("")}
                   </div>
                 </div>

@@ -18,7 +18,7 @@ import {
 import { isDaggerheart, getRulesetLabel } from "./system-rulesets.js";
 import { getTheme, applyThemeToImages } from "./theme-manager.js";
 import { renderCampaignSettingChapter, SETTING_TABS } from "./chapter-setting.js";
-import { renderInteractiveAtlasChapter } from "./chapter-atlas.js";
+import { renderInteractiveAtlasChapter, setPendingAtlasTarget } from "./chapter-atlas.js";
 import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
 import { renderEncountersChapter, ENCOUNTERS_TABS } from "./chapter-encounters.js";
 import { renderEnemiesChapter, ENEMIES_TABS } from "./chapter-enemies.js";
@@ -39,6 +39,7 @@ import { renderCampaignReaderView } from "./campaign-reader.js";
 import {
   openCodexDirectoryModal,
   setCodexNavigationHandler,
+  setCodexAtlasHandlers,
   buildCodexRegistry
 } from "./codex-linker.js";
 import {
@@ -807,6 +808,16 @@ export function renderCampaignWorkspace(container, state) {
   };
 
   setCodexNavigationHandler(jumpToChapterSection);
+  setCodexAtlasHandlers({
+    onViewOnAtlas: ({ mapId = null, codexId = null, pinId = null, routeId = null } = {}) => {
+      setPendingAtlasTarget({ mapId, codexId, pinId, routeId });
+      jumpToChapterSection("campaign-setting", "interactive-atlas");
+    },
+    onSwitchAtlasMap: (mapId) => {
+      setPendingAtlasTarget({ mapId });
+      jumpToChapterSection("campaign-setting", "interactive-atlas");
+    }
+  });
 
   configureBookmarkNavigation({
     onJumpToLocation: jumpToChapterSection,

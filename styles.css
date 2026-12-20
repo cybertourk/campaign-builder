@@ -1296,6 +1296,22 @@ border-radius: 9999px;
 box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(251, 191, 36, 0.45);
 }
 
+.codex-autocomplete-menu {
+box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme="parchment"] .codex-autocomplete-menu {
+background: #f5ebd4 !important;
+border-color: #bfa781 !important;
+color: #2b1d12 !important;
+}
+
+html[data-theme="parchment"] .codex-autocomplete-menu button[data-active="true"],
+html[data-theme="parchment"] .codex-autocomplete-menu button:hover {
+background: rgba(139, 38, 29, 0.14) !important;
+color: #5b1710 !important;
+}
+
 @media print {
 .codex-inline-link {
 background: transparent !important;
