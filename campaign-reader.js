@@ -1008,7 +1008,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
     if (hasFactionContent(factions)) {
       chapterNum += 1;
       pdf.writeSectionHeader(chapterNum, "Phase II • Cast & Factions", "Factions & Rivalries");
-      pdf.writeField("Opposing Forces", factions.opposingFactionsCount);
+      pdf.writeField("Faction Landscape", factions.opposingFactionsCount);
       pdf.writeField("Party Allegiances", factions.playersAlliedOrAgainst);
       pdf.writeField("Power Hierarchy", factions.factionsHierarchy);
       pdf.writeField("Main Plot Involvement", factions.mainQuestInteraction);
@@ -2227,7 +2227,7 @@ function renderFactionsSection(factions) {
         "mainQuestInteraction"
       ])
         ? `<div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${renderFieldBlock("Opposing Forces", factions.opposingFactionsCount)}
+            ${renderFieldBlock("Faction Landscape", factions.opposingFactionsCount)}
             ${renderFieldBlock("Party Allegiances", factions.playersAlliedOrAgainst)}
             ${renderFieldBlock("Power Hierarchy", factions.factionsHierarchy)}
             ${renderFieldBlock("Main Plot Involvement", factions.mainQuestInteraction)}

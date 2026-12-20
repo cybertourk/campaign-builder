@@ -256,6 +256,8 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
 
     "faction:factions-overview":
       hasText(factionsDoc.opposingFactionsCount) ||
+      hasText(factionsDoc.playersAlliedOrAgainst) ||
+      hasText(factionsDoc.factionsHierarchy) ||
       hasText(factionsDoc.factionsSummaryList) ||
       hasText(factionsDoc.mainQuestInteraction),
     "faction:faction-profiles": (factionsDoc.factions || []).length > 0,
@@ -1375,7 +1377,10 @@ export function renderCampaignWorkspace(container, state) {
         renderDeitiesChapter(mainPane, state, { activeSectionId: activeSec });
         break;
       case "faction":
-        renderFactionsChapter(mainPane, state, { activeSectionId: activeSec });
+        renderFactionsChapter(mainPane, state, {
+          activeSectionId: activeSec,
+          onNavigateSection: (secId) => jumpToChapterSection("faction", secId)
+        });
         break;
       case "npc":
         renderNpcChapter(mainPane, state, { activeSectionId: activeSec });
