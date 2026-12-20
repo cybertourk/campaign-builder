@@ -1126,12 +1126,51 @@ html[data-theme="parchment"] #web-mermaid-container g.node.rf-web-node-focused {
 filter: drop-shadow(0 0 10px rgba(139, 38, 29, 0.85));
 }
 
+.rf-web-node-wrap {
+display: flex;
+align-items: center;
+gap: 7px;
+line-height: 1.25;
+text-align: left;
+}
+
+.rf-web-node-avatar {
+width: 28px;
+height: 28px;
+border-radius: 9999px;
+overflow: hidden;
+flex-shrink: 0;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+background: rgba(15, 23, 42, 0.75);
+border: 1.5px solid rgba(251, 191, 36, 0.65);
+box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme="parchment"] .rf-web-node-avatar {
+background: #f3e4c6;
+border-color: rgba(139, 38, 29, 0.65);
+}
+
+.rf-web-node-avatar-img {
+width: 100%;
+height: 100%;
+object-fit: cover;
+object-position: top center;
+display: block;
+}
+
 .rf-web-node {
 display: flex;
 flex-direction: column;
 align-items: center;
 gap: 2px;
 line-height: 1.25;
+}
+
+.rf-web-node-wrap .rf-web-node {
+align-items: flex-start;
 }
 
 .rf-web-node-row {

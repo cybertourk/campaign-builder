@@ -177,6 +177,7 @@ function resolveWebNode(node, registry) {
       name: entry.name,
       categoryId: entry.categoryId,
       subtitle: entry.subtitle || "",
+      imageUrl: entry.imageUrl || "",
       parent: node.parent || null,
       entry,
       isOrphan: false
@@ -188,6 +189,7 @@ function resolveWebNode(node, registry) {
     name: node.name || "Unknown Entry",
     categoryId: node.categoryId || "event",
     subtitle: "Removed from Codex",
+    imageUrl: "",
     parent: node.parent || null,
     entry: null,
     isOrphan: true
@@ -517,22 +519,29 @@ async function renderMermaidGraph({
     const isExpanded = expandedGroups.has(rn.nodeId);
 
     // IMPORTANT: Keep Mermaid node HTML completely free of double quotes ("), colons (:), and semicolons (;)
-    let labelHtml = `<div class='rf-web-node'>`;
+    // For entries with Codex images, we reserve a fixed-size avatar slot and inject the <img> via DOM after Mermaid renders,
+    // so image URLs (colons, query strings, etc.) can never break Mermaid's parser.
+    const hasImage = Boolean(rn.imageUrl && String(rn.imageUrl).trim().length > 0);
+    let innerHtml = `<div class='rf-web-node'>`;
     if (isGroupable && childCount > 0) {
       const toggleSymbol = isExpanded ? "−" : "+";
-      labelHtml += `<div class='rf-web-node-row'><span>${safeName}</span><span class='web-group-toggle-btn' data-group-node='${safeId}' title='${
+      innerHtml += `<div class='rf-web-node-row'><span>${safeName}</span><span class='web-group-toggle-btn' data-group-node='${safeId}' title='${
         isExpanded ? "Collapse Group" : "Expand Group"
       }'>${toggleSymbol}</span></div>`;
       if (!isExpanded) {
-        labelHtml += `<span class='rf-web-node-cat'>${shortCat} • ${childCount} inside</span>`;
+        innerHtml += `<span class='rf-web-node-cat'>${shortCat} • ${childCount} inside</span>`;
       } else {
-        labelHtml += `<span class='rf-web-node-cat'>${shortCat}</span>`;
+        innerHtml += `<span class='rf-web-node-cat'>${shortCat}</span>`;
       }
     } else {
-      labelHtml += `<span>${safeName}</span>`;
-      labelHtml += `<span class='rf-web-node-cat'>${shortCat}</span>`;
+      innerHtml += `<span>${safeName}</span>`;
+      innerHtml += `<span class='rf-web-node-cat'>${shortCat}</span>`;
     }
-    labelHtml += `</div>`;
+    innerHtml += `</div>`;
+
+    const labelHtml = hasImage
+      ? `<div class='rf-web-node-wrap'><span class='rf-web-node-avatar' data-avatar-node='${safeId}'></span>${innerHtml}</div>`
+      : innerHtml;
 
     const cssClass = getMermaidClassName(rn);
     return `${safeId}${shapeL}${labelHtml}${shapeR}:::${cssClass}\n`;
@@ -657,6 +666,24 @@ async function renderMermaidGraph({
     const { svg, bindFunctions } = await mermaid.render(svgId, graph);
     containerEl.innerHTML = svg;
     if (bindFunctions) bindFunctions(containerEl);
+
+    // Hydrate fixed-size avatar placeholders with real Codex thumbnail images safely via DOM
+    containerEl.querySelectorAll(".rf-web-node-avatar[data-avatar-node]").forEach((slot) => {
+      const safeId = slot.getAttribute("data-avatar-node");
+      const resolved = safeId ? safeToResolved.get(safeId) : null;
+      if (!resolved?.imageUrl) {
+        slot.remove();
+        return;
+      }
+      const img = document.createElement("img");
+      img.src = resolved.imageUrl;
+      img.alt = resolved.name || "";
+      img.referrerPolicy = "no-referrer";
+      img.decoding = "async";
+      img.className = "rf-web-node-avatar-img";
+      img.onerror = () => slot.remove();
+      slot.appendChild(img);
+    });
 
     // Restore saved scroll position (or center the rendered diagram nicely on first load)
     requestAnimationFrame(() => {
@@ -947,7 +974,14 @@ export function renderRelationshipWebChapter(paneContainer, state) {
 
             return `
               <li class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-slate-950/75 border border-slate-800 hover:border-amber-500/40 transition text-xs">
-                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                  ${
+                    n.imageUrl
+                      ? `<img src="${escapeHtml(n.imageUrl)}" alt="${escapeHtml(n.name)}" loading="lazy" referrerpolicy="no-referrer"
+                          class="w-6 h-6 rounded-full object-cover object-top border border-amber-400/50 bg-slate-900 shrink-0"
+                          onerror="this.style.display='none'" />`
+                      : ""
+                  }
                   <button type="button" data-web-open-dossier="${escapeHtml(n.nodeId)}"
                     class="font-semibold text-amber-100 hover:underline truncate max-w-[150px] text-left"
                     title="Open Codex Dossier">
@@ -1661,13 +1695,22 @@ export function renderRelationshipWebChapter(paneContainer, state) {
             class="w-full px-3 py-2 text-left hover:bg-slate-800/80 transition flex items-center justify-between gap-2 text-xs ${
               already ? "opacity-55" : ""
             }">
-            <div class="min-w-0">
-              <span class="font-semibold text-amber-100">${escapeHtml(item.name)}</span>
+            <div class="flex items-center gap-2 min-w-0">
               ${
-                item.subtitle
-                  ? `<span class="text-[10px] text-slate-400 ml-1.5">${escapeHtml(item.subtitle)}</span>`
+                item.imageUrl
+                  ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" referrerpolicy="no-referrer"
+                      class="w-6 h-6 rounded-full object-cover object-top border border-amber-400/50 bg-slate-900 shrink-0"
+                      onerror="this.style.display='none'" />`
                   : ""
               }
+              <div class="min-w-0 truncate">
+                <span class="font-semibold text-amber-100">${escapeHtml(item.name)}</span>
+                ${
+                  item.subtitle
+                    ? `<span class="text-[10px] text-slate-400 ml-1.5">${escapeHtml(item.subtitle)}</span>`
+                    : ""
+                }
+              </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${
