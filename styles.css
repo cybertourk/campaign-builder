@@ -1126,6 +1126,47 @@ html[data-theme="parchment"] #web-mermaid-container g.node.rf-web-node-focused {
 filter: drop-shadow(0 0 10px rgba(139, 38, 29, 0.85));
 }
 
+.rf-web-node {
+display: flex;
+flex-direction: column;
+align-items: center;
+gap: 2px;
+line-height: 1.25;
+}
+
+.rf-web-node-row {
+display: flex;
+align-items: center;
+gap: 6px;
+}
+
+.rf-web-node-cat {
+font-size: 10px;
+opacity: 0.78;
+font-weight: 500;
+}
+
+.web-group-toggle-btn {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+width: 18px;
+height: 18px;
+border-radius: 4px;
+font-size: 12px;
+font-weight: 800;
+cursor: pointer;
+background: rgba(251, 191, 36, 0.22);
+border: 1px solid rgba(251, 191, 36, 0.65);
+color: #fef3c7;
+}
+
+html[data-theme="parchment"] .web-group-toggle-btn {
+background: #f4dfae;
+border-color: #8b261d;
+color: #6b1a12;
+}
+
 /* 12. Custom Scrollbars & Modal Inner Scroll Body
 ---------------------------------------------------------------------------- */
 .rpg-modal-body {

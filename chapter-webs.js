@@ -130,12 +130,11 @@ function escapeHtml(str) {
 
 function sanitizeMermaidLabel(str) {
   return String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "'")
-    .replace(/[`#;]/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/["']/g, "\u2019")
+    .replace(/[`#;|]/g, " ")
     .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -368,12 +367,30 @@ async function loadMermaidEngine(themeMode) {
   return mermaid;
 }
 
+function getMermaidClassName(rn) {
+  if (!rn || rn.isOrphan) return "orphan";
+  if (rn.categoryId === "key-npc") return "keyNpc";
+  if (rn.categoryId === "minor-npc") return "minorNpc";
+  const allowed = new Set([
+    "pc",
+    "faction",
+    "town",
+    "kingdom",
+    "market",
+    "enemy",
+    "deity",
+    "item",
+    "event"
+  ]);
+  return allowed.has(rn.categoryId) ? rn.categoryId : "event";
+}
+
 function getMermaidClassDefs(isParchment) {
   if (isParchment) {
     return [
       "classDef pc fill:#fef3c7,stroke:#b45309,stroke-width:2px,color:#78350f,font-weight:bold;",
-      "classDef key-npc fill:#fffdf8,stroke:#8b261d,stroke-width:2px,color:#231409,font-weight:600;",
-      "classDef minor-npc fill:#f8f1e1,stroke:#8a6c4e,stroke-width:1.5px,color:#3a210d;",
+      "classDef keyNpc fill:#fffdf8,stroke:#8b261d,stroke-width:2px,color:#231409,font-weight:600;",
+      "classDef minorNpc fill:#f8f1e1,stroke:#8a6c4e,stroke-width:1.5px,color:#3a210d;",
       "classDef faction fill:#e8f0fe,stroke:#1d4ed8,stroke-width:2px,color:#1e3a8a,font-weight:bold;",
       "classDef town fill:#dcfce7,stroke:#15803d,stroke-width:2px,color:#14532d,font-weight:600;",
       "classDef kingdom fill:#d1fae5,stroke:#047857,stroke-width:2.5px,color:#064e3b,font-weight:bold;",
@@ -383,13 +400,13 @@ function getMermaidClassDefs(isParchment) {
       "classDef item fill:#f3e8ff,stroke:#7e22ce,stroke-width:2px,color:#581c87;",
       "classDef event fill:#ffedd5,stroke:#c2410c,stroke-width:1.5px,color:#7c2d12;",
       "classDef orphan fill:#f1f5f9,stroke:#94a3b8,stroke-width:1.5px,stroke-dasharray:4 4,color:#475569;",
-      "classDef groupRing fill:rgba(243,228,198,0.45),stroke:#8b5a2b,stroke-width:2px,stroke-dasharray:6 4,color:#5c1610;"
+      "classDef groupRing fill:#f3e4c6,fill-opacity:0.45,stroke:#8b5a2b,stroke-width:2px,stroke-dasharray:6 4,color:#5c1610;"
     ].join("\n");
   }
   return [
     "classDef pc fill:#451a03,stroke:#fbbf24,stroke-width:2px,color:#fef3c7,font-weight:bold;",
-    "classDef key-npc fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#fef3c7,font-weight:600;",
-    "classDef minor-npc fill:#0f172a,stroke:#38bdf8,stroke-width:1.5px,color:#e0f2fe;",
+    "classDef keyNpc fill:#1e293b,stroke:#f59e0b,stroke-width:2px,color:#fef3c7,font-weight:600;",
+    "classDef minorNpc fill:#0f172a,stroke:#38bdf8,stroke-width:1.5px,color:#e0f2fe;",
     "classDef faction fill:#1e1b4b,stroke:#818cf8,stroke-width:2px,color:#e0e7ff,font-weight:bold;",
     "classDef town fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#d1fae5,font-weight:600;",
     "classDef kingdom fill:#022c22,stroke:#10b981,stroke-width:2.5px,color:#a7f3d0,font-weight:bold;",
@@ -399,7 +416,7 @@ function getMermaidClassDefs(isParchment) {
     "classDef item fill:#3b0764,stroke:#c084fc,stroke-width:2px,color:#f3e8ff;",
     "classDef event fill:#431407,stroke:#fb923c,stroke-width:1.5px,color:#ffedd5;",
     "classDef orphan fill:#1e293b,stroke:#64748b,stroke-width:1.5px,stroke-dasharray:4 4,color:#94a3b8;",
-    "classDef groupRing fill:rgba(15,23,42,0.55),stroke:#fbbf24,stroke-width:2px,stroke-dasharray:6 4,color:#fde68a;"
+    "classDef groupRing fill:#0f172a,fill-opacity:0.55,stroke:#fbbf24,stroke-width:2px,stroke-dasharray:6 4,color:#fde68a;"
   ].join("\n");
 }
 
@@ -483,7 +500,7 @@ async function renderMermaidGraph({
   const renderedNodeIds = new Set();
 
   const direction = web.direction === "LR" ? "LR" : "TD";
-  let graph = `graph ${direction}\n`;
+  let graph = `flowchart ${direction}\n`;
   graph += getMermaidClassDefs(isParchment) + "\n";
 
   const renderEntityLine = (rn) => {
@@ -494,37 +511,30 @@ async function renderMermaidGraph({
     const safeName = sanitizeMermaidLabel(rn.name || "Unknown");
     const [shapeL, shapeR] = getNodeShapeDelimiters(rn.categoryId);
     const catMeta = getCategoryMeta(rn.categoryId);
+    const shortCat = sanitizeMermaidLabel(catMeta.shortLabel);
     const isGroupable = GROUPABLE_CATEGORIES.has(rn.categoryId);
     const childCount = resolvedNodes.filter((c) => c.parent === rn.nodeId).length;
     const isExpanded = expandedGroups.has(rn.nodeId);
 
-    let labelHtml = `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.25;">`;
+    // IMPORTANT: Keep Mermaid node HTML completely free of double quotes ("), colons (:), and semicolons (;)
+    let labelHtml = `<div class='rf-web-node'>`;
     if (isGroupable && childCount > 0) {
       const toggleSymbol = isExpanded ? "−" : "+";
-      const toggleBg = isParchment
-        ? "background:rgba(139,38,29,0.14);border:1px solid rgba(139,38,29,0.45);color:#6b1a12;"
-        : "background:rgba(251,191,36,0.18);border:1px solid rgba(251,191,36,0.55);color:#fef3c7;";
-      labelHtml += `<div style="display:flex;align-items:center;gap:6px;"><span>${safeName}</span><span class="web-group-toggle-btn" data-group-node="${safeId}" title="${
+      labelHtml += `<div class='rf-web-node-row'><span>${safeName}</span><span class='web-group-toggle-btn' data-group-node='${safeId}' title='${
         isExpanded ? "Collapse Group" : "Expand Group"
-      }" style="${toggleBg}display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:4px;font-size:12px;font-weight:800;cursor:pointer;">${toggleSymbol}</span></div>`;
+      }'>${toggleSymbol}</span></div>`;
       if (!isExpanded) {
-        labelHtml += `<span style="font-size:10px;opacity:0.78;">${sanitizeMermaidLabel(
-          catMeta.shortLabel
-        )} • ${childCount} inside</span>`;
+        labelHtml += `<span class='rf-web-node-cat'>${shortCat} • ${childCount} inside</span>`;
       } else {
-        labelHtml += `<span style="font-size:10px;opacity:0.72;">${sanitizeMermaidLabel(
-          catMeta.shortLabel
-        )}</span>`;
+        labelHtml += `<span class='rf-web-node-cat'>${shortCat}</span>`;
       }
     } else {
       labelHtml += `<span>${safeName}</span>`;
-      labelHtml += `<span style="font-size:10px;opacity:0.72;">${sanitizeMermaidLabel(
-        catMeta.shortLabel
-      )}</span>`;
+      labelHtml += `<span class='rf-web-node-cat'>${shortCat}</span>`;
     }
     labelHtml += `</div>`;
 
-    const cssClass = rn.isOrphan ? "orphan" : rn.categoryId;
+    const cssClass = getMermaidClassName(rn);
     return `${safeId}${shapeL}${labelHtml}${shapeR}:::${cssClass}\n`;
   };
 
@@ -612,27 +622,22 @@ async function renderMermaidGraph({
     const tgtSafe = nodeIdToSafe.get(effTarget);
     if (!srcSafe || !tgtSafe) return;
 
-    const safeLabel = conn.label ? `"${sanitizeMermaidLabel(conn.label)}"` : "";
+    const cleanEdgeLabel = sanitizeMermaidLabel(conn.label || "").replace(/\|/g, "/");
     const connType = conn.type || "ally";
     const styleMeta =
       WEB_CONNECTION_TYPES.find((t) => t.id === connType) || WEB_CONNECTION_TYPES[0];
 
-    if (safeLabel) {
-      if (connType === "enemy" || connType === "blood") {
-        graph += `${srcSafe} == ${safeLabel} ==> ${tgtSafe}\n`;
-      } else if (connType === "affiliated" || connType === "debt") {
-        graph += `${srcSafe} -. ${safeLabel} .-> ${tgtSafe}\n`;
-      } else {
-        graph += `${srcSafe} -- ${safeLabel} --> ${tgtSafe}\n`;
-      }
+    const arrow =
+      connType === "enemy" || connType === "blood"
+        ? "==>"
+        : connType === "affiliated" || connType === "debt"
+        ? "-.->"
+        : "-->";
+
+    if (cleanEdgeLabel) {
+      graph += `${srcSafe} ${arrow}|"${cleanEdgeLabel}"| ${tgtSafe}\n`;
     } else {
-      if (connType === "enemy" || connType === "blood") {
-        graph += `${srcSafe} ==> ${tgtSafe}\n`;
-      } else if (connType === "affiliated" || connType === "debt") {
-        graph += `${srcSafe} -.-> ${tgtSafe}\n`;
-      } else {
-        graph += `${srcSafe} --> ${tgtSafe}\n`;
-      }
+      graph += `${srcSafe} ${arrow} ${tgtSafe}\n`;
     }
 
     const strokeColor = isParchment ? styleMeta.strokeLight : styleMeta.strokeDark;
@@ -1224,11 +1229,11 @@ export function renderRelationshipWebChapter(paneContainer, state) {
         <!-- Floating Legend & Zoom Controls -->
         <div class="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-2 pointer-events-none">
           <div id="web-legend-card"
-            class="pointer-events-auto px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-700/80 shadow-xl backdrop-blur-sm text-[10px] font-semibold uppercase tracking-wider text-slate-200 space-y-1">
+            class="pointer-events-auto px-3 py-1.5 rounded-xl bg-slate-950/90 border border-slate-700/80 shadow-xl backdrop-blur-sm text-[10px] font-semibold uppercase tracking-wider text-slate-200 flex flex-wrap items-center gap-x-3 gap-y-1 max-w-[calc(100%-3.5rem)]">
             ${WEB_CONNECTION_TYPES.map(
               (t) => `
-                <div class="flex items-center gap-2">
-                  <span class="inline-block w-5 ${t.legendClass}"></span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="inline-block w-4 ${t.legendClass}"></span>
                   <span>${escapeHtml(t.shortLabel)}</span>
                 </div>
               `
