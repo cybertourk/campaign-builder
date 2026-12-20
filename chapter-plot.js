@@ -82,9 +82,11 @@ function getDefaultPlotData() {
   };
 }
 
-function createBlankAdventure(index) {
+let pendingFocusAdventureTitle = false;
+
+function createBlankAdventure() {
   return {
-    title: `Quest ${index}`,
+    title: "",
     startLocation: "",
     playerLevel: "",
     experiencePts: "",
@@ -688,32 +690,28 @@ function renderCampaignFrameTab(data, state) {
 
 function renderAdventuresTab(data) {
   const adventures = data.adventures || [];
-  const activeAdv = adventures[selectedAdventureIndex] || null;
+  const isStarterDraft = adventures.length === 0;
+  const activeAdv = isStarterDraft ? createBlankAdventure() : adventures[selectedAdventureIndex] || adventures[0];
 
   return `
+    <!-- Quest-by-Quest Prompt Header & Add Button -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
-        <h3 class="text-sm font-bold text-white">Quests, Acts &amp; Adventure Modules</h3>
-        <p class="text-xs text-slate-400">
-          Break your campaign into individual quests or acts with starting locations, hooks, encounters, loot, and battle maps.
+        <h3 class="text-sm font-bold text-white">What is a quest or adventure in your campaign?</h3>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Start by sketching one quest or act below—add more quests, hooks, and battle maps as your story unfolds.
         </p>
       </div>
       <button type="button" id="add-adventure-btn"
-        class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
-        <i data-lucide="plus" class="w-4 h-4"></i> Add Quest / Act
+        class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Add Another Quest</span>
       </button>
     </div>
 
     ${
-      adventures.length === 0
+      adventures.length > 0
         ? `
-          <div class="text-center py-12 border border-dashed border-slate-800 rounded-xl bg-slate-950/30">
-            <i data-lucide="swords" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
-            <p class="text-sm font-medium text-slate-300">No Quests or Acts Added Yet</p>
-            <p class="text-xs text-slate-500 mt-1">Click "Add Quest / Act" to build your first session-ready quest sheet.</p>
-          </div>
-        `
-        : `
           <!-- Numbered Quest / Act Progression Track -->
           <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="flex items-center gap-1.5 flex-wrap">
@@ -731,6 +729,11 @@ function renderAdventuresTab(data) {
               `
                 )
                 .join("")}
+              <button type="button" id="add-adventure-pill-btn"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>New Quest</span>
+              </button>
             </div>
 
             ${
@@ -748,25 +751,31 @@ function renderAdventuresTab(data) {
                 : ""
             }
           </div>
+        `
+        : ""
+    }
 
-          ${
-            activeAdv
-              ? `
-                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
-                  <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                    <div class="flex-1">
-                      <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">
-                        Quest / Act Title
-                      </label>
-                      <input type="text" data-adv-field="title" value="${escapeHtml(activeAdv.title || "")}"
-                        placeholder="e.g., Act One: The Merchant Cart, Shadows Over Oakhaven"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <button type="button" id="delete-adventure-btn"
-                      class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-end">
-                      Remove Quest
-                    </button>
-                  </div>
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="flex-1">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">
+            Quest / Act Title
+          </label>
+          <input type="text" data-adv-field="title" value="${escapeHtml(activeAdv.title || "")}"
+            placeholder="e.g., Act One: The Merchant Cart, Shadows Over Oakhaven"
+            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        ${
+          !isStarterDraft
+            ? `
+              <button type="button" id="delete-adventure-btn"
+                class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-start sm:self-end shrink-0">
+                Remove Quest
+              </button>
+            `
+            : ""
+        }
+      </div>
 
                   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-900/50 border border-slate-800 rounded-xl p-3.5">
                     <div>
@@ -845,11 +854,6 @@ function renderAdventuresTab(data) {
                     </div>
                   </div>
                 </div>
-              `
-              : ""
-          }
-        `
-    }
   `;
 }
 
@@ -1019,13 +1023,28 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     }
   });
 
+  if (pendingFocusAdventureTitle) {
+    pendingFocusAdventureTitle = false;
+    requestAnimationFrame(() => {
+      const titleInput = paneContainer.querySelector('[data-adv-field="title"]');
+      if (titleInput) {
+        titleInput.focus();
+        titleInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+
   // Quests & Adventures controls
-  paneContainer.querySelector("#add-adventure-btn")?.addEventListener("click", () => {
+  const handleAddAdventure = () => {
     collectPlotForm(paneContainer, data);
-    data.adventures.push(createBlankAdventure(data.adventures.length + 1));
+    data.adventures.push(createBlankAdventure());
     selectedAdventureIndex = data.adventures.length - 1;
-    rerenderWithLocalData();
-  });
+    pendingFocusAdventureTitle = true;
+    rerenderWithLocalData(true);
+  };
+
+  paneContainer.querySelector("#add-adventure-btn")?.addEventListener("click", handleAddAdventure);
+  paneContainer.querySelector("#add-adventure-pill-btn")?.addEventListener("click", handleAddAdventure);
 
   paneContainer.querySelectorAll(".select-adv-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1039,7 +1058,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     if (selectedAdventureIndex > 0) {
       collectPlotForm(paneContainer, data);
       selectedAdventureIndex -= 1;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     }
   });
 
@@ -1047,7 +1066,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     if (selectedAdventureIndex < data.adventures.length - 1) {
       collectPlotForm(paneContainer, data);
       selectedAdventureIndex += 1;
-      rerenderWithLocalData();
+      rerenderWithLocalData(false);
     }
   });
 
@@ -1061,7 +1080,7 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
     }
     data.adventures.splice(selectedAdventureIndex, 1);
     selectedAdventureIndex = Math.max(0, selectedAdventureIndex - 1);
-    rerenderWithLocalData();
+    rerenderWithLocalData(true);
   });
 
   // Adventure Map live preview
@@ -1100,11 +1119,30 @@ function collectPlotForm(container, data) {
     }
   });
 
-  if (activePlotTab === "adventures" && data.adventures[selectedAdventureIndex]) {
-    container.querySelectorAll("[data-adv-field]").forEach((el) => {
-      const aField = el.getAttribute("data-adv-field");
-      data.adventures[selectedAdventureIndex][aField] = el.value;
-    });
+  if (activePlotTab === "adventures") {
+    const fieldEls = container.querySelectorAll("[data-adv-field]");
+    if (fieldEls.length === 0) return;
+
+    if (data.adventures[selectedAdventureIndex]) {
+      fieldEls.forEach((el) => {
+        const aField = el.getAttribute("data-adv-field");
+        data.adventures[selectedAdventureIndex][aField] = el.value;
+      });
+    } else {
+      const draftEntry = createBlankAdventure();
+      let hasAnyContent = false;
+      fieldEls.forEach((el) => {
+        const aField = el.getAttribute("data-adv-field");
+        draftEntry[aField] = el.value;
+        if (String(el.value || "").trim().length > 0) {
+          hasAnyContent = true;
+        }
+      });
+      if (hasAnyContent) {
+        data.adventures.push(draftEntry);
+        selectedAdventureIndex = data.adventures.length - 1;
+      }
+    }
   }
 }
 

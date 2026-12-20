@@ -25,6 +25,47 @@ export const SETTING_TABS = [
 let activeSettingTab = "overview";
 let selectedKingdomIndex = 0;
 let selectedTownIndex = 0;
+let pendingFocusSettingField = null; // 'kingdom' | 'town' | 'market'
+
+function createBlankKingdom() {
+  return {
+    name: "",
+    characteristics: "",
+    keyNpcs: "",
+    settlements: "",
+    history: "",
+    government: "",
+    laws: "",
+    socialEconomic: "",
+    racesLanguages: "",
+    rumors: "",
+    kingdomMapUrl: ""
+  };
+}
+
+function createBlankTown() {
+  return {
+    name: "",
+    keyNpcs: "",
+    notableLocations: "",
+    localHistory: "",
+    localGovernment: "",
+    laws: "",
+    socialEconomic: "",
+    racesLanguages: "",
+    rumors: "",
+    townMapUrl: ""
+  };
+}
+
+function createBlankMarket() {
+  return {
+    marketName: "",
+    traderName: "",
+    townLocation: "",
+    itemsAndPrices: ""
+  };
+}
 
 // Track collapsible section states so busy forms stay clean & focused
 const collapsedSettingCards = {
@@ -170,19 +211,22 @@ export function renderCampaignSettingChapter(paneContainer, state, options = {})
       const key = btn.getAttribute("data-collapse-key");
       collapsedSettingCards[key] = !collapsedSettingCards[key];
       draftLifecycle.persistLocalBeforeRerender(false);
-      renderCampaignSettingChapter(paneContainer, state);
+      renderCampaignSettingChapter(paneContainer, state, options);
       if (window.lucide) window.lucide.createIcons();
     });
   });
 
+  if (activeSettingTab === "world-profile") {
+    wireWorldProfileShortcuts(paneContainer, state, data, draftLifecycle, options);
+  }
   if (activeSettingTab === "kingdoms") {
-    wireKingdomControls(paneContainer, state, existingDoc, data, draftLifecycle);
+    wireKingdomControls(paneContainer, state, existingDoc, data, draftLifecycle, options);
   }
   if (activeSettingTab === "towns") {
-    wireTownControls(paneContainer, state, existingDoc, data, draftLifecycle);
+    wireTownControls(paneContainer, state, existingDoc, data, draftLifecycle, options);
   }
   if (activeSettingTab === "markets") {
-    wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle);
+    wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle, options);
   }
 
   if (activeSettingTab === "world-map") {
@@ -401,7 +445,8 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
         )}
       `;
 
-    case "world-profile":
+    case "world-profile": {
+      const kingdoms = data.kingdoms || [];
       return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div class="lg:col-span-7 space-y-5">
@@ -421,13 +466,39 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
             )}
           </div>
 
-          <div class="lg:col-span-5">
+          <div class="lg:col-span-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                Realms &amp; Regions (${kingdoms.length})
+              </span>
+              <button type="button" id="profile-add-kingdom-btn"
+                class="rpg-btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold">
+                <i data-lucide="plus" class="w-3 h-3 text-amber-300"></i>
+                <span>Add a Kingdom</span>
+              </button>
+            </div>
+            ${
+              kingdoms.length > 0
+                ? `<div class="flex items-center gap-1.5 flex-wrap">
+                    ${kingdoms
+                      .map(
+                        (k, i) => `
+                      <button type="button" data-jump-kingdom-idx="${i}"
+                        class="profile-jump-kingdom-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-900 border border-slate-700/80 text-amber-100 hover:border-amber-400/70 transition">
+                        ${escapeHtml(k.name || `Kingdom #${i + 1}`)}
+                      </button>
+                    `
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
             ${renderField(
               "kingdomsSummary",
-              "Kingdoms / Counties Overview",
-              "List the major realms, provinces, or territories at a glance (you can build full 2-page sheets for each in Kingdoms & Regions)...",
+              "Notable Realms & Regions (Optional At-a-Glance Notes)",
+              "Optional rough notes on major lands or borders—you can build full profiles one region at a time in Realms & Provinces...",
               data.kingdomsSummary,
-              10
+              8
             )}
           </div>
         </div>
@@ -440,6 +511,7 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
           5
         )}
       `;
+    }
 
     case "world-details":
       return `
@@ -568,31 +640,62 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
   }
 }
 
+function wireWorldProfileShortcuts(paneContainer, state, data, draftLifecycle, options = {}) {
+  const navigateTo = (secId) => {
+    if (typeof options.onNavigateSection === "function") {
+      options.onNavigateSection(secId);
+    } else {
+      activeSettingTab = secId;
+      renderCampaignSettingChapter(paneContainer, state, options);
+      if (window.lucide) window.lucide.createIcons();
+    }
+  };
+
+  paneContainer.querySelectorAll(".profile-jump-kingdom-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      collectFormIntoData(paneContainer, data);
+      draftLifecycle?.persistLocalBeforeRerender(false);
+      selectedKingdomIndex = Number(btn.getAttribute("data-jump-kingdom-idx")) || 0;
+      navigateTo("kingdoms");
+    });
+  });
+
+  paneContainer.querySelector("#profile-add-kingdom-btn")?.addEventListener("click", () => {
+    collectFormIntoData(paneContainer, data);
+    if (data.kingdoms.length > 0) {
+      data.kingdoms.push(createBlankKingdom());
+      selectedKingdomIndex = data.kingdoms.length - 1;
+      draftLifecycle?.persistLocalBeforeRerender(true);
+    } else {
+      selectedKingdomIndex = 0;
+      draftLifecycle?.persistLocalBeforeRerender(false);
+    }
+    pendingFocusSettingField = "kingdom";
+    navigateTo("kingdoms");
+  });
+}
+
 function renderKingdomsTab(data) {
   const kingdoms = data.kingdoms || [];
-  const activeKingdom = kingdoms[selectedKingdomIndex] || null;
+  const isStarterDraft = kingdoms.length === 0;
+  const activeKingdom = isStarterDraft ? createBlankKingdom() : kingdoms[selectedKingdomIndex] || kingdoms[0];
 
   return `
+    <!-- Region-by-Region Prompt Header & Add Button -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
-        <h3 class="text-sm font-bold text-white">Kingdoms & Regions in the World</h3>
-        <p class="text-xs text-slate-400">Create a detailed 2-page profile for each kingdom, nation, or major region.</p>
+        <h3 class="text-sm font-bold text-white">What is a kingdom, nation, or region in your world?</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Start by building one province or realm below—add more lands anytime as your party explores.</p>
       </div>
-      <button type="button" id="add-kingdom-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
-        <i data-lucide="plus" class="w-4 h-4"></i> Add Kingdom
+      <button type="button" id="add-kingdom-btn" class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Add Another Kingdom</span>
       </button>
     </div>
 
     ${
-      kingdoms.length === 0
+      kingdoms.length > 0
         ? `
-          <div class="text-center py-12 border border-dashed border-slate-800 rounded-xl bg-slate-950/30">
-            <i data-lucide="castle" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
-            <p class="text-sm font-medium text-slate-300">No Kingdoms Added Yet</p>
-            <p class="text-xs text-slate-500 mt-1">Click "Add Kingdom" to fill out a Kingdom Profile sheet.</p>
-          </div>
-        `
-        : `
           <div class="flex items-center gap-2 flex-wrap">
             ${kingdoms
               .map(
@@ -607,145 +710,154 @@ function renderKingdomsTab(data) {
             `
               )
               .join("")}
+            <button type="button" id="add-kingdom-pill-btn"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>New Kingdom</span>
+            </button>
+          </div>
+        `
+        : ""
+    }
+
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="flex-1">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Kingdom / Region Name</label>
+          <input type="text" data-kingdom-field="name" value="${escapeHtml(activeKingdom.name || "")}"
+            placeholder="e.g., The Duchy of Valenwood"
+            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        ${
+          !isStarterDraft
+            ? `
+              <button type="button" id="delete-kingdom-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-start sm:self-end shrink-0">
+                Remove Kingdom
+              </button>
+            `
+            : ""
+        }
+      </div>
+
+      <!-- Widescreen 2-Column Layout -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div class="xl:col-span-6 space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">
+              Characteristics <span class="font-normal text-slate-500">(capital, industries, size, wealth, trade)</span>
+            </label>
+            <textarea data-kingdom-field="characteristics" rows="3"
+              placeholder="Capital city, primary industries (farming/fishing/mining), size, demographics, wealth & trade..."
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.characteristics || "")}</textarea>
           </div>
 
-          ${
-            activeKingdom
-              ? `
-                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
-                  <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                    <div class="flex-1">
-                      <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Kingdom / Region Name</label>
-                      <input type="text" data-kingdom-field="name" value="${escapeHtml(activeKingdom.name || "")}"
-                        placeholder="e.g., The Duchy of Valenwood"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <button type="button" id="delete-kingdom-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-end">
-                      Remove Kingdom
-                    </button>
-                  </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Government and Leadership</label>
+              <textarea data-kingdom-field="government" rows="3"
+                placeholder="Who holds power, succession rules, local magistrates..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.government || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Laws</label>
+              <textarea data-kingdom-field="laws" rows="3"
+                placeholder="Strict edicts, banned magic/weapons, punishments, taxes..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.laws || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Social / Economic Factors</label>
+              <textarea data-kingdom-field="socialEconomic" rows="3"
+                placeholder="Prosperity, poverty, guild influence, class tensions..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.socialEconomic || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Races and Languages</label>
+              <textarea data-kingdom-field="racesLanguages" rows="3"
+                placeholder="Dominant populations, minorities, regional dialects..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.racesLanguages || "")}</textarea>
+            </div>
+          </div>
+        </div>
 
-                  <!-- Widescreen 2-Column Layout -->
-                  <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                    <div class="xl:col-span-6 space-y-4">
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">
-                          Characteristics <span class="font-normal text-slate-500">(capital, industries, size, wealth, trade)</span>
-                        </label>
-                        <textarea data-kingdom-field="characteristics" rows="3"
-                          placeholder="Capital city, primary industries (farming/fishing/mining), size, demographics, wealth & trade..."
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.characteristics || "")}</textarea>
-                      </div>
+        <div class="xl:col-span-6 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Key NPCs</label>
+              <textarea data-kingdom-field="keyNpcs" rows="3"
+                placeholder="Rulers, advisors, guildmasters, notable figures..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.keyNpcs || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">States / Cities / Towns</label>
+              <textarea data-kingdom-field="settlements" rows="3"
+                placeholder="Major provinces, walled cities, port towns, border forts..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.settlements || "")}</textarea>
+            </div>
+          </div>
 
-                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Government and Leadership</label>
-                          <textarea data-kingdom-field="government" rows="3"
-                            placeholder="Who holds power, succession rules, local magistrates..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.government || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Laws</label>
-                          <textarea data-kingdom-field="laws" rows="3"
-                            placeholder="Strict edicts, banned magic/weapons, punishments, taxes..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.laws || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Social / Economic Factors</label>
-                          <textarea data-kingdom-field="socialEconomic" rows="3"
-                            placeholder="Prosperity, poverty, guild influence, class tensions..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.socialEconomic || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Races and Languages</label>
-                          <textarea data-kingdom-field="racesLanguages" rows="3"
-                            placeholder="Dominant populations, minorities, regional dialects..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.racesLanguages || "")}</textarea>
-                        </div>
-                      </div>
-                    </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">History</label>
+            <textarea data-kingdom-field="history" rows="3"
+              placeholder="Founding myths, past wars, treaties, turning points..."
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.history || "")}</textarea>
+          </div>
 
-                    <div class="xl:col-span-6 space-y-4">
-                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Key NPCs</label>
-                          <textarea data-kingdom-field="keyNpcs" rows="3"
-                            placeholder="Rulers, advisors, guildmasters, notable figures..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.keyNpcs || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">States / Cities / Towns</label>
-                          <textarea data-kingdom-field="settlements" rows="3"
-                            placeholder="Major provinces, walled cities, port towns, border forts..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.settlements || "")}</textarea>
-                        </div>
-                      </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Rumors</label>
+            <textarea data-kingdom-field="rumors" rows="3"
+              placeholder="Tavern whispers, conspiracies, adventure hooks tied to this kingdom..."
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.rumors || "")}</textarea>
+          </div>
 
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">History</label>
-                        <textarea data-kingdom-field="history" rows="3"
-                          placeholder="Founding myths, past wars, treaties, turning points..."
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.history || "")}</textarea>
-                      </div>
-
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Rumors</label>
-                        <textarea data-kingdom-field="rumors" rows="3"
-                          placeholder="Tavern whispers, conspiracies, adventure hooks tied to this kingdom..."
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeKingdom.rumors || "")}</textarea>
-                      </div>
-
-                      <div class="space-y-2">
-                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                          Kingdom Map Image URL (Optional)
-                        </label>
-                        <input type="url" data-kingdom-field="kingdomMapUrl" value="${escapeHtml(activeKingdom.kingdomMapUrl || "")}"
-                          placeholder="https://... (Paste a kingdom or regional map image link)"
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-                        <div id="kingdom-map-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
-                          ${
-                            activeKingdom.kingdomMapUrl
-                              ? `<img src="${escapeHtml(activeKingdom.kingdomMapUrl)}" alt="Kingdom Map" class="max-h-80 mx-auto rounded-lg border border-slate-700 object-contain" />`
-                              : `<p class="text-xs text-slate-500 py-5">Paste a kingdom map URL above to preview it here.</p>`
-                          }
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `
-              : ""
-          }
-        `
-    }
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Kingdom Map Image URL (Optional)
+            </label>
+            <input type="url" data-kingdom-field="kingdomMapUrl" value="${escapeHtml(activeKingdom.kingdomMapUrl || "")}"
+              placeholder="https://... (Paste a kingdom or regional map image link)"
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+            <div id="kingdom-map-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
+              ${
+                activeKingdom.kingdomMapUrl
+                  ? `<img src="${escapeHtml(activeKingdom.kingdomMapUrl)}" alt="Kingdom Map" class="max-h-80 mx-auto rounded-lg border border-slate-700 object-contain" />`
+                  : `<p class="text-xs text-slate-500 py-5">Paste a kingdom map URL above to preview it here.</p>`
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   `;
 }
 
-function wireKingdomControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+function wireKingdomControls(paneContainer, state, existingDoc, data, draftLifecycle, options = {}) {
   const rerenderWithLocalData = (mutated = true) => {
     draftLifecycle?.persistLocalBeforeRerender(mutated);
-    renderCampaignSettingChapter(paneContainer, state);
+    renderCampaignSettingChapter(paneContainer, state, options);
     if (window.lucide) window.lucide.createIcons();
   };
 
-  paneContainer.querySelector("#add-kingdom-btn")?.addEventListener("click", () => {
-    collectFormIntoData(paneContainer, data);
-    data.kingdoms.push({
-      name: `Kingdom ${data.kingdoms.length + 1}`,
-      characteristics: "",
-      keyNpcs: "",
-      settlements: "",
-      history: "",
-      government: "",
-      laws: "",
-      socialEconomic: "",
-      racesLanguages: "",
-      rumors: "",
-      kingdomMapUrl: ""
+  if (pendingFocusSettingField === "kingdom") {
+    pendingFocusSettingField = null;
+    requestAnimationFrame(() => {
+      const nameInput = paneContainer.querySelector('[data-kingdom-field="name"]');
+      if (nameInput) {
+        nameInput.focus();
+        nameInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     });
+  }
+
+  const handleAddKingdom = () => {
+    collectFormIntoData(paneContainer, data);
+    data.kingdoms.push(createBlankKingdom());
     selectedKingdomIndex = data.kingdoms.length - 1;
-    rerenderWithLocalData();
-  });
+    pendingFocusSettingField = "kingdom";
+    rerenderWithLocalData(true);
+  };
+
+  paneContainer.querySelector("#add-kingdom-btn")?.addEventListener("click", handleAddKingdom);
+  paneContainer.querySelector("#add-kingdom-pill-btn")?.addEventListener("click", handleAddKingdom);
 
   paneContainer.querySelectorAll(".select-kingdom-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -765,7 +877,7 @@ function wireKingdomControls(paneContainer, state, existingDoc, data, draftLifec
     }
     data.kingdoms.splice(selectedKingdomIndex, 1);
     selectedKingdomIndex = Math.max(0, selectedKingdomIndex - 1);
-    rerenderWithLocalData();
+    rerenderWithLocalData(true);
   });
 
   const kMapInput = paneContainer.querySelector('[data-kingdom-field="kingdomMapUrl"]');
@@ -782,29 +894,25 @@ function wireKingdomControls(paneContainer, state, existingDoc, data, draftLifec
 
 function renderTownsTab(data) {
   const towns = data.towns || [];
-  const activeTown = towns[selectedTownIndex] || null;
+  const isStarterDraft = towns.length === 0;
+  const activeTown = isStarterDraft ? createBlankTown() : towns[selectedTownIndex] || towns[0];
 
   return `
+    <!-- Settlement-by-Settlement Prompt Header & Add Button -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
-        <h3 class="text-sm font-bold text-white">Towns, Cities & Settlements</h3>
-        <p class="text-xs text-slate-400">Build detailed settlement sheets with key NPCs, businesses, local laws, rumors, and town maps.</p>
+        <h3 class="text-sm font-bold text-white">What is a town, city, or settlement in your world?</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Start with your opening hub or village below—add more settlements, rumors, and maps as you go.</p>
       </div>
-      <button type="button" id="add-town-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
-        <i data-lucide="plus" class="w-4 h-4"></i> Add Town / City
+      <button type="button" id="add-town-btn" class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Add Another Town</span>
       </button>
     </div>
 
     ${
-      towns.length === 0
+      towns.length > 0
         ? `
-          <div class="text-center py-12 border border-dashed border-slate-800 rounded-xl bg-slate-950/30">
-            <i data-lucide="building-2" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
-            <p class="text-sm font-medium text-slate-300">No Towns or Cities Added Yet</p>
-            <p class="text-xs text-slate-500 mt-1">Click "Add Town / City" to fill out a settlement profile and attach a town map.</p>
-          </div>
-        `
-        : `
           <div class="flex items-center gap-2 flex-wrap">
             ${towns
               .map(
@@ -819,135 +927,145 @@ function renderTownsTab(data) {
             `
               )
               .join("")}
+            <button type="button" id="add-town-pill-btn"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>New Town</span>
+            </button>
+          </div>
+        `
+        : ""
+    }
+
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="flex-1">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Town / City Name</label>
+          <input type="text" data-town-field="name" value="${escapeHtml(activeTown.name || "")}"
+            placeholder="e.g., Oakhaven, Port Brass"
+            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        ${
+          !isStarterDraft
+            ? `
+              <button type="button" id="delete-town-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-start sm:self-end shrink-0">
+                Remove Town
+              </button>
+            `
+            : ""
+        }
+      </div>
+
+      <!-- Widescreen 2-Column Layout -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div class="xl:col-span-6 space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Key NPCs</label>
+              <textarea data-town-field="keyNpcs" rows="3"
+                placeholder="Mayor, captain of the guard, innkeepers, guild leaders..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.keyNpcs || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Notable Locations &amp; Businesses</label>
+              <textarea data-town-field="notableLocations" rows="3"
+                placeholder="Taverns, blacksmiths, temples, docks, landmarks..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.notableLocations || "")}</textarea>
+            </div>
           </div>
 
-          ${
-            activeTown
-              ? `
-                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
-                  <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                    <div class="flex-1">
-                      <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">Town / City Name</label>
-                      <input type="text" data-town-field="name" value="${escapeHtml(activeTown.name || "")}"
-                        placeholder="e.g., Oakhaven, Port Brass"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <button type="button" id="delete-town-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-end">
-                      Remove Town
-                    </button>
-                  </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Local Government &amp; Leadership</label>
+              <textarea data-town-field="localGovernment" rows="3"
+                placeholder="Council, lord, sheriff, guild magistrates..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.localGovernment || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Laws</label>
+              <textarea data-town-field="laws" rows="3"
+                placeholder="Gate taxes, weapon restrictions, curfews, local justice..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.laws || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Social / Economic Factors</label>
+              <textarea data-town-field="socialEconomic" rows="3"
+                placeholder="Primary exports, wealth gap, slums vs. noble quarters..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.socialEconomic || "")}</textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Races and Languages</label>
+              <textarea data-town-field="racesLanguages" rows="3"
+                placeholder="Local demographics, districts, spoken languages..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.racesLanguages || "")}</textarea>
+            </div>
+          </div>
+        </div>
 
-                  <!-- Widescreen 2-Column Layout -->
-                  <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                    <div class="xl:col-span-6 space-y-4">
-                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Key NPCs</label>
-                          <textarea data-town-field="keyNpcs" rows="3"
-                            placeholder="Mayor, captain of the guard, innkeepers, guild leaders..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.keyNpcs || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Notable Locations &amp; Businesses</label>
-                          <textarea data-town-field="notableLocations" rows="3"
-                            placeholder="Taverns, blacksmiths, temples, docks, landmarks..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.notableLocations || "")}</textarea>
-                        </div>
-                      </div>
+        <div class="xl:col-span-6 space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Local History</label>
+            <textarea data-town-field="localHistory" rows="4"
+              placeholder="How the settlement was founded, past disasters, famous events..."
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.localHistory || "")}</textarea>
+          </div>
 
-                      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Local Government &amp; Leadership</label>
-                          <textarea data-town-field="localGovernment" rows="3"
-                            placeholder="Council, lord, sheriff, guild magistrates..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.localGovernment || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Laws</label>
-                          <textarea data-town-field="laws" rows="3"
-                            placeholder="Gate taxes, weapon restrictions, curfews, local justice..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.laws || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Social / Economic Factors</label>
-                          <textarea data-town-field="socialEconomic" rows="3"
-                            placeholder="Primary exports, wealth gap, slums vs. noble quarters..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.socialEconomic || "")}</textarea>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-semibold text-slate-300 mb-1">Races and Languages</label>
-                          <textarea data-town-field="racesLanguages" rows="3"
-                            placeholder="Local demographics, districts, spoken languages..."
-                            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.racesLanguages || "")}</textarea>
-                        </div>
-                      </div>
-                    </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Rumors</label>
+            <textarea data-town-field="rumors" rows="4"
+              placeholder="Local gossip, missing persons, haunted cellars, job postings..."
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.rumors || "")}</textarea>
+          </div>
 
-                    <div class="xl:col-span-6 space-y-4">
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Local History</label>
-                        <textarea data-town-field="localHistory" rows="4"
-                          placeholder="How the settlement was founded, past disasters, famous events..."
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.localHistory || "")}</textarea>
-                      </div>
-
-                      <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">Rumors</label>
-                        <textarea data-town-field="rumors" rows="4"
-                          placeholder="Local gossip, missing persons, haunted cellars, job postings..."
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeTown.rumors || "")}</textarea>
-                      </div>
-
-                      <div class="space-y-2">
-                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                          Town Map Image URL (Optional)
-                        </label>
-                        <input type="url" data-town-field="townMapUrl" value="${escapeHtml(activeTown.townMapUrl || "")}"
-                          placeholder="https://... (Paste a Watabou, Inkarnate, or town map image link)"
-                          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-                        <div id="town-map-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
-                          ${
-                            activeTown.townMapUrl
-                              ? `<img src="${escapeHtml(activeTown.townMapUrl)}" alt="Town Map" class="max-h-80 mx-auto rounded-lg border border-slate-700 object-contain" />`
-                              : `<p class="text-xs text-slate-500 py-5">Paste a town map URL above to preview it here.</p>`
-                          }
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              `
-              : ""
-          }
-        `
-    }
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Town Map Image URL (Optional)
+            </label>
+            <input type="url" data-town-field="townMapUrl" value="${escapeHtml(activeTown.townMapUrl || "")}"
+              placeholder="https://... (Paste a Watabou, Inkarnate, or town map image link)"
+              class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+            <div id="town-map-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
+              ${
+                activeTown.townMapUrl
+                  ? `<img src="${escapeHtml(activeTown.townMapUrl)}" alt="Town Map" class="max-h-80 mx-auto rounded-lg border border-slate-700 object-contain" />`
+                  : `<p class="text-xs text-slate-500 py-5">Paste a town map URL above to preview it here.</p>`
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   `;
 }
 
-function wireTownControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+function wireTownControls(paneContainer, state, existingDoc, data, draftLifecycle, options = {}) {
   const rerenderWithLocalData = (mutated = true) => {
     draftLifecycle?.persistLocalBeforeRerender(mutated);
-    renderCampaignSettingChapter(paneContainer, state);
+    renderCampaignSettingChapter(paneContainer, state, options);
     if (window.lucide) window.lucide.createIcons();
   };
 
-  paneContainer.querySelector("#add-town-btn")?.addEventListener("click", () => {
-    collectFormIntoData(paneContainer, data);
-    data.towns.push({
-      name: `Town ${data.towns.length + 1}`,
-      keyNpcs: "",
-      notableLocations: "",
-      localHistory: "",
-      localGovernment: "",
-      laws: "",
-      socialEconomic: "",
-      racesLanguages: "",
-      rumors: "",
-      townMapUrl: ""
+  if (pendingFocusSettingField === "town") {
+    pendingFocusSettingField = null;
+    requestAnimationFrame(() => {
+      const nameInput = paneContainer.querySelector('[data-town-field="name"]');
+      if (nameInput) {
+        nameInput.focus();
+        nameInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
     });
+  }
+
+  const handleAddTown = () => {
+    collectFormIntoData(paneContainer, data);
+    data.towns.push(createBlankTown());
     selectedTownIndex = data.towns.length - 1;
-    rerenderWithLocalData();
-  });
+    pendingFocusSettingField = "town";
+    rerenderWithLocalData(true);
+  };
+
+  paneContainer.querySelector("#add-town-btn")?.addEventListener("click", handleAddTown);
+  paneContainer.querySelector("#add-town-pill-btn")?.addEventListener("click", handleAddTown);
 
   paneContainer.querySelectorAll(".select-town-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -967,7 +1085,7 @@ function wireTownControls(paneContainer, state, existingDoc, data, draftLifecycl
     }
     data.towns.splice(selectedTownIndex, 1);
     selectedTownIndex = Math.max(0, selectedTownIndex - 1);
-    rerenderWithLocalData();
+    rerenderWithLocalData(true);
   });
 
   const tMapInput = paneContainer.querySelector('[data-town-field="townMapUrl"]');
@@ -984,95 +1102,101 @@ function wireTownControls(paneContainer, state, existingDoc, data, draftLifecycl
 
 function renderMarketsTab(data) {
   const markets = data.markets || [];
+  const isStarterDraft = markets.length === 0;
+  const displayMarkets = isStarterDraft ? [createBlankMarket()] : markets;
 
   return `
+    <!-- Tavern / Shop Prompt Header & Add Button -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
-        <h3 class="text-sm font-bold text-white">Markets, Bazaars & Merchants</h3>
-        <p class="text-xs text-slate-400">Track local markets, traders, locations, and specialty goods with prices.</p>
+        <h3 class="text-sm font-bold text-white">What is a tavern, shop, or market in your world?</h3>
+        <p class="text-xs text-slate-400 mt-0.5">Start with one local tavern, merchant, or bazaar below—add more shops anytime.</p>
       </div>
-      <button type="button" id="add-market-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
-        <i data-lucide="plus" class="w-4 h-4"></i> Add Market / Shop
+      <button type="button" id="add-market-btn" class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Add Another Market / Shop</span>
       </button>
     </div>
 
-    ${
-      markets.length === 0
-        ? `
-          <div class="text-center py-12 border border-dashed border-slate-800 rounded-xl bg-slate-950/30">
-            <i data-lucide="store" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
-            <p class="text-sm font-medium text-slate-300">No Markets Added Yet</p>
-            <p class="text-xs text-slate-500 mt-1">Click "Add Market / Shop" to log vendors, locations, and inventory prices.</p>
-          </div>
-        `
-        : `
-          <div class="space-y-4">
-            ${markets
-              .map(
-                (m, idx) => `
-              <div data-market-card="${idx}" class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
-                <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-800/80">
-                  <span class="text-xs font-bold uppercase tracking-wider text-indigo-400">Market #${idx + 1}</span>
+    <div class="space-y-4">
+      ${displayMarkets
+        .map(
+          (m, idx) => `
+        <div data-market-card="${idx}" class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
+          <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-800/80">
+            <span class="text-xs font-bold uppercase tracking-wider text-indigo-400">Market / Tavern #${idx + 1}</span>
+            ${
+              !isStarterDraft
+                ? `
                   <button type="button" data-delete-market="${idx}" class="delete-market-btn text-xs text-slate-400 hover:text-rose-400 transition">
                     Remove
                   </button>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                  <div class="md:col-span-5 space-y-3">
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-300 mb-1">Market Name</label>
-                      <input type="text" data-market-idx="${idx}" data-market-field="marketName" value="${escapeHtml(m.marketName || "")}"
-                        placeholder="e.g., The Gilded Anvil, Night Bazaar"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-300 mb-1">Trader Name</label>
-                      <input type="text" data-market-idx="${idx}" data-market-field="traderName" value="${escapeHtml(m.traderName || "")}"
-                        placeholder="e.g., Mistress Vespera"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <div>
-                      <label class="block text-xs font-semibold text-slate-300 mb-1">Town / Location</label>
-                      <input type="text" data-market-idx="${idx}" data-market-field="townLocation" value="${escapeHtml(m.townLocation || "")}"
-                        placeholder="e.g., Oakhaven — Dock Ward"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                  </div>
-
-                  <div class="md:col-span-7">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Items and Prices</label>
-                    <textarea data-market-idx="${idx}" data-market-field="itemsAndPrices" rows="7"
-                      placeholder="List notable wares, services, and prices (e.g., Healing Potion — 50 gp, Silvered Dagger — 105 gp)..."
-                      class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(m.itemsAndPrices || "")}</textarea>
-                  </div>
-                </div>
-              </div>
-            `
-              )
-              .join("")}
+                `
+                : ""
+            }
           </div>
-        `
-    }
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+            <div class="md:col-span-5 space-y-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Market / Tavern Name</label>
+                <input type="text" data-market-idx="${idx}" data-market-field="marketName" value="${escapeHtml(m.marketName || "")}"
+                  placeholder="e.g., The Gilded Anvil, The Lantern & Pine Tavern, Night Bazaar"
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Proprietor / Trader Name</label>
+                <input type="text" data-market-idx="${idx}" data-market-field="traderName" value="${escapeHtml(m.traderName || "")}"
+                  placeholder="e.g., Mistress Vespera"
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Town / Location</label>
+                <input type="text" data-market-idx="${idx}" data-market-field="townLocation" value="${escapeHtml(m.townLocation || "")}"
+                  placeholder="e.g., Oakhaven — Dock Ward"
+                  class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+              </div>
+            </div>
+
+            <div class="md:col-span-7">
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Items, Services &amp; Prices</label>
+              <textarea data-market-idx="${idx}" data-market-field="itemsAndPrices" rows="7"
+                placeholder="List notable wares, house specials, services, and prices (e.g., Healing Potion — 50 gp, Silvered Dagger — 105 gp)..."
+                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(m.itemsAndPrices || "")}</textarea>
+            </div>
+          </div>
+        </div>
+      `
+        )
+        .join("")}
+    </div>
   `;
 }
 
-function wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle) {
+function wireMarketControls(paneContainer, state, existingDoc, data, draftLifecycle, options = {}) {
   const rerenderWithLocalData = (mutated = true) => {
     draftLifecycle?.persistLocalBeforeRerender(mutated);
-    renderCampaignSettingChapter(paneContainer, state);
+    renderCampaignSettingChapter(paneContainer, state, options);
     if (window.lucide) window.lucide.createIcons();
   };
 
+  if (pendingFocusSettingField === "market") {
+    pendingFocusSettingField = null;
+    requestAnimationFrame(() => {
+      const inputs = paneContainer.querySelectorAll('[data-market-field="marketName"]');
+      const lastInput = inputs[inputs.length - 1];
+      if (lastInput) {
+        lastInput.focus();
+        lastInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+
   paneContainer.querySelector("#add-market-btn")?.addEventListener("click", () => {
     collectFormIntoData(paneContainer, data);
-    data.markets.push({
-      marketName: "",
-      traderName: "",
-      townLocation: "",
-      itemsAndPrices: ""
-    });
-    rerenderWithLocalData();
+    data.markets.push(createBlankMarket());
+    pendingFocusSettingField = "market";
+    rerenderWithLocalData(true);
   });
 
   paneContainer.querySelectorAll(".delete-market-btn").forEach((btn) => {
@@ -1086,7 +1210,7 @@ function wireMarketControls(paneContainer, state, existingDoc, data, draftLifecy
       }
       collectFormIntoData(paneContainer, data);
       data.markets.splice(idx, 1);
-      rerenderWithLocalData();
+      rerenderWithLocalData(true);
     });
   });
 }
@@ -1097,28 +1221,84 @@ function collectFormIntoData(container, data) {
     data[key] = el.value;
   });
 
-  if (activeSettingTab === "kingdoms" && data.kingdoms[selectedKingdomIndex]) {
-    container.querySelectorAll("[data-kingdom-field]").forEach((el) => {
-      const kField = el.getAttribute("data-kingdom-field");
-      data.kingdoms[selectedKingdomIndex][kField] = el.value;
-    });
+  if (activeSettingTab === "kingdoms") {
+    const fieldEls = container.querySelectorAll("[data-kingdom-field]");
+    if (fieldEls.length > 0) {
+      if (data.kingdoms[selectedKingdomIndex]) {
+        fieldEls.forEach((el) => {
+          const kField = el.getAttribute("data-kingdom-field");
+          data.kingdoms[selectedKingdomIndex][kField] = el.value;
+        });
+      } else {
+        const draftEntry = createBlankKingdom();
+        let hasAnyContent = false;
+        fieldEls.forEach((el) => {
+          const kField = el.getAttribute("data-kingdom-field");
+          draftEntry[kField] = el.value;
+          if (String(el.value || "").trim().length > 0) {
+            hasAnyContent = true;
+          }
+        });
+        if (hasAnyContent) {
+          data.kingdoms.push(draftEntry);
+          selectedKingdomIndex = data.kingdoms.length - 1;
+        }
+      }
+    }
   }
 
-  if (activeSettingTab === "towns" && data.towns[selectedTownIndex]) {
-    container.querySelectorAll("[data-town-field]").forEach((el) => {
-      const tField = el.getAttribute("data-town-field");
-      data.towns[selectedTownIndex][tField] = el.value;
-    });
+  if (activeSettingTab === "towns") {
+    const fieldEls = container.querySelectorAll("[data-town-field]");
+    if (fieldEls.length > 0) {
+      if (data.towns[selectedTownIndex]) {
+        fieldEls.forEach((el) => {
+          const tField = el.getAttribute("data-town-field");
+          data.towns[selectedTownIndex][tField] = el.value;
+        });
+      } else {
+        const draftEntry = createBlankTown();
+        let hasAnyContent = false;
+        fieldEls.forEach((el) => {
+          const tField = el.getAttribute("data-town-field");
+          draftEntry[tField] = el.value;
+          if (String(el.value || "").trim().length > 0) {
+            hasAnyContent = true;
+          }
+        });
+        if (hasAnyContent) {
+          data.towns.push(draftEntry);
+          selectedTownIndex = data.towns.length - 1;
+        }
+      }
+    }
   }
 
   if (activeSettingTab === "markets") {
-    container.querySelectorAll("[data-market-field]").forEach((el) => {
-      const idx = Number(el.getAttribute("data-market-idx"));
-      const mField = el.getAttribute("data-market-field");
-      if (data.markets[idx]) {
-        data.markets[idx][mField] = el.value;
+    const fieldEls = container.querySelectorAll("[data-market-field]");
+    if (fieldEls.length > 0) {
+      if (data.markets.length > 0) {
+        fieldEls.forEach((el) => {
+          const idx = Number(el.getAttribute("data-market-idx"));
+          const mField = el.getAttribute("data-market-field");
+          if (data.markets[idx]) {
+            data.markets[idx][mField] = el.value;
+          }
+        });
+      } else {
+        const draftEntry = createBlankMarket();
+        let hasAnyContent = false;
+        fieldEls.forEach((el) => {
+          const mField = el.getAttribute("data-market-field");
+          draftEntry[mField] = el.value;
+          if (String(el.value || "").trim().length > 0) {
+            hasAnyContent = true;
+          }
+        });
+        if (hasAnyContent) {
+          data.markets.push(draftEntry);
+        }
       }
-    });
+    }
   }
 }
 

@@ -297,7 +297,10 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       ),
 
     "deities:religion-overview":
-      hasText(deitiesDoc.religionEssentialToPlot) || hasText(deitiesDoc.godsAndCharacteristicsOverview),
+      hasText(deitiesDoc.religionEssentialToPlot) ||
+      hasText(deitiesDoc.godsCountFocus) ||
+      hasText(deitiesDoc.playersNeedFollowers) ||
+      hasText(deitiesDoc.godsAndCharacteristicsOverview),
     "deities:deity-profiles": (deitiesDoc.deities || []).length > 0,
     "deities:misc-notes": hasText(deitiesDoc.miscNotes),
 
@@ -1361,7 +1364,10 @@ export function renderCampaignWorkspace(container, state) {
         if (activeSec === "interactive-atlas") {
           renderInteractiveAtlasChapter(mainPane, state);
         } else {
-          renderCampaignSettingChapter(mainPane, state, { activeSectionId: activeSec });
+          renderCampaignSettingChapter(mainPane, state, {
+            activeSectionId: activeSec,
+            onNavigateSection: (secId) => jumpToChapterSection("campaign-setting", secId)
+          });
         }
         break;
       case "plot-adventures":
@@ -1374,7 +1380,10 @@ export function renderCampaignWorkspace(container, state) {
         renderEnemiesChapter(mainPane, state, { activeSectionId: activeSec });
         break;
       case "deities":
-        renderDeitiesChapter(mainPane, state, { activeSectionId: activeSec });
+        renderDeitiesChapter(mainPane, state, {
+          activeSectionId: activeSec,
+          onNavigateSection: (secId) => jumpToChapterSection("deities", secId)
+        });
         break;
       case "faction":
         renderFactionsChapter(mainPane, state, {
@@ -1383,7 +1392,10 @@ export function renderCampaignWorkspace(container, state) {
         });
         break;
       case "npc":
-        renderNpcChapter(mainPane, state, { activeSectionId: activeSec });
+        renderNpcChapter(mainPane, state, {
+          activeSectionId: activeSec,
+          onNavigateSection: (secId) => jumpToChapterSection("npc", secId)
+        });
         break;
       case "item-list":
         renderItemsChapter(mainPane, state, { activeSectionId: activeSec });

@@ -17,16 +17,62 @@ import {
 } from "./system-rulesets.js";
 
 export const NPC_TABS = [
-  { id: "npc-overview", label: "Casting Prompts", icon: "users" },
   { id: "key-npcs", label: "Major Allies & Rivals", icon: "star" },
   { id: "minor-npcs", label: "Townsfolk & Contacts", icon: "user" },
+  { id: "npc-overview", label: "Casting Prompts", icon: "users" },
   { id: "misc-notes", label: "Name Bank & Notes", icon: "sticky-note" }
 ];
 
-let activeNpcTab = "npc-overview";
+let activeNpcTab = "key-npcs";
 let activeNpcSubView = "all"; // 'all' | 'stats' | 'identity' | 'story'
 let selectedKeyNpcIndex = 0;
 let selectedMinorNpcIndex = 0;
+let pendingFocusNpcName = false;
+
+function createBlankNpc(kind = "key") {
+  const entry = {
+    name: "",
+    imageUrl: "",
+    strength: "",
+    dexterity: "",
+    constitution: "",
+    intelligence: "",
+    wisdom: "",
+    charisma: "",
+    dhTraits: {
+      agility: "+0",
+      strength: "+0",
+      finesse: "+0",
+      instinct: "+0",
+      presence: "+0",
+      knowledge: "+0"
+    },
+    dhDifficulty: "",
+    dhThresholdMajor: "",
+    dhThresholdSevere: "",
+    dhHp: "",
+    dhStress: "",
+    dhCommunity: "",
+    dhAncestry: "",
+    dhExperiences: "",
+    age: "",
+    gender: "",
+    race: "",
+    alignment: "",
+    profession: "",
+    location: "",
+    equipmentItems: "",
+    appearance: "",
+    languages: "",
+    motivation: "",
+    plotHook: "",
+    personality: ""
+  };
+  if (kind === "key") {
+    entry.backstory = "";
+  }
+  return entry;
+}
 
 function getDefaultNpcData() {
   return {
@@ -81,8 +127,8 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
             ${
               dhMode
-                ? "Populate your Daggerheart world with major patrons, rivals, and memorable townsfolk complete with Traits, Heritage, and Experiences."
-                : "Populate your world with major plot-driving characters and memorable locals your players will love talking to."
+                ? "Build your Daggerheart cast one character at a time—major patrons, rivals, and memorable locals with Traits, Heritage, and Experiences."
+                : "Build your world's cast one character at a time—major plot-driving allies, rivals, and memorable locals."
             }
           </p>
         </div>
@@ -116,9 +162,11 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
   });
 
   if (activeNpcTab === "key-npcs") {
-    wireNpcListControls(paneContainer, state, existingDoc, data, "key", draftLifecycle);
+    wireNpcListControls(paneContainer, state, existingDoc, data, "key", draftLifecycle, options);
   } else if (activeNpcTab === "minor-npcs") {
-    wireNpcListControls(paneContainer, state, existingDoc, data, "minor", draftLifecycle);
+    wireNpcListControls(paneContainer, state, existingDoc, data, "minor", draftLifecycle, options);
+  } else if (activeNpcTab === "npc-overview") {
+    wireNpcOverviewShortcuts(paneContainer, state, data, draftLifecycle, options);
   }
 
   paneContainer.querySelector("#save-npc-btn").addEventListener("click", async () => {
@@ -159,21 +207,71 @@ export function renderNpcChapter(paneContainer, state, options = {}) {
 
 function renderNpcTabContent(tabId, data, dhMode = false) {
   switch (tabId) {
-    case "npc-overview":
+    case "npc-overview": {
+      const keyNpcs = data.keyNpcs || [];
+      const minorNpcs = data.minorNpcs || [];
+      const totalCount = keyNpcs.length + minorNpcs.length;
       return `
         <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+          <!-- Quick link to the character-by-character builders -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800/80">
+            <div class="space-y-1.5 min-w-0">
+              <div class="text-xs font-bold uppercase tracking-wider text-amber-200">
+                Cast in Your World (${totalCount})
+              </div>
+              ${
+                totalCount === 0
+                  ? `<p class="text-xs text-slate-400">No NPCs created yet—add characters one at a time in <strong>Major Allies &amp; Rivals</strong> or <strong>Townsfolk &amp; Contacts</strong>.</p>`
+                  : `<div class="flex items-center gap-1.5 flex-wrap">
+                      ${keyNpcs
+                        .map(
+                          (n, i) => `
+                        <button type="button" data-jump-npc-kind="key" data-jump-npc-idx="${i}"
+                          class="overview-jump-npc-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-900 border border-amber-500/40 text-amber-100 hover:border-amber-400 transition">
+                          ★ ${escapeHtml(n.name || `Key NPC #${i + 1}`)}
+                        </button>
+                      `
+                        )
+                        .join("")}
+                      ${minorNpcs
+                        .map(
+                          (n, i) => `
+                        <button type="button" data-jump-npc-kind="minor" data-jump-npc-idx="${i}"
+                          class="overview-jump-npc-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-900 border border-slate-700/80 text-slate-200 hover:border-amber-400/70 transition">
+                          ${escapeHtml(n.name || `Local NPC #${i + 1}`)}
+                        </button>
+                      `
+                        )
+                        .join("")}
+                    </div>`
+              }
+            </div>
+            <div class="flex items-center gap-2 flex-wrap shrink-0">
+              <button type="button" id="overview-add-key-npc-btn"
+                class="rpg-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold">
+                <i data-lucide="plus" class="w-3.5 h-3.5 text-amber-300"></i>
+                <span>Add Major NPC</span>
+              </button>
+              <button type="button" id="overview-add-minor-npc-btn"
+                class="rpg-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold">
+                <i data-lucide="plus" class="w-3.5 h-3.5 text-amber-300"></i>
+                <span>Add Local NPC</span>
+              </button>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
             ${renderField(
               "mainPlotNpcsNeeded",
-              "What Types of NPCs Are Needed When Thinking About Main Plot?",
-              "List key patrons, rivals, informants, and power brokers required for your central storyline...",
+              "Story Roles to Keep in Mind for the Main Plot (Optional)",
+              "Jot down rough ideas for patrons, rivals, informants, or power brokers you might introduce later...",
               data.mainPlotNpcsNeeded,
               4
             )}
 
             ${renderField(
               "townNpcsNeeded",
-              "What Types of NPCs Are Needed When Thinking About Towns?",
+              "Everyday Town & Road Roles to Keep Handy (Optional)",
               "e.g., Blacksmiths, tavern keepers, harbor masters, local guards, herbalists, priests...",
               data.townNpcsNeeded,
               4
@@ -182,13 +280,14 @@ function renderNpcTabContent(tabId, data, dhMode = false) {
 
           ${renderField(
             "importantVsMinorNpcs",
-            "What NPCs Will Be Most Important, and Which Will Be Minor?",
-            "Map out which characters anchor recurring scenes and which minor NPCs might unexpectedly rise to prominence...",
+            "Recurring Faces vs. One-Off Encounters (Optional)",
+            "Optional notes on which characters anchor recurring scenes and which minor locals might unexpectedly rise to prominence...",
             data.importantVsMinorNpcs,
-            5
+            4
           )}
         </div>
       `;
+    }
 
     case "key-npcs":
       return renderNpcSheetEditor(data.keyNpcs, selectedKeyNpcIndex, "key", true, dhMode);
@@ -219,9 +318,9 @@ function renderNpcTabContent(tabId, data, dhMode = false) {
 }
 
 function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMode = false) {
-  const activeNpc = npcList[selectedIdx] || null;
-  const labelSingular = kind === "key" ? "Key NPC" : "NPC";
-  const labelPlural = kind === "key" ? "Key NPCs (Main Plot & Major Figures)" : "Town & Minor NPCs";
+  const isStarterDraft = npcList.length === 0;
+  const activeNpc = isStarterDraft ? createBlankNpc(kind) : npcList[selectedIdx] || npcList[0];
+  const labelSingular = kind === "key" ? "Key NPC" : "Local NPC";
   const dhTraits = activeNpc?.dhTraits || {
     agility: "+0",
     strength: "+0",
@@ -491,32 +590,33 @@ function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMo
   `;
 
   return `
+    <!-- Character-by-Character Prompt Header & Add Button -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-4">
       <div>
-        <h3 class="text-sm font-bold text-white">${labelPlural}</h3>
-        <p class="text-xs text-slate-400">
+        <h3 class="text-sm font-bold text-white">
           ${
             includeBackstory
-              ? "Full character sheet with stats, traits, equipment, plot hook, and dedicated backstory."
-              : "Quick-reference NPC sheet with stats, profession, location, personality, and plot hooks."
+              ? "Who is an important ally, patron, or rival in your world?"
+              : "Who is a memorable local or contact your party might meet?"
+          }
+        </h3>
+        <p class="text-xs text-slate-400 mt-0.5">
+          ${
+            includeBackstory
+              ? "Start by filling out one major character below—add more allies, patrons, or rivals anytime."
+              : "Start by filling out one innkeeper, merchant, guard, or local contact below—add more whenever you need them."
           }
         </p>
       </div>
-      <button type="button" id="add-npc-btn" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
-        <i data-lucide="plus" class="w-4 h-4"></i> Add ${labelSingular}
+      <button type="button" id="add-npc-btn" class="inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2 rounded-lg text-xs font-medium transition shrink-0">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Add Another ${labelSingular}</span>
       </button>
     </div>
 
     ${
-      npcList.length === 0
+      npcList.length > 0
         ? `
-          <div class="text-center py-12 border border-dashed border-slate-800 rounded-xl bg-slate-950/30">
-            <i data-lucide="users" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
-            <p class="text-sm font-medium text-slate-300">No ${labelPlural} Added Yet</p>
-            <p class="text-xs text-slate-500 mt-1">Click "Add ${labelSingular}" to create a character sheet.</p>
-          </div>
-        `
-        : `
           <!-- NPC Selector Pills -->
           <div class="flex items-center gap-2 flex-wrap">
             ${npcList
@@ -532,101 +632,174 @@ function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMo
             `
               )
               .join("")}
+            <button type="button" id="add-npc-pill-btn"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>New ${labelSingular}</span>
+            </button>
           </div>
-
-          ${
-            activeNpc
-              ? `
-                <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
-                  <!-- Top Header: NPC Name + Remove -->
-                  <div class="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
-                    <div class="flex-1">
-                      <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">${labelSingular} Name</label>
-                      <input type="text" data-npc-field="name" value="${escapeHtml(activeNpc.name || "")}"
-                        placeholder="e.g., Lord Cassian Vance, Marta the Innkeeper"
-                        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
-                    </div>
-                    <button type="button" id="delete-npc-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-end">
-                      Remove ${labelSingular}
-                    </button>
-                  </div>
-
-                  <!-- Inner Sheet Pill Sub-Tabs -->
-                  <div class="rpg-subtab-bar">
-                    ${[
-                      ["all", "layout-grid", "All Sections"],
-                      ["stats", "shield", "Traits & Stats"],
-                      ["identity", "user", "Identity & Gear"],
-                      ["story", "book-open", includeBackstory ? "Story & Backstory" : "Story & Hooks"]
-                    ]
-                      .map(
-                        ([subId, icon, label]) => `
-                      <button type="button" data-npc-subtab="${subId}"
-                        class="npc-subtab-btn rpg-subtab-btn ${activeNpcSubView === subId ? "is-active" : ""}">
-                        <i data-lucide="${icon}" class="w-3.5 h-3.5"></i>
-                        <span>${label}</span>
-                      </button>
-                    `
-                      )
-                      .join("")}
-                  </div>
-
-                  <!-- Collapsible Portrait URL & Preview -->
-                  <div class="space-y-2.5">
-                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-                      ${labelSingular} Portrait Image URL (Optional)
-                    </label>
-                    <input type="url" data-npc-field="imageUrl" value="${escapeHtml(activeNpc.imageUrl || "")}"
-                      placeholder="https://... (Paste a character portrait or token image link)"
-                      class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-                    <div id="npc-image-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
-                      ${
-                        activeNpc.imageUrl
-                          ? `<img src="${escapeHtml(activeNpc.imageUrl)}" alt="${labelSingular} Portrait" class="max-h-72 mx-auto rounded-lg border border-slate-700 object-contain" />`
-                          : `<p class="text-xs text-slate-500 py-4">Paste an image URL above to preview the character portrait here.</p>`
-                      }
-                    </div>
-                  </div>
-
-                  ${
-                    isTwoColDesktop
-                      ? `
-                        <!-- Widescreen 2-Column Desktop Layout -->
-                        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                          <div class="xl:col-span-6 space-y-5">
-                            ${statsBlockHtml}
-                            ${identityBlockHtml}
-                          </div>
-                          <div class="xl:col-span-6 space-y-5">
-                            ${storyBlockHtml}
-                          </div>
-                        </div>
-                      `
-                      : `
-                        <div class="space-y-5">
-                          ${showStats ? statsBlockHtml : ""}
-                          ${showIdentity ? identityBlockHtml : ""}
-                          ${showStory ? storyBlockHtml : ""}
-                        </div>
-                      `
-                  }
-                </div>
-              `
-              : ""
-          }
         `
+        : ""
     }
+
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-5">
+      <!-- Top Header: NPC Name + Remove -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="flex-1">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-indigo-400 mb-1">${labelSingular} Name</label>
+          <input type="text" data-npc-field="name" value="${escapeHtml(activeNpc.name || "")}"
+            placeholder="${includeBackstory ? "e.g., Lord Cassian Vance, Archmage Lyra..." : "e.g., Marta the Innkeeper, Old Barnaby the Blacksmith..."}"
+            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-base font-bold text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+        ${
+          !isStarterDraft
+            ? `
+              <button type="button" id="delete-npc-btn" class="text-xs text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded border border-slate-800 hover:border-rose-800/60 transition self-start sm:self-end shrink-0">
+                Remove ${labelSingular}
+              </button>
+            `
+            : ""
+        }
+      </div>
+
+      <!-- Inner Sheet Pill Sub-Tabs -->
+      <div class="rpg-subtab-bar">
+        ${[
+          ["all", "layout-grid", "All Sections"],
+          ["stats", "shield", "Traits & Stats"],
+          ["identity", "user", "Identity & Gear"],
+          ["story", "book-open", includeBackstory ? "Story & Backstory" : "Story & Hooks"]
+        ]
+          .map(
+            ([subId, icon, label]) => `
+          <button type="button" data-npc-subtab="${subId}"
+            class="npc-subtab-btn rpg-subtab-btn ${activeNpcSubView === subId ? "is-active" : ""}">
+            <i data-lucide="${icon}" class="w-3.5 h-3.5"></i>
+            <span>${label}</span>
+          </button>
+        `
+          )
+          .join("")}
+      </div>
+
+      <!-- Collapsible Portrait URL & Preview -->
+      <div class="space-y-2.5">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+          ${labelSingular} Portrait Image URL (Optional)
+        </label>
+        <input type="url" data-npc-field="imageUrl" value="${escapeHtml(activeNpc.imageUrl || "")}"
+          placeholder="https://... (Paste a character portrait or token image link)"
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
+        <div id="npc-image-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
+          ${
+            activeNpc.imageUrl
+              ? `<img src="${escapeHtml(activeNpc.imageUrl)}" alt="${labelSingular} Portrait" class="max-h-72 mx-auto rounded-lg border border-slate-700 object-contain" />`
+              : `<p class="text-xs text-slate-500 py-4">Paste an image URL above to preview the character portrait here.</p>`
+          }
+        </div>
+      </div>
+
+      ${
+        isTwoColDesktop
+          ? `
+            <!-- Widescreen 2-Column Desktop Layout -->
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              <div class="xl:col-span-6 space-y-5">
+                ${statsBlockHtml}
+                ${identityBlockHtml}
+              </div>
+              <div class="xl:col-span-6 space-y-5">
+                ${storyBlockHtml}
+              </div>
+            </div>
+          `
+          : `
+            <div class="space-y-5">
+              ${showStats ? statsBlockHtml : ""}
+              ${showIdentity ? identityBlockHtml : ""}
+              ${showStory ? storyBlockHtml : ""}
+            </div>
+          `
+      }
+    </div>
   `;
 }
 
-function wireNpcListControls(paneContainer, state, existingDoc, data, kind, draftLifecycle) {
+function wireNpcOverviewShortcuts(paneContainer, state, data, draftLifecycle, options = {}) {
+  const navigateTo = (targetSec) => {
+    if (typeof options.onNavigateSection === "function") {
+      options.onNavigateSection(targetSec);
+    } else {
+      activeNpcTab = targetSec;
+      renderNpcChapter(paneContainer, state, options);
+      if (window.lucide) window.lucide.createIcons();
+    }
+  };
+
+  paneContainer.querySelectorAll(".overview-jump-npc-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      collectNpcForm(paneContainer, data);
+      draftLifecycle?.persistLocalBeforeRerender(false);
+      const kind = btn.getAttribute("data-jump-npc-kind") || "key";
+      const idx = Number(btn.getAttribute("data-jump-npc-idx")) || 0;
+      if (kind === "key") {
+        selectedKeyNpcIndex = idx;
+        navigateTo("key-npcs");
+      } else {
+        selectedMinorNpcIndex = idx;
+        navigateTo("minor-npcs");
+      }
+    });
+  });
+
+  paneContainer.querySelector("#overview-add-key-npc-btn")?.addEventListener("click", () => {
+    collectNpcForm(paneContainer, data);
+    if (data.keyNpcs.length > 0) {
+      data.keyNpcs.push(createBlankNpc("key"));
+      selectedKeyNpcIndex = data.keyNpcs.length - 1;
+      draftLifecycle?.persistLocalBeforeRerender(true);
+    } else {
+      selectedKeyNpcIndex = 0;
+      draftLifecycle?.persistLocalBeforeRerender(false);
+    }
+    pendingFocusNpcName = true;
+    navigateTo("key-npcs");
+  });
+
+  paneContainer.querySelector("#overview-add-minor-npc-btn")?.addEventListener("click", () => {
+    collectNpcForm(paneContainer, data);
+    if (data.minorNpcs.length > 0) {
+      data.minorNpcs.push(createBlankNpc("minor"));
+      selectedMinorNpcIndex = data.minorNpcs.length - 1;
+      draftLifecycle?.persistLocalBeforeRerender(true);
+    } else {
+      selectedMinorNpcIndex = 0;
+      draftLifecycle?.persistLocalBeforeRerender(false);
+    }
+    pendingFocusNpcName = true;
+    navigateTo("minor-npcs");
+  });
+}
+
+function wireNpcListControls(paneContainer, state, existingDoc, data, kind, draftLifecycle, options = {}) {
   const listKey = kind === "key" ? "keyNpcs" : "minorNpcs";
 
   const rerenderWithLocalData = (mutated = true) => {
     draftLifecycle?.persistLocalBeforeRerender(mutated);
-    renderNpcChapter(paneContainer, state);
+    renderNpcChapter(paneContainer, state, options);
     if (window.lucide) window.lucide.createIcons();
   };
+
+  if (pendingFocusNpcName) {
+    pendingFocusNpcName = false;
+    requestAnimationFrame(() => {
+      const nameInput = paneContainer.querySelector('[data-npc-field="name"]');
+      if (nameInput) {
+        nameInput.focus();
+        nameInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
 
   paneContainer.querySelectorAll(".npc-subtab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -636,58 +809,21 @@ function wireNpcListControls(paneContainer, state, existingDoc, data, kind, draf
     });
   });
 
-  paneContainer.querySelector("#add-npc-btn")?.addEventListener("click", () => {
+  const handleAddNpc = () => {
     collectNpcForm(paneContainer, data);
-    const newEntry = {
-      name: `${kind === "key" ? "Key NPC" : "NPC"} ${data[listKey].length + 1}`,
-      imageUrl: "",
-      strength: "",
-      dexterity: "",
-      constitution: "",
-      intelligence: "",
-      wisdom: "",
-      charisma: "",
-      dhTraits: {
-        agility: "+0",
-        strength: "+0",
-        finesse: "+0",
-        instinct: "+0",
-        presence: "+0",
-        knowledge: "+0"
-      },
-      dhDifficulty: "",
-      dhThresholdMajor: "",
-      dhThresholdSevere: "",
-      dhHp: "",
-      dhStress: "",
-      dhCommunity: "",
-      dhAncestry: "",
-      dhExperiences: "",
-      age: "",
-      gender: "",
-      race: "",
-      alignment: "",
-      profession: "",
-      location: "",
-      equipmentItems: "",
-      appearance: "",
-      languages: "",
-      motivation: "",
-      plotHook: "",
-      personality: ""
-    };
-    if (kind === "key") {
-      newEntry.backstory = "";
-    }
-    data[listKey].push(newEntry);
+    data[listKey].push(createBlankNpc(kind));
 
     if (kind === "key") {
       selectedKeyNpcIndex = data.keyNpcs.length - 1;
     } else {
       selectedMinorNpcIndex = data.minorNpcs.length - 1;
     }
-    rerenderWithLocalData();
-  });
+    pendingFocusNpcName = true;
+    rerenderWithLocalData(true);
+  };
+
+  paneContainer.querySelector("#add-npc-btn")?.addEventListener("click", handleAddNpc);
+  paneContainer.querySelector("#add-npc-pill-btn")?.addEventListener("click", handleAddNpc);
 
   paneContainer.querySelectorAll(".select-npc-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -717,7 +853,7 @@ function wireNpcListControls(paneContainer, state, existingDoc, data, kind, draf
       data.minorNpcs.splice(selectedMinorNpcIndex, 1);
       selectedMinorNpcIndex = Math.max(0, selectedMinorNpcIndex - 1);
     }
-    rerenderWithLocalData();
+    rerenderWithLocalData(true);
   });
 
   const imgInput = paneContainer.querySelector('[data-npc-field="imageUrl"]');
@@ -737,24 +873,51 @@ function collectNpcForm(container, data) {
     data[el.getAttribute("data-npc-overview-field")] = el.value;
   });
 
-  const targetNpc =
-    activeNpcTab === "key-npcs"
-      ? data.keyNpcs[selectedKeyNpcIndex]
-      : activeNpcTab === "minor-npcs"
-      ? data.minorNpcs[selectedMinorNpcIndex]
-      : null;
+  if (activeNpcTab !== "key-npcs" && activeNpcTab !== "minor-npcs") return;
 
+  const isKey = activeNpcTab === "key-npcs";
+  const listKey = isKey ? "keyNpcs" : "minorNpcs";
+  const selectedIdx = isKey ? selectedKeyNpcIndex : selectedMinorNpcIndex;
+  const fieldEls = container.querySelectorAll("[data-npc-field]");
+  const traitEls = container.querySelectorAll("[data-npc-dh-trait]");
+  if (fieldEls.length === 0 && traitEls.length === 0) return;
+
+  let targetNpc = data[listKey][selectedIdx];
   if (targetNpc) {
-    container.querySelectorAll("[data-npc-field]").forEach((el) => {
+    fieldEls.forEach((el) => {
       const nField = el.getAttribute("data-npc-field");
       targetNpc[nField] = el.value;
     });
-
     if (!targetNpc.dhTraits) targetNpc.dhTraits = {};
-    container.querySelectorAll("[data-npc-dh-trait]").forEach((el) => {
+    traitEls.forEach((el) => {
       const trKey = el.getAttribute("data-npc-dh-trait");
       targetNpc.dhTraits[trKey] = el.value;
     });
+  } else {
+    const draftEntry = createBlankNpc(isKey ? "key" : "minor");
+    let hasAnyContent = false;
+    fieldEls.forEach((el) => {
+      const nField = el.getAttribute("data-npc-field");
+      draftEntry[nField] = el.value;
+      if (String(el.value || "").trim().length > 0) {
+        hasAnyContent = true;
+      }
+    });
+    traitEls.forEach((el) => {
+      const trKey = el.getAttribute("data-npc-dh-trait");
+      draftEntry.dhTraits[trKey] = el.value;
+      if (String(el.value || "").trim() && String(el.value || "").trim() !== "+0") {
+        hasAnyContent = true;
+      }
+    });
+    if (hasAnyContent) {
+      data[listKey].push(draftEntry);
+      if (isKey) {
+        selectedKeyNpcIndex = data.keyNpcs.length - 1;
+      } else {
+        selectedMinorNpcIndex = data.minorNpcs.length - 1;
+      }
+    }
   }
 }
 
