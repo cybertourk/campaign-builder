@@ -1200,8 +1200,8 @@ const PROMPT_TEMPLATES = [
     session1Order: 14,
     bigPictureOrder: 14,
     chapterId: "deities",
-    sectionId: "religion-overview",
-    chapterLabel: "Pantheons & Mythos › Faith & Cosmology",
+    sectionId: "deity-profiles",
+    chapterLabel: "Pantheons & Mythos › Deity & Patron Profiles",
     hasNameField: false,
     answerLabel: "Role of Gods, Faith & Patrons",
     answerPlaceholder: "Are the gods active and vocal, distant myths, locked in celestial war, or central to the main plot?",
@@ -1225,20 +1225,36 @@ const PROMPT_TEMPLATES = [
       "Mortals worship ancestral spirits and local river/mountain guardians rather than distant cosmic gods."
     ],
     readState: (ctx) => ({
-      isAnswered: Boolean(ctx.deities.religionEssentialToPlot),
+      isAnswered: Boolean(ctx.deities.religionEssentialToPlot || (ctx.deities.deities || []).length > 0),
       nameValue: "",
-      answerValue: ctx.deities.religionEssentialToPlot || ""
+      answerValue: ctx.deities.religionEssentialToPlot || ctx.deities.deities?.[0]?.notes || ""
     }),
     saveAnswer: async (entities, _nameVal, answerVal) => {
       const existing = entities.find((e) => e.type === "deities");
+      const prevDeities = Array.isArray(existing?.systemData?.deities) ? [...existing.systemData.deities] : [];
+      if (prevDeities.length === 0) {
+        prevDeities.push({
+          name: "Pantheon / Faith Overview",
+          alignment: "",
+          imageUrl: "",
+          domain: "",
+          titles: "",
+          characteristics: answerVal,
+          symbolTenets: "",
+          templeLocations: "",
+          alignedSymbols: "",
+          notes: answerVal
+        });
+      } else if (!prevDeities[0].notes) {
+        prevDeities[0] = { ...prevDeities[0], notes: answerVal };
+      }
       const sysData = {
         religionEssentialToPlot: answerVal,
         godsCountFocus: "",
         playersNeedFollowers: "",
         godsAndCharacteristicsOverview: "",
-        deities: [],
-        miscNotes: "",
         ...(existing?.systemData || {}),
+        deities: prevDeities,
         religionEssentialToPlot: answerVal
       };
       if (existing) {
@@ -1259,9 +1275,9 @@ const PROMPT_TEMPLATES = [
     stage: "Round 1 • Living World",
     session1Order: 15,
     bigPictureOrder: 15,
-    chapterId: "random-encounters",
+    chapterId: "overland-travel",
     sectionId: "encounter-tables",
-    chapterLabel: "Wilderness & Road Events › Day & Night Event Table",
+    chapterLabel: "Journeys & Encounters › Day / Night Encounters",
     hasNameField: false,
     answerLabel: "Signature Road or Wilderness Encounter",
     answerPlaceholder: "e.g., 1d4+1 Rust-Eater Wolves hunting at dusk, or a traveling clockwork merchant with a broken axle...",

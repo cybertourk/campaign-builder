@@ -10,8 +10,7 @@ import {
 } from "./state.js";
 
 export const ENCOUNTERS_TABS = [
-  { id: "encounter-tables", label: "Day / Night Encounter Table", icon: "dices" },
-  { id: "misc-notes", label: "Misc Notes", icon: "sticky-note" }
+  { id: "encounter-tables", label: "Day / Night Encounters", icon: "dices" }
 ];
 
 let activeEncountersTab = "encounter-tables";
@@ -24,9 +23,7 @@ function getDefaultEncountersData() {
 }
 
 export function renderEncountersChapter(paneContainer, state, options = {}) {
-  if (options.activeSectionId) {
-    activeEncountersTab = options.activeSectionId;
-  }
+  activeEncountersTab = "encounter-tables";
 
   const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
     state,
@@ -35,8 +32,7 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
   );
   if (!Array.isArray(data.rows)) data.rows = [];
 
-  const currentSection =
-    ENCOUNTERS_TABS.find((t) => t.id === activeEncountersTab) || ENCOUNTERS_TABS[0];
+  const currentSection = ENCOUNTERS_TABS[0];
   const statusMeta = getChapterStatusMeta(existingDoc, isDirty);
 
   paneContainer.innerHTML = `
@@ -50,7 +46,7 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
           <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-bold text-white">${escapeHtml(currentSection.label)}</h1>
             <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-              Chapter 3: Random Encounters
+              Phase IV • Journeys &amp; Encounters
             </span>
           </div>
           <p class="text-slate-400 text-xs sm:text-sm mt-1">
@@ -86,9 +82,7 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
     initialDirty: isDirty
   });
 
-  if (activeEncountersTab === "encounter-tables") {
-    wireEncounterTableControls(paneContainer, state, existingDoc, data, draftLifecycle);
-  }
+  wireEncounterTableControls(paneContainer, state, existingDoc, data, draftLifecycle);
 
   // Save to Firestore
   paneContainer.querySelector("#save-encounters-btn").addEventListener("click", async () => {
@@ -122,24 +116,7 @@ export function renderEncountersChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderEncountersTabContent(tabId, data) {
-  if (tabId === "misc-notes") {
-    return `
-      <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-        <h3 class="text-sm font-bold text-white flex items-center gap-2">
-          <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Random Encounters — Misc Notes
-        </h3>
-        <p class="text-xs text-slate-400">Jot down encounter triggers, terrain modifiers, non-combat road events, or ambush ideas.</p>
-        <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Miscellaneous Encounter Notes</label>
-          <textarea data-enc-field="miscNotes" rows="12"
-            placeholder="Write extra encounter rules, d20 trigger thresholds, or environmental twists here..."
-            class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes)}</textarea>
-        </div>
-      </div>
-    `;
-  }
-
+function renderEncountersTabContent(_tabId, data) {
   const rows = data.rows || [];
 
   return `
@@ -240,6 +217,13 @@ function renderEncountersTabContent(tabId, data) {
           </div>
         `
     }
+
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
+      <label class="block text-xs font-semibold text-slate-300 mb-1.5">Notes:</label>
+      <textarea data-enc-field="miscNotes" rows="3"
+        placeholder="Additional encounter trigger rules, d20 thresholds, or ambush notes..."
+        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes || "")}</textarea>
+    </div>
   `;
 }
 

@@ -10,9 +10,7 @@ import {
 } from "./state.js";
 
 export const DEITIES_TABS = [
-  { id: "deity-profiles", label: "Deity & Patron Profiles", icon: "sparkles" },
-  { id: "religion-overview", label: "Faith & Cosmology", icon: "sun" },
-  { id: "misc-notes", label: "Mythos Notes", icon: "sticky-note" }
+  { id: "deity-profiles", label: "Deity & Patron Profiles", icon: "sparkles" }
 ];
 
 let activeDeitiesTab = "deity-profiles";
@@ -29,30 +27,24 @@ function createBlankDeity() {
     characteristics: "",
     symbolTenets: "",
     templeLocations: "",
-    alignedSymbols: ""
+    alignedSymbols: "",
+    notes: ""
   };
 }
 
 function getDefaultDeitiesData() {
   return {
-    // Faith & Cosmology Overview Prompts (keys preserved for backward compatibility & Campaign Muse)
     religionEssentialToPlot: "",
     godsCountFocus: "",
     playersNeedFollowers: "",
     godsAndCharacteristicsOverview: "",
-
-    // Repeatable Deity Profile Sheets
     deities: [],
-
-    // Chapter 5 Misc Notes
     miscNotes: ""
   };
 }
 
 export function renderDeitiesChapter(paneContainer, state, options = {}) {
-  if (options.activeSectionId) {
-    activeDeitiesTab = options.activeSectionId;
-  }
+  activeDeitiesTab = "deity-profiles";
 
   const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
     state,
@@ -292,11 +284,6 @@ function renderDeityProfilesTab(data) {
             `
               )
               .join("")}
-            <button type="button" id="add-deity-pill-btn"
-              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>New Deity</span>
-            </button>
           </div>
         `
         : ""
@@ -396,6 +383,13 @@ function renderDeityProfilesTab(data) {
               class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeDeity.alignedSymbols || "")}</textarea>
           </div>
         </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+        <textarea data-deity-field="notes" rows="3"
+          placeholder="Additional mythos notes, holidays, relics, or secret lore for this deity..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeDeity.notes || "")}</textarea>
       </div>
     </div>
   `;

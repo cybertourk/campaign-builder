@@ -10,9 +10,7 @@ import {
 } from "./state.js";
 
 export const FACTIONS_TABS = [
-  { id: "faction-profiles", label: "Faction Dossiers", icon: "shield" },
-  { id: "factions-overview", label: "Power Dynamics", icon: "flag" },
-  { id: "misc-notes", label: "Intrigue Notes", icon: "sticky-note" }
+  { id: "faction-profiles", label: "Faction Dossiers", icon: "shield" }
 ];
 
 let activeFactionsTab = "faction-profiles";
@@ -31,31 +29,25 @@ function createBlankFaction() {
     allies: "",
     characteristics: "",
     description: "",
-    keyMembersRoles: ""
+    keyMembersRoles: "",
+    notes: ""
   };
 }
 
 function getDefaultFactionsData() {
   return {
-    // Power Dynamics Overview Prompts (all optional; keys preserved for backward compatibility)
     opposingFactionsCount: "",
     playersAlliedOrAgainst: "",
     factionsHierarchy: "",
     factionsSummaryList: "",
     mainQuestInteraction: "",
-
-    // Repeatable Faction Sheets
     factions: [],
-
-    // Chapter 6 Misc Notes
     miscNotes: ""
   };
 }
 
 export function renderFactionsChapter(paneContainer, state, options = {}) {
-  if (options.activeSectionId) {
-    activeFactionsTab = options.activeSectionId;
-  }
+  activeFactionsTab = "faction-profiles";
 
   const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
     state,
@@ -303,11 +295,6 @@ function renderFactionProfilesTab(data) {
             `
               )
               .join("")}
-            <button type="button" id="add-faction-pill-btn"
-              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>New Faction</span>
-            </button>
           </div>
         `
         : ""
@@ -422,6 +409,13 @@ function renderFactionProfilesTab(data) {
               class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeFaction.keyMembersRoles || "")}</textarea>
           </div>
         </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+        <textarea data-faction-field="notes" rows="3"
+          placeholder="Additional faction notes, party reputation, secrets, or reminders..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeFaction.notes || "")}</textarea>
       </div>
     </div>
   `;

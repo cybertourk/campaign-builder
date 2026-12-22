@@ -24,8 +24,7 @@ import {
 
 export const ENEMIES_TABS = [
   { id: "bbg-hierarchy", label: "Masterminds & Forces", icon: "crown" },
-  { id: "bestiary", label: "Threat & Adversary Codex", icon: "skull" },
-  { id: "misc-notes", label: "Tactics & Notes", icon: "sticky-note" }
+  { id: "bestiary", label: "Threat & Adversary Codex", icon: "skull" }
 ];
 
 let activeEnemiesTab = "bbg-hierarchy";
@@ -69,7 +68,11 @@ function renderEnemySubtabBar(pf1eMode = false) {
 
 export function renderEnemiesChapter(paneContainer, state, options = {}) {
   if (options.activeSectionId) {
-    activeEnemiesTab = options.activeSectionId;
+    activeEnemiesTab =
+      options.activeSectionId === "misc-notes" ? "bbg-hierarchy" : options.activeSectionId;
+  }
+  if (!ENEMIES_TABS.some((t) => t.id === activeEnemiesTab)) {
+    activeEnemiesTab = "bbg-hierarchy";
   }
 
   const dndMode = isDnd5e(state);
@@ -226,6 +229,15 @@ function renderEnemiesTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
               4
             )}
           </div>
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderField(
+              "miscNotes",
+              "Notes:",
+              "Additional villain schemes, boss phase ideas, or encounter tactics...",
+              data.miscNotes,
+              3
+            )}
+          </div>
         </div>
       `;
 
@@ -233,23 +245,6 @@ function renderEnemiesTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
       if (dhMode) return renderDaggerheartAdversaryBestiary(data);
       if (pf1eMode) return renderPf1eBestiaryTab(data);
       return renderBestiaryTab(data, dndMode);
-
-    case "misc-notes":
-      return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Enemies — Misc Notes
-          </h3>
-          <p class="text-xs text-slate-400">Jot down combat tactics, lair actions, morale rules, or monster template ideas.</p>
-          ${renderField(
-            "miscNotes",
-            "Miscellaneous Enemy Notes",
-            "Write extra villain schemes, boss phase ideas, or encounter tactics here...",
-            data.miscNotes,
-            12
-          )}
-        </div>
-      `;
 
     default:
       return "";
@@ -655,6 +650,13 @@ function renderPf1eBestiaryTab(data) {
                         </div>
                       `
                   }
+
+                  <div class="pt-3 border-t border-slate-800/80">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+                    <textarea data-enemy-field="notes" rows="3"
+                      placeholder="Additional tactics, lore, or GM reminders for this creature..."
+                      class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeEnemy.notes || "")}</textarea>
+                  </div>
                 </div>
               `
               : ""
@@ -958,6 +960,13 @@ function renderBestiaryTab(data, dndMode) {
                         </div>
                       `
                   }
+
+                  <div class="pt-3 border-t border-slate-800/80">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+                    <textarea data-enemy-field="notes" rows="3"
+                      placeholder="Additional tactics, lore, or GM reminders for this creature..."
+                      class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeEnemy.notes || "")}</textarea>
+                  </div>
                 </div>
               `
               : ""
@@ -1191,6 +1200,13 @@ function renderDaggerheartAdversaryBestiary(data) {
                         </div>
                       `
                   }
+
+                  <div class="pt-3 border-t border-slate-800/80">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+                    <textarea data-enemy-field="notes" rows="3"
+                      placeholder="Additional tactics, lore, or GM reminders for this adversary..."
+                      class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeAdv.notes || "")}</textarea>
+                  </div>
                 </div>
               `
               : ""

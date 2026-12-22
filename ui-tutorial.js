@@ -260,12 +260,6 @@ function getCalloutDefinitionsForView(state) {
           text: "Click any ancestor in the breadcrumb trail to jump up a level, or click Move Folder to re-home this location—any sub-locations inside it automatically move with it."
         },
         {
-          key: "ws-living-world-sublocations",
-          selector: "#living-world-sublocations-panel",
-          title: "Sub-Locations Inside This Folder",
-          text: "Browse every child folder nested inside this location, click any card to drill straight down, or use the + Add buttons to create new sub-locations directly inside it."
-        },
-        {
           key: "ws-frame-templates",
           selector: "#toggle-frame-templates-btn",
           title: "Daggerheart Campaign Frame Templates",

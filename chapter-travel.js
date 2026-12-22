@@ -26,15 +26,15 @@ import {
 
 export const TRAVEL_TABS = [
   { id: "examples", label: "Rules & Table Guide", icon: "book-open" },
+  { id: "encounter-tables", label: "Day / Night Encounters", icon: "dices" },
   { id: "weather", label: "Weather & Watch", icon: "cloud-sun" },
-  { id: "terrain", label: "Biomes & Route Map", icon: "mountain" },
+  { id: "terrain", label: "Biomes & Hazards", icon: "mountain" },
   { id: "hunting", label: "Foraging & Hunt (D12)", icon: "crosshair" },
   { id: "discovery", label: "Landmarks & Ruins (D12)", icon: "compass" },
   { id: "camping", label: "Making Camp (D12)", icon: "flame" },
   { id: "exploration", label: "Wayfinding (D12)", icon: "map-pin" },
   { id: "travel-npc", label: "Wayfarers (D12)", icon: "users" },
-  { id: "bard-performance", label: "Tavern Tales (D12)", icon: "music" },
-  { id: "misc-notes", label: "Journey Notes", icon: "sticky-note" }
+  { id: "bard-performance", label: "Tavern Tales (D12)", icon: "music" }
 ];
 
 let activeTravelTab = "examples";
@@ -87,7 +87,11 @@ function getDefaultTravelData() {
 
 export function renderTravelChapter(paneContainer, state, options = {}) {
   if (options.activeSectionId) {
-    activeTravelTab = options.activeSectionId;
+    activeTravelTab =
+      options.activeSectionId === "misc-notes" ? "examples" : options.activeSectionId;
+  }
+  if (!TRAVEL_TABS.some((t) => t.id === activeTravelTab)) {
+    activeTravelTab = "examples";
   }
 
   const dndMode = isDnd5e(state);
@@ -159,6 +163,12 @@ export function renderTravelChapter(paneContainer, state, options = {}) {
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
       ${renderTravelTabContent(activeTravelTab, data, dndMode, pf1eMode, dhMode)}
+      <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
+        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Notes:</label>
+        <textarea data-travel-misc="miscNotes" rows="3"
+          placeholder="Additional journey notes, rations, mount speeds, or custom travel rules..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes || "")}</textarea>
+      </div>
     </div>
   `;
 
@@ -246,22 +256,6 @@ function renderTravelTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
 
     case "terrain":
       return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-3">
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Overland Travel / Hex Crawl Map Image URL (Optional)
-          </label>
-          <input type="url" data-travel-field="travelMapUrl" value="${escapeHtml(data.travelMapUrl || "")}"
-            placeholder="https://... (Paste a regional hex map or travel route map image link)"
-            class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-indigo-500" />
-          <div id="travel-map-preview" class="border border-dashed border-slate-700 rounded-xl bg-slate-900/60 p-3 text-center">
-            ${
-              data.travelMapUrl
-                ? `<img src="${escapeHtml(data.travelMapUrl)}" alt="Overland Travel Map" class="max-h-80 mx-auto rounded-lg border border-slate-700 object-contain" />`
-                : `<p class="text-xs text-slate-500 py-4">Paste a regional or hex map URL above to preview your travel routes here.</p>`
-            }
-          </div>
-        </div>
-
         ${renderD6TableCard("terrainForestPlains", "Forest / Plains / Hills (D6)", "Terrain Hazard / Event", data.terrainForestPlains)}
         ${renderD6TableCard("terrainMountains", "Mountains / High Passes (D6)", "Terrain Hazard / Event", data.terrainMountains)}
         ${renderD6TableCard("terrainUnderground", "Underground / Caverns (D6)", "Terrain Hazard / Event", data.terrainUnderground)}
@@ -302,22 +296,6 @@ function renderTravelTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
       return `
         ${renderD12TableCard("bardSuccess", "Tavern & Bard Performance — Triumph (D12)", data.bardSuccess, "emerald")}
         ${renderD12TableCard("bardFailure", "Tavern & Bard Performance — Tough Crowd (D12)", data.bardFailure, "rose")}
-      `;
-
-    case "misc-notes":
-      return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Overland Travel — Misc Notes
-          </h3>
-          <p class="text-xs text-slate-400">Keep track of rations, mount speeds, navigation DCs, or custom regional travel rules.</p>
-          <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Miscellaneous Overland Travel Notes</label>
-            <textarea data-travel-misc="miscNotes" rows="12"
-              placeholder="Write custom hex-crawl procedures, foraging rules, or travel montages here..."
-              class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes)}</textarea>
-          </div>
-        </div>
       `;
 
     default:

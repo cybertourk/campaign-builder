@@ -28,8 +28,7 @@ export const ITEMS_TABS = [
   { id: "general-items", label: "Relics & Curiosities", icon: "package" },
   { id: "armor-list", label: "Armor & Wardings", icon: "shield" },
   { id: "weapon-list", label: "Armory & Weapons", icon: "sword" },
-  { id: "spell-list", label: "Grimoire & Spells", icon: "wand-2" },
-  { id: "misc-notes", label: "Loot & Crafting Notes", icon: "sticky-note" }
+  { id: "spell-list", label: "Grimoire & Spells", icon: "wand-2" }
 ];
 
 let activeItemsTab = "general-items";
@@ -46,7 +45,11 @@ function getDefaultItemsData() {
 
 export function renderItemsChapter(paneContainer, state, options = {}) {
   if (options.activeSectionId) {
-    activeItemsTab = options.activeSectionId;
+    activeItemsTab =
+      options.activeSectionId === "misc-notes" ? "general-items" : options.activeSectionId;
+  }
+  if (!ITEMS_TABS.some((t) => t.id === activeItemsTab)) {
+    activeItemsTab = "general-items";
   }
 
   const dndMode = isDnd5e(state);
@@ -184,24 +187,20 @@ function renderItemsTabContent(tabId, data, dndMode, pf1eMode, dhMode) {
       return renderWeaponsSection(data.weapons, dndMode, pf1eMode, dhMode);
     case "spell-list":
       return renderSpellsSection(data.spells, dndMode, pf1eMode, dhMode);
-    case "misc-notes":
-      return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Item List — Misc Notes
-          </h3>
-          <p class="text-xs text-slate-400">Jot down crafting recipes, attunement rules, currency conversion notes, or treasure parcel ideas.</p>
-          <div>
-            <label class="block text-xs font-semibold text-slate-300 mb-1.5">Miscellaneous Gear, Loot &amp; Magic Notes</label>
-            <textarea data-items-misc="miscNotes" rows="12"
-              placeholder="Write extra relic lore, potion tables, or homebrew item rules here..."
-              class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes)}</textarea>
-          </div>
-        </div>
-      `;
     default:
       return "";
   }
+}
+
+function renderItemNotesBlock(listKey, idx, notes) {
+  return `
+    <div class="pt-3 border-t border-slate-800/80">
+      <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+      <textarea data-list-key="${listKey}" data-row-idx="${idx}" data-row-field="notes" rows="2"
+        placeholder="Additional notes, origin, owner, or GM reminders..."
+        class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(notes || "")}</textarea>
+    </div>
+  `;
 }
 
 function renderRarityAttuneRow(listKey, idx, entry) {
@@ -310,6 +309,7 @@ function renderGeneralItemsSection(items, dndMode, pf1eMode) {
                     </div>
                   </div>
                 </div>
+                ${renderItemNotesBlock("items", idx, item.notes)}
               </div>
             `
               )
@@ -415,6 +415,7 @@ function renderArmorSection(armorList, dndMode, pf1eMode, dhMode) {
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(arm.description || "")}</textarea>
                   </div>
                 </div>
+                ${renderItemNotesBlock("armor", idx, arm.notes)}
               </div>
             `
               )
@@ -556,6 +557,7 @@ function renderWeaponsSection(weaponList, dndMode, pf1eMode, dhMode) {
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(wpn.description || "")}</textarea>
                   </div>
                 </div>
+                ${renderItemNotesBlock("weapons", idx, wpn.notes)}
               </div>
             `
               )
@@ -772,6 +774,7 @@ function renderSpellsSection(spellList, dndMode, pf1eMode, dhMode) {
                       class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(spl.description || "")}</textarea>
                   </div>
                 </div>
+                ${renderItemNotesBlock("spells", idx, spl.notes)}
               </div>
             `
               )

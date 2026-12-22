@@ -18,9 +18,7 @@ import {
 
 export const NPC_TABS = [
   { id: "key-npcs", label: "Major Allies & Rivals", icon: "star" },
-  { id: "minor-npcs", label: "Townsfolk & Contacts", icon: "user" },
-  { id: "npc-overview", label: "Casting Prompts", icon: "users" },
-  { id: "misc-notes", label: "Name Bank & Notes", icon: "sticky-note" }
+  { id: "minor-npcs", label: "Townsfolk & Contacts", icon: "user" }
 ];
 
 let activeNpcTab = "key-npcs";
@@ -66,7 +64,8 @@ function createBlankNpc(kind = "key") {
     languages: "",
     motivation: "",
     plotHook: "",
-    personality: ""
+    personality: "",
+    notes: ""
   };
   if (kind === "key") {
     entry.backstory = "";
@@ -87,7 +86,13 @@ function getDefaultNpcData() {
 
 export function renderNpcChapter(paneContainer, state, options = {}) {
   if (options.activeSectionId) {
-    activeNpcTab = options.activeSectionId;
+    activeNpcTab =
+      options.activeSectionId === "npc-overview" || options.activeSectionId === "misc-notes"
+        ? "key-npcs"
+        : options.activeSectionId;
+  }
+  if (!NPC_TABS.some((t) => t.id === activeNpcTab)) {
+    activeNpcTab = "key-npcs";
   }
 
   const dhMode = isDaggerheart(state);
@@ -632,11 +637,6 @@ function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMo
             `
               )
               .join("")}
-            <button type="button" id="add-npc-pill-btn"
-              class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
-              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-              <span>New ${labelSingular}</span>
-            </button>
           </div>
         `
         : ""
@@ -721,6 +721,13 @@ function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMo
             </div>
           `
       }
+
+      <div class="pt-3 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+        <textarea data-npc-field="notes" rows="3"
+          placeholder="Additional notes, voice cues, secrets, or session reminders for this NPC..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(activeNpc.notes || "")}</textarea>
+      </div>
     </div>
   `;
 }

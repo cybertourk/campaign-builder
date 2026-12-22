@@ -15,17 +15,13 @@ import { isDaggerheart, DAGGERHEART_CAMPAIGN_FRAMES } from "./system-rulesets.js
 
 export const PLOT_TABS = [
   { id: "central-tension", label: "The Core Conflict", icon: "flame" },
-  { id: "synopsis", label: "Story Arc Overview", icon: "file-text" },
-  { id: "adventures", label: "Quests & Encounter Maps", icon: "swords" },
-  { id: "misc-notes", label: "Story Scratchpad", icon: "sticky-note" }
+  { id: "adventures", label: "Quests & Encounter Maps", icon: "swords" }
 ];
 
 export const DAGGERHEART_PLOT_TABS = [
   { id: "campaign-frame", label: "Campaign Frame", icon: "sparkles" },
   { id: "central-tension", label: "The Core Conflict", icon: "flame" },
-  { id: "synopsis", label: "Story Arc Overview", icon: "file-text" },
-  { id: "adventures", label: "Quests & Encounter Maps", icon: "swords" },
-  { id: "misc-notes", label: "Story Scratchpad", icon: "sticky-note" }
+  { id: "adventures", label: "Quests & Encounter Maps", icon: "swords" }
 ];
 
 let activePlotTab = "central-tension";
@@ -63,6 +59,7 @@ function getDefaultPlotData() {
     ],
     frameMapUrl: "",
     frameMapLandmarks: "",
+    frameNotes: "",
 
     // Core Conflict / Central Tension
     apocalypticEvent: "",
@@ -71,13 +68,13 @@ function getDefaultPlotData() {
     howToStop: "",
     escalationPlotPoints: "",
 
-    // Story Arc Synopsis
+    // Story Arc Synopsis (now merged into Core Conflict)
     centralTensionSynopsis: "",
 
     // Quests & Adventures
     adventures: [],
 
-    // Story Scratchpad
+    // Core Conflict Notes (preserves legacy Story Scratchpad notes)
     miscNotes: ""
   };
 }
@@ -95,7 +92,8 @@ function createBlankAdventure() {
     battlesEnemiesXp: "",
     loot: "",
     description: "",
-    battleMapUrl: ""
+    battleMapUrl: "",
+    notes: ""
   };
 }
 
@@ -104,7 +102,10 @@ export function renderPlotChapter(paneContainer, state, options = {}) {
   const tabList = dhMode ? DAGGERHEART_PLOT_TABS : PLOT_TABS;
 
   if (options.activeSectionId) {
-    activePlotTab = options.activeSectionId;
+    activePlotTab =
+      options.activeSectionId === "synopsis" || options.activeSectionId === "misc-notes"
+        ? "central-tension"
+        : options.activeSectionId;
   }
   if (!tabList.some((t) => t.id === activePlotTab)) {
     activePlotTab = tabList[0].id;
@@ -242,27 +243,10 @@ function renderPlotTabContent(tabId, data, state) {
           ${renderField(
             "apocalypticEvent",
             "What Is the Central Conflict or Looming Crisis?",
-            "Describe the overarching war, curse, vanishing monarch, waking titan, or creeping disaster threatening the realm...",
+            "Describe the overarching war, curse, vanishing monarch, waking titan, or creeping disaster threatening the realm (define your main villain in Villains & Threats)...",
             data.apocalypticEvent,
             4
           )}
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            ${renderField(
-              "eventCause",
-              "Who or What Is Driving This Crisis?",
-              "A ruthless warlord, a fractured magical seal, a vengeful god, a desperate faction, or a natural cataclysm...",
-              data.eventCause,
-              3
-            )}
-            ${renderField(
-              "eventMotivation",
-              "What Do They Want & Why Now?",
-              "Why is this happening right at the start of the campaign? What is the culprit's endgame?",
-              data.eventMotivation,
-              3
-            )}
-          </div>
 
           ${renderField(
             "howToStop",
@@ -277,51 +261,31 @@ function renderPlotTabContent(tabId, data, state) {
             "Escalating Warning Signs & Turning Points",
             "1. Early rumor or omen in Session 1...\n2. Mid-campaign escalation if unchecked...\n3. Point of no return...",
             data.escalationPlotPoints,
-            5
+            4
           )}
-        </div>
-      `;
 
-    case "synopsis":
-      return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="file-text" class="w-4 h-4 text-indigo-400"></i> Story Arc Overview
-          </h3>
-          <p class="text-xs text-slate-400">
-            Outline your campaign's acts, major story beats, or overarching narrative flow from opening hook to climax.
-          </p>
           ${renderField(
             "centralTensionSynopsis",
-            "Campaign Narrative Outline",
+            "Story Arc & Narrative Outline",
             "Act I: The Opening Hook...\nAct II: Rising Complications & Faction Clashes...\nAct III: The Climax...",
             data.centralTensionSynopsis,
-            12
+            6
           )}
+
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderField(
+              "miscNotes",
+              "Notes:",
+              "Additional story hooks, foreshadowing clues, cliffhangers, or twists...",
+              data.miscNotes,
+              3
+            )}
+          </div>
         </div>
       `;
 
     case "adventures":
       return renderAdventuresTab(data);
-
-    case "misc-notes":
-      return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Story Scratchpad
-          </h3>
-          <p class="text-xs text-slate-400">
-            Jot down alternative quest branches, foreshadowing clues, cliffhangers, or side-quest ideas.
-          </p>
-          ${renderField(
-            "miscNotes",
-            "Miscellaneous Plot & Quest Notes",
-            "Write loose story hooks, prophecies, secret twists, or session ideas here...",
-            data.miscNotes,
-            12
-          )}
-        </div>
-      `;
 
     default:
       return "";
@@ -685,6 +649,15 @@ function renderCampaignFrameTab(data, state) {
         </div>
       `
     )}
+    <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
+      ${renderField(
+        "frameNotes",
+        "Notes:",
+        "Additional Campaign Frame notes, house rules, or table reminders...",
+        data.frameNotes,
+        3
+      )}
+    </div>
   `;
 }
 
@@ -729,11 +702,6 @@ function renderAdventuresTab(data) {
               `
                 )
                 .join("")}
-              <button type="button" id="add-adventure-pill-btn"
-                class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>New Quest</span>
-              </button>
             </div>
 
             ${
@@ -852,6 +820,13 @@ function renderAdventuresTab(data) {
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  <div class="pt-3 border-t border-slate-800/80">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1.5">Notes:</label>
+                    <textarea data-adv-field="notes" rows="3"
+                      placeholder="Additional notes, secrets, or reminders for this quest..."
+                      class="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(activeAdv.notes || "")}</textarea>
                   </div>
                 </div>
   `;

@@ -484,7 +484,8 @@ export function buildCodexRegistry(entities = []) {
       ],
       fields: [
         { label: "Features & Connections", value: [ch.dhClassHopeFeature, ch.dhConnectionsNotes, ch.classFeatures, ch.personalityTraits].filter(Boolean).join("\n") },
-        { label: "Equipment", value: ch.equipment }
+        { label: "Equipment", value: ch.equipment },
+        { label: "Notes", value: ch.notes }
       ]
     });
   });
@@ -512,7 +513,8 @@ export function buildCodexRegistry(entities = []) {
         { label: "Personality", value: person.personality },
         { label: "Motivation & Agenda", value: person.motivation },
         { label: "Plot Hook", value: person.plotHook },
-        { label: "Backstory", value: person.backstory }
+        { label: "Backstory", value: person.backstory },
+        { label: "Notes", value: person.notes }
       ]
     });
   });
@@ -537,7 +539,8 @@ export function buildCodexRegistry(entities = []) {
         { label: "Appearance", value: person.appearance },
         { label: "Personality", value: person.personality },
         { label: "Motivation", value: person.motivation },
-        { label: "Plot Hook", value: person.plotHook }
+        { label: "Plot Hook", value: person.plotHook },
+        { label: "Notes", value: person.notes }
       ]
     });
   });
@@ -563,7 +566,8 @@ export function buildCodexRegistry(entities = []) {
         { label: "Planetary Traits & Cosmology", value: w.worldCharacteristics },
         { label: "Climate & Geography", value: w.terrain },
         { label: "Current Global Events", value: w.currentEvents },
-        { label: "Magic System", value: w.magicSystem }
+        { label: "Magic System", value: w.magicSystem },
+        { label: "Notes", value: w.notes }
       ]
     });
   });
@@ -587,7 +591,8 @@ export function buildCodexRegistry(entities = []) {
         { label: "Characteristics & Wonders", value: r.characteristics },
         { label: "Flora, Fauna & Hazards", value: [r.floraFauna, r.naturalHazards].filter(Boolean).join("\n") },
         { label: "Regional History", value: r.history },
-        { label: "Rumors & Hooks", value: r.rumors }
+        { label: "Rumors & Hooks", value: r.rumors },
+        { label: "Notes", value: r.notes }
       ]
     });
   });
@@ -610,9 +615,9 @@ export function buildCodexRegistry(entities = []) {
       ],
       fields: [
         { label: "Characteristics", value: k.characteristics },
-        { label: "Major Settlements", value: k.settlements },
         { label: "History", value: k.history },
-        { label: "Local Rumors", value: k.rumors }
+        { label: "Local Rumors", value: k.rumors },
+        { label: "Notes", value: k.notes || k.settlements }
       ]
     });
   });
@@ -635,10 +640,11 @@ export function buildCodexRegistry(entities = []) {
         { label: "Laws", value: t.laws }
       ],
       fields: [
-        { label: "Notable Locations & Landmarks", value: t.notableLocations },
+        { label: "Atmosphere & Defenses", value: t.notableLocations },
         { label: "Key Locals", value: t.keyNpcs },
         { label: "Local History", value: t.localHistory },
-        { label: "Tavern Rumors", value: t.rumors }
+        { label: "Tavern Rumors", value: t.rumors },
+        { label: "Notes", value: t.notes }
       ]
     });
   });
@@ -663,7 +669,8 @@ export function buildCodexRegistry(entities = []) {
         { label: "Key Figures / Guardians", value: d.keyNpcs },
         { label: "Notable Spots", value: d.notableSpots },
         { label: "Hazards & Secrets", value: d.hazardsSecrets },
-        { label: "Rumors & Hooks", value: d.rumors }
+        { label: "Rumors & Hooks", value: d.rumors },
+        { label: "Notes", value: d.notes }
       ]
     });
   });
@@ -688,7 +695,8 @@ export function buildCodexRegistry(entities = []) {
       fields: [
         { label: "Atmosphere & Layout", value: m.atmosphere },
         { label: "Secrets & Local Hooks", value: m.secretsRumors },
-        { label: "Menu, Wares & Prices", value: m.itemsAndPrices }
+        { label: "Menu, Wares & Prices", value: m.itemsAndPrices },
+        { label: "Notes", value: m.notes }
       ]
     });
   });
@@ -712,7 +720,8 @@ export function buildCodexRegistry(entities = []) {
       fields: [
         { label: "Goal & Motivation", value: f.motivationGoal },
         { label: "Description & Methods", value: f.description },
-        { label: "Key Members", value: f.keyMembersRoles }
+        { label: "Key Members", value: f.keyMembersRoles },
+        { label: "Notes", value: f.notes }
       ]
     });
   });
@@ -737,7 +746,8 @@ export function buildCodexRegistry(entities = []) {
       fields: [
         { label: "Motives & Tactics", value: en.motivesTactics },
         { label: "Features & Actions", value: [en.traitsDescription, en.actions].filter(Boolean).join("\n") },
-        { label: "Loot & Salvage", value: en.droppedLoot }
+        { label: "Loot & Salvage", value: en.droppedLoot },
+        { label: "Notes", value: en.notes }
       ]
     });
   });
@@ -759,7 +769,8 @@ export function buildCodexRegistry(entities = []) {
       fields: [
         { label: "Holy Symbol & Tenets", value: d.symbolTenets },
         { label: "Characteristics & Dogma", value: d.characteristics },
-        { label: "Temples & Sacred Sites", value: d.templeLocations }
+        { label: "Temples & Sacred Sites", value: d.templeLocations },
+        { label: "Notes", value: d.notes }
       ]
     });
   });
@@ -777,7 +788,10 @@ export function buildCodexRegistry(entities = []) {
         { label: "Category", value: "Relic / Item" },
         { label: "Rarity", value: it.rarity }
       ],
-      fields: [{ label: "Description & Properties", value: it.description }]
+      fields: [
+        { label: "Description & Properties", value: it.description },
+        { label: "Notes", value: it.notes }
+      ]
     });
   });
 
@@ -794,7 +808,10 @@ export function buildCodexRegistry(entities = []) {
         { label: "Damage", value: wpn.damage },
         { label: "Trait / Range", value: [wpn.dhTrait, wpn.dhRange].filter(Boolean).join(" • ") }
       ],
-      fields: [{ label: "Weapon Properties", value: wpn.description }]
+      fields: [
+        { label: "Weapon Properties", value: wpn.description },
+        { label: "Notes", value: wpn.notes }
+      ]
     });
   });
 
@@ -811,7 +828,10 @@ export function buildCodexRegistry(entities = []) {
         { label: "Score / AC", value: arm.ac },
         { label: "Cost", value: arm.cost }
       ],
-      fields: [{ label: "Armor Properties", value: arm.description }]
+      fields: [
+        { label: "Armor Properties", value: arm.description },
+        { label: "Notes", value: arm.notes }
+      ]
     });
   });
 
@@ -828,7 +848,10 @@ export function buildCodexRegistry(entities = []) {
         { label: "Level", value: spl.spellLevel },
         { label: "Damage / Effect", value: spl.damage }
       ],
-      fields: [{ label: "Rules & Effect", value: spl.description }]
+      fields: [
+        { label: "Rules & Effect", value: spl.description },
+        { label: "Notes", value: spl.notes }
+      ]
     });
   });
 
@@ -850,7 +873,8 @@ export function buildCodexRegistry(entities = []) {
         { label: "Plot Hook", value: adv.plotHook },
         { label: "Encounters & Obstacles", value: adv.battlesEnemiesXp },
         { label: "Rewards & Loot", value: adv.loot },
-        { label: "Walkthrough & Notes", value: adv.description }
+        { label: "Walkthrough & GM Notes", value: adv.description },
+        { label: "Notes", value: adv.notes }
       ]
     });
   });
@@ -926,12 +950,12 @@ function findCodexBacklinks(entryOrTerm, entities = []) {
     "enemies": { label: "Villains & Threats", sectionId: "bbg-hierarchy" },
     "campaign-setting": { label: "Atlas & Realms", sectionId: "worlds" },
     "interactive-atlas": { label: "Atlas & Realms › Interactive Atlas", sectionId: "interactive-atlas" },
-    "deities": { label: "Pantheons & Mythos", sectionId: "religion-overview" },
+    "deities": { label: "Pantheons & Mythos", sectionId: "deity-profiles" },
     "item-list": { label: "Vault of Treasures", sectionId: "general-items" },
     "session-log": { label: "Chronicle & Recaps", sectionId: "session-entries" },
     "initiative-tracker": { label: "Encounter & Spotlight Board", sectionId: "combat-tracker" },
-    "random-encounters": { label: "Wilderness & Road Events", sectionId: "encounter-tables" },
-    "overland-travel": { label: "Journeys & Exploration", sectionId: "examples" }
+    "random-encounters": { label: "Journeys & Encounters › Day / Night Encounters", sectionId: "encounter-tables" },
+    "overland-travel": { label: "Journeys & Encounters", sectionId: "examples" }
   };
 
   Object.entries(chapterMeta).forEach(([type, meta]) => {

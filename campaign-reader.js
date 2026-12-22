@@ -184,7 +184,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
     sections.push({
       id: "reader-random-encounters",
       phase: "Phase IV • At the Table",
-      title: "Wilderness & Road Events",
+      title: "Journeys & Encounters — Random Tables",
       html: renderRandomEncountersSection(encounters)
     });
   }
@@ -193,7 +193,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
     sections.push({
       id: "reader-travel",
       phase: "Phase IV • At the Table",
-      title: "Journeys & Exploration Tables",
+      title: "Journeys & Encounters — Weather & Biomes",
       html: renderTravelSection(travel)
     });
   }
@@ -1188,6 +1188,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Flora & Fauna", [w.animalLife, w.plantLife].filter(Boolean).join("\n"));
         pdf.writeField("Environmental Phenomena & Disasters", [w.environmentalBuffs, w.naturalDisasters].filter(Boolean).join("\n"));
         pdf.writeField("Social Hierarchy & Underworld", [w.socialStatus, w.gangsCrime].filter(Boolean).join("\n"));
+        pdf.writeField("Notes", w.notes);
         const wUrl = (w.worldMapUrl || "").trim();
         const mapAlreadyInAtlas = wUrl && atlasMaps.some((m) => (m.url || "").trim() === wUrl);
         if (wUrl && !mapAlreadyInAtlas) {
@@ -1210,6 +1211,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Travel Routes", r.travelRoutes);
         pdf.writeField("History", r.history);
         pdf.writeField("Rumors & Hooks", r.rumors);
+        pdf.writeField("Notes", r.notes);
       }
 
       for (const k of normSetting.kingdoms || []) {
@@ -1219,9 +1221,9 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Characteristics", k.characteristics);
         pdf.writeField("Government & Laws", [k.government, k.laws].filter(Boolean).join("\n"));
         pdf.writeField("Key Leaders & NPCs", k.keyNpcs);
-        pdf.writeField("Major Settlements", k.settlements);
         pdf.writeField("History", k.history);
         pdf.writeField("Local Rumors", k.rumors);
+        pdf.writeField("Notes", k.notes || k.settlements);
       }
 
       for (const t of normSetting.towns || []) {
@@ -1229,12 +1231,13 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeEntryBanner(`${t.settlementType || "Settlement"}: ${t.name || "Unnamed Settlement"}${path ? ` — [${path}]` : ""}`);
         await pdf.tryEmbedImage(t.townMapUrl);
         pdf.writeField("Population", t.population);
-        pdf.writeField("Notable Locations & Landmarks", t.notableLocations);
+        pdf.writeField("Atmosphere & Defenses", t.notableLocations);
         pdf.writeField("Key Locals", t.keyNpcs);
         pdf.writeField("Leadership & Laws", [t.localGovernment, t.laws].filter(Boolean).join("\n"));
         pdf.writeField("Economy & Demographics", [t.socialEconomic, t.racesLanguages].filter(Boolean).join("\n"));
         pdf.writeField("Local History", t.localHistory);
         pdf.writeField("Tavern Rumors", t.rumors);
+        pdf.writeField("Notes", t.notes);
       }
 
       for (const d of normSetting.districts || []) {
@@ -1248,6 +1251,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Hazards & Secrets", d.hazardsSecrets);
         pdf.writeField("History", d.history);
         pdf.writeField("Rumors", d.rumors);
+        pdf.writeField("Notes", d.notes);
       }
 
       if (Array.isArray(normSetting.markets) && normSetting.markets.length > 0) {
@@ -1257,7 +1261,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
           normSetting.markets.map((m) => {
             const path = formatLocationPathString(normSetting, "markets", m) || m.townLocation;
             const meta = [m.localeType, m.traderName, path].filter(Boolean).join(" • ");
-            const body = [m.atmosphere, m.secretsRumors, m.itemsAndPrices].filter(Boolean).join(" | ");
+            const body = [m.atmosphere, m.secretsRumors, m.itemsAndPrices, m.notes].filter(Boolean).join(" | ");
             return `${m.marketName || "Location"}${meta ? ` (${meta})` : ""}${body ? ` — ${body}` : ""}`;
           })
         );
@@ -1468,7 +1472,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
 
     if (hasEncountersContent(encounters)) {
       chapterNum += 1;
-      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Wilderness & Road Events");
+      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Journeys & Encounters — Random Tables");
       const rows = (encounters.rows || []).filter((r) => hasText(r.day) || hasText(r.night) || hasText(r.enemies));
       pdf.writeBulletList(
         "Day & Night Encounter Table",
@@ -1478,7 +1482,7 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
 
     if (hasTravelContent(travel)) {
       chapterNum += 1;
-      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Journeys & Exploration Tables");
+      pdf.writeSectionHeader(chapterNum, "Phase IV • At the Table", "Journeys & Encounters — Weather & Biomes");
       await pdf.tryEmbedImage(travel.travelMapUrl);
       const groups = [
         ["weatherSpringDay", "Mild Season — Day Weather"],
@@ -1791,8 +1795,8 @@ function collectAllMiscNotes(entities) {
     "item-list": "Vault of Treasures",
     "session-log": "Chronicle & Recaps",
     "initiative-tracker": "Encounter & Spotlight Board",
-    "random-encounters": "Wilderness & Road Events",
-    "overland-travel": "Journeys & Exploration"
+    "random-encounters": "Journeys & Encounters (Random Tables)",
+    "overland-travel": "Journeys & Encounters"
   };
 
   Object.entries(labelMap).forEach(([type, label]) => {
@@ -1993,6 +1997,7 @@ function renderPlotSection(plot) {
           ${renderFieldBlock("Rewards & Loot", adv.loot)}
         </div>
         ${renderFieldBlock("Walkthrough & Scene Notes", adv.description, true)}
+        ${renderFieldBlock("Notes", adv.notes, true)}
         ${renderImageBlock(adv.battleMapUrl, adv.title || "Adventure Map")}
       </div>
     `
@@ -2126,6 +2131,7 @@ function renderCharactersSection(characters, dndMode, pf1eMode, dhMode) {
               ${renderFieldBlock("Community & Ancestry Features", ch.dhHeritageFeatures)}
               ${renderFieldBlock("Party Connections & Session Zero", ch.dhConnectionsNotes)}
               ${renderFieldBlock("Inventory & Class Items", ch.equipment)}
+              ${renderFieldBlock("Notes", ch.notes, true)}
             </div>
           </div>
         `;
@@ -2222,6 +2228,7 @@ function renderCharactersSection(characters, dndMode, pf1eMode, dhMode) {
               ${renderFieldBlock("Spellcasting & Spells", ch.spellNotes)}
               ${renderFieldBlock("Backpack, Gear & Coinage", [ch.equipment, `Coin: ${ch.cp || 0} CP, ${ch.sp || 0} SP, ${ch.gp || 0} GP, ${ch.pp || 0} PP`].filter(Boolean).join("\n"))}
               ${renderFieldBlock("Story, Allies & Connections", ch.bonds)}
+              ${renderFieldBlock("Notes", ch.notes, true)}
             </div>
           </div>
         `;
@@ -2285,6 +2292,7 @@ function renderCharactersSection(characters, dndMode, pf1eMode, dhMode) {
             ${renderFieldBlock("Spellcasting Notes", ch.spellNotes)}
             ${renderFieldBlock("Personality Traits", ch.personalityTraits)}
             ${renderFieldBlock("Ideals, Bonds & Flaws", [ch.ideals, ch.bonds, ch.flaws].filter(Boolean).join(" • "))}
+            ${renderFieldBlock("Notes", ch.notes, true)}
           </div>
         </div>
       `;
@@ -2325,6 +2333,7 @@ function renderNpcSection(npc, dhMode) {
         ${renderFieldBlock("Equipment & Items", person.equipmentItems)}
       </div>
       ${renderFieldBlock("Backstory", person.backstory, true)}
+      ${renderFieldBlock("Notes", person.notes, true)}
     </div>
   `;
 
@@ -2380,6 +2389,7 @@ function renderFactionsSection(factions) {
           ${renderFieldBlock("Enemies", f.enemies)}
           ${renderFieldBlock("Characteristics & Symbols", f.characteristics)}
           ${renderFieldBlock("Key Members & Roles", f.keyMembersRoles)}
+          ${renderFieldBlock("Notes", f.notes, true)}
         </div>
       </div>
     `
@@ -2490,6 +2500,7 @@ function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
                 ${renderFieldBlock("Experiences", en.experiences)}
                 ${renderFieldBlock("Features & Fear Moves", en.traitsDescription, true)}
                 ${renderFieldBlock("Loot & Salvage", en.droppedLoot, true)}
+                ${renderFieldBlock("Notes", en.notes, true)}
               </div>
             </div>
           `;
@@ -2521,6 +2532,7 @@ function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
                 ${renderFieldBlock("Spell-Like Abilities & Spells", en.pf1eSpells, true)}
                 ${renderFieldBlock("Feats, Skills & Special Qualities", [en.pf1eFeats && `Feats: ${en.pf1eFeats}`, en.skills && `Skills: ${en.skills}`, en.languages && `Languages: ${en.languages}`, en.pf1eSq && `SQ: ${en.pf1eSq}`].filter(Boolean).join("\n"), true)}
                 ${renderFieldBlock("Ecology & Treasure", [en.pf1eEnvironment && `Environment: ${en.pf1eEnvironment}`, en.pf1eOrganization && `Organization: ${en.pf1eOrganization}`, en.droppedLoot && `Treasure: ${en.droppedLoot}`].filter(Boolean).join(" • "), true)}
+                ${renderFieldBlock("Notes", en.notes, true)}
               </div>
             </div>
           `;
@@ -2550,6 +2562,7 @@ function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
               ${dndMode ? renderFieldBlock("Bonus Actions & Reactions", en.bonusReactions) : ""}
               ${dndMode ? renderFieldBlock("Legendary & Lair Actions", en.legendaryActions) : ""}
               ${renderFieldBlock("Dropped Loot", en.droppedLoot, true)}
+              ${renderFieldBlock("Notes", en.notes, true)}
             </div>
           </div>
         `;
@@ -2600,6 +2613,7 @@ function renderSettingSection(setting, atlas = {}) {
               ${renderFieldBlock("Flora & Fauna", [w.animalLife, w.plantLife].filter(Boolean).join("\n"))}
               ${renderFieldBlock("Environmental Phenomena & Disasters", [w.environmentalBuffs, w.naturalDisasters].filter(Boolean).join("\n"))}
               ${renderFieldBlock("Social Hierarchy & Underworld", [w.socialStatus, w.gangsCrime].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Notes", w.notes, true)}
             </div>
             ${mapAlreadyInAtlas ? "" : renderImageBlock(w.worldMapUrl, w.worldName || "World Map")}
             ${atlasHasData ? "" : renderFieldBlock("Realm Map Notes", w.worldMapNotes, true)}
@@ -2626,6 +2640,7 @@ function renderSettingSection(setting, atlas = {}) {
               ${renderFieldBlock("Travel Routes", r.travelRoutes)}
               ${renderFieldBlock("Regional History", r.history)}
               ${renderFieldBlock("Rumors & Hooks", r.rumors)}
+              ${renderFieldBlock("Notes", r.notes, true)}
             </div>
           </div>
         `;
@@ -2646,9 +2661,9 @@ function renderSettingSection(setting, atlas = {}) {
               ${renderFieldBlock("Characteristics", k.characteristics)}
               ${renderFieldBlock("Government & Laws", [k.government, k.laws].filter(Boolean).join("\n"))}
               ${renderFieldBlock("Key Leaders & NPCs", k.keyNpcs)}
-              ${renderFieldBlock("Major Settlements", k.settlements)}
               ${renderFieldBlock("History", k.history)}
               ${renderFieldBlock("Local Rumors", k.rumors)}
+              ${renderFieldBlock("Notes", k.notes || k.settlements, true)}
             </div>
           </div>
         `;
@@ -2672,6 +2687,7 @@ function renderSettingSection(setting, atlas = {}) {
               ${renderFieldBlock("Economy & Demographics", [t.socialEconomic, t.racesLanguages].filter(Boolean).join("\n"))}
               ${renderFieldBlock("Local History", t.localHistory)}
               ${renderFieldBlock("Tavern Rumors", t.rumors)}
+              ${renderFieldBlock("Notes", t.notes, true)}
             </div>
           </div>
         `;
@@ -2696,6 +2712,7 @@ function renderSettingSection(setting, atlas = {}) {
               ${renderFieldBlock("Hazards & Secrets", d.hazardsSecrets)}
               ${renderFieldBlock("History", d.history)}
               ${renderFieldBlock("Rumors & Hooks", d.rumors)}
+              ${renderFieldBlock("Notes", d.notes, true)}
             </div>
           </div>
         `;
@@ -2721,6 +2738,7 @@ function renderSettingSection(setting, atlas = {}) {
                       ${hasText(m.atmosphere) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(m.atmosphere)}</div>` : ""}
                       ${hasText(m.secretsRumors) ? `<div class="text-slate-300 whitespace-pre-line italic">${escapeHtml(m.secretsRumors)}</div>` : ""}
                       ${hasText(m.itemsAndPrices) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(m.itemsAndPrices)}</div>` : ""}
+                      ${hasText(m.notes) ? `<div class="text-slate-400 whitespace-pre-line border-t border-slate-800/80 pt-1"><span class="font-semibold text-slate-300">Notes:</span> ${escapeHtml(m.notes)}</div>` : ""}
                       ${renderImageBlock(m.imageUrl, m.marketName || "Location Image")}
                     </div>
                   `;
@@ -2867,6 +2885,7 @@ function renderDeitiesSection(deities) {
           ${renderFieldBlock("Characteristics & Dogma", d.characteristics)}
           ${renderFieldBlock("Temples & Sacred Sites", d.templeLocations)}
           ${renderFieldBlock("Sacred Symbols (Animal/Plant/Gem/Color)", d.alignedSymbols, true)}
+          ${renderFieldBlock("Notes", d.notes, true)}
         </div>
       </div>
     `
@@ -2898,6 +2917,7 @@ function renderItemsSection(items, dndMode, pf1eMode, dhMode) {
                   </div>
                   ${renderImageBlock(it.imageUrl, it.name || "Item")}
                   ${hasText(it.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(it.description)}</div>` : ""}
+                  ${hasText(it.notes) ? `<div class="text-slate-400 whitespace-pre-line border-t border-slate-800/80 pt-1 mt-1"><span class="font-semibold text-slate-300">Notes:</span> ${escapeHtml(it.notes)}</div>` : ""}
                 </div>
               `;
             })
@@ -2932,6 +2952,7 @@ function renderItemsSection(items, dndMode, pf1eMode, dhMode) {
                     <span class="text-sky-300 font-normal">${escapeHtml(meta)}</span>
                   </div>
                   ${hasText(arm.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(arm.description)}</div>` : ""}
+                  ${hasText(arm.notes) ? `<div class="text-slate-400 whitespace-pre-line border-t border-slate-800/80 pt-1 mt-1"><span class="font-semibold text-slate-300">Notes:</span> ${escapeHtml(arm.notes)}</div>` : ""}
                 </div>
               `;
             })
@@ -2958,6 +2979,7 @@ function renderItemsSection(items, dndMode, pf1eMode, dhMode) {
                     <span class="text-rose-300 font-normal">${escapeHtml(meta)}</span>
                   </div>
                   ${hasText(wpn.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(wpn.description)}</div>` : ""}
+                  ${hasText(wpn.notes) ? `<div class="text-slate-400 whitespace-pre-line border-t border-slate-800/80 pt-1 mt-1"><span class="font-semibold text-slate-300">Notes:</span> ${escapeHtml(wpn.notes)}</div>` : ""}
                 </div>
               `;
             })
@@ -2995,6 +3017,7 @@ function renderItemsSection(items, dndMode, pf1eMode, dhMode) {
                     <span class="text-purple-300 font-normal">${escapeHtml(meta)}</span>
                   </div>
                   ${hasText(spl.description) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(spl.description)}</div>` : ""}
+                  ${hasText(spl.notes) ? `<div class="text-slate-400 whitespace-pre-line border-t border-slate-800/80 pt-1 mt-1"><span class="font-semibold text-slate-300">Notes:</span> ${escapeHtml(spl.notes)}</div>` : ""}
                 </div>
               `;
             })

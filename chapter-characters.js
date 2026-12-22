@@ -29,8 +29,7 @@ import {
 } from "./system-rulesets.js";
 
 export const CHARACTERS_TABS = [
-  { id: "party-roster", label: "Hero Sheets", icon: "user-check" },
-  { id: "misc-notes", label: "Party Notes", icon: "sticky-note" }
+  { id: "party-roster", label: "Hero Sheets", icon: "user-check" }
 ];
 
 const ABILITY_LIST = [
@@ -257,7 +256,8 @@ function createBlankCharacter(index) {
     dhDomainCards: [],
     dhClassHopeFeature: "",
     dhHeritageFeatures: "",
-    dhConnectionsNotes: ""
+    dhConnectionsNotes: "",
+    notes: ""
   };
 }
 
@@ -406,9 +406,7 @@ function renderCharSubtabBar(dhMode, pf1eMode) {
 }
 
 export function renderCharactersChapter(paneContainer, state, options = {}) {
-  if (options.activeSectionId) {
-    activeCharactersTab = options.activeSectionId;
-  }
+  activeCharactersTab = "party-roster";
 
   const dndMode = isDnd5e(state);
   const pf1eMode = isPf1e(state);
@@ -1169,6 +1167,13 @@ function renderPf1eCharacterSheet(ch) {
           `
           : ""
       }
+
+      <div class="pt-3 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+        <textarea data-char-field="notes" rows="3"
+          placeholder="Additional hero notes, personal quests, or table reminders..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(ch.notes || "")}</textarea>
+      </div>
     </div>
   `;
 }
@@ -1649,6 +1654,13 @@ function renderFullCharacterSheet(ch, dndMode) {
           `
           : ""
       }
+
+      <div class="pt-3 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+        <textarea data-char-field="notes" rows="3"
+          placeholder="Additional hero notes, personal quests, or table reminders..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(ch.notes || "")}</textarea>
+      </div>
     </div>
   `;
 }
@@ -2148,6 +2160,13 @@ function renderDaggerheartCharacterSheet(ch) {
           `
           : ""
       }
+
+      <div class="pt-3 border-t border-slate-800/80">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Notes:</label>
+        <textarea data-char-field="notes" rows="3"
+          placeholder="Additional hero notes, personal quests, or table reminders..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-indigo-500">${escapeHtml(ch.notes || "")}</textarea>
+      </div>
     </div>
   `;
 }

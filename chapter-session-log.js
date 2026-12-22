@@ -10,8 +10,7 @@ import {
 } from "./state.js";
 
 export const SESSION_LOG_TABS = [
-  { id: "session-entries", label: "Session Chronicles", icon: "scroll-text" },
-  { id: "misc-notes", label: "Timeline & Notes", icon: "sticky-note" }
+  { id: "session-entries", label: "Session Chronicles", icon: "scroll-text" }
 ];
 
 let activeSessionTab = "session-entries";
@@ -42,9 +41,7 @@ function createBlankSession(index) {
 }
 
 export function renderSessionLogChapter(paneContainer, state, options = {}) {
-  if (options.activeSectionId) {
-    activeSessionTab = options.activeSectionId;
-  }
+  activeSessionTab = "session-entries";
 
   const { campId, existingDoc, isDirty, data } = loadChapterDataWithDraft(
     state,

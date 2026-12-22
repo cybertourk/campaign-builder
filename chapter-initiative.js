@@ -27,8 +27,7 @@ import {
 } from "./system-rulesets.js";
 
 export const INITIATIVE_TABS = [
-  { id: "combat-tracker", label: "Live Encounter Board", icon: "swords" },
-  { id: "misc-notes", label: "Battlefield Notes", icon: "sticky-note" }
+  { id: "combat-tracker", label: "Live Encounter Board", icon: "swords" }
 ];
 
 let activeInitiativeTab = "combat-tracker";
@@ -190,6 +189,12 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
     <!-- Active Section Content -->
     <div class="space-y-6 flex-1">
       ${renderInitiativeTabContent(activeInitiativeTab, data, state, dndMode, pf1eMode, dhMode)}
+      <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5">
+        <label class="block text-xs font-semibold text-slate-300 mb-1.5">Notes:</label>
+        <textarea data-init-misc="miscNotes" rows="3"
+          placeholder="Track lair initiative counts, spell durations, countdowns, reinforcements, or environmental hazards..."
+          class="w-full px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes || "")}</textarea>
+      </div>
     </div>
   `;
 
@@ -204,9 +209,7 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
     initialDirty: isDirty
   });
 
-  if (activeInitiativeTab === "combat-tracker") {
-    wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode, draftLifecycle);
-  }
+  wireInitiativeControls(paneContainer, state, existingDoc, data, dndMode, pf1eMode, dhMode, draftLifecycle);
 
   // Save to Firestore
   paneContainer.querySelector("#save-init-btn").addEventListener("click", async () => {
@@ -246,23 +249,7 @@ export function renderInitiativeChapter(paneContainer, state, options = {}) {
   });
 }
 
-function renderInitiativeTabContent(tabId, data, state, dndMode, pf1eMode, dhMode) {
-  if (tabId === "misc-notes") {
-    return `
-      <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-        <h3 class="text-sm font-bold text-white flex items-center gap-2">
-          <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Initiative Tracker — Misc Notes
-        </h3>
-        <p class="text-xs text-slate-400">Record lair/hazard initiative counts, ongoing spell/buff rounds, or environmental effects.</p>
-        <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Miscellaneous Combat &amp; Condition Notes</label>
-          <textarea data-init-misc="miscNotes" rows="12"
-            placeholder="Track spell durations (1 round/level), countdown clocks, environmental hazards, reinforcements, etc..."
-            class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500">${escapeHtml(data.miscNotes)}</textarea>
-        </div>
-      </div>
-    `;
-  }
+function renderInitiativeTabContent(_tabId, data, state, dndMode, pf1eMode, dhMode) {
 
   if (dhMode) {
     return renderDaggerheartSpotlightTracker(data, state);

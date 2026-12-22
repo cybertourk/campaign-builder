@@ -25,7 +25,7 @@ import {
 } from "./chapter-setting.js";
 import { renderInteractiveAtlasChapter, setPendingAtlasTarget } from "./chapter-atlas.js";
 import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
-import { renderEncountersChapter, ENCOUNTERS_TABS } from "./chapter-encounters.js";
+import { renderEncountersChapter } from "./chapter-encounters.js";
 import { renderEnemiesChapter, ENEMIES_TABS } from "./chapter-enemies.js";
 import { renderDeitiesChapter, DEITIES_TABS } from "./chapter-deities.js";
 import { renderItemsChapter, ITEMS_TABS } from "./chapter-items.js";
@@ -117,9 +117,8 @@ function getResolvedChapters(state) {
       rpgIcon: "./GUI_Fantasy_RPG_Kit/shield-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/338-protective-ward.png",
       sections: [
-        ...FACTIONS_TABS.slice(0, 2),
-        { id: "relationship-web", label: "Relationship Web", icon: "network" },
-        ...FACTIONS_TABS.slice(2)
+        ...FACTIONS_TABS,
+        { id: "relationship-web", label: "Relationship Web", icon: "network" }
       ]
     },
     {
@@ -143,9 +142,8 @@ function getResolvedChapters(state) {
       rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
       sections: [
-        ...SETTING_TABS.slice(0, 6),
-        { id: "interactive-atlas", label: "Interactive Atlas", icon: "map" },
-        ...SETTING_TABS.slice(6)
+        ...SETTING_TABS,
+        { id: "interactive-atlas", label: "Interactive Atlas", icon: "map" }
       ]
     },
     {
@@ -191,19 +189,9 @@ function getResolvedChapters(state) {
       sections: INITIATIVE_TABS
     },
     {
-      id: "random-encounters",
-      phaseId: "phase-4",
-      label: "Wilderness & Road Events",
-      shortLabel: "Events",
-      dockIcon: "dices",
-      rpgIcon: "./GUI_Fantasy_RPG_Kit/bar-bottle.png",
-      parchmentIcon: "./Parchwood_UI_Kit/351-trail-sense.png",
-      sections: ENCOUNTERS_TABS
-    },
-    {
       id: "overland-travel",
       phaseId: "phase-4",
-      label: "Journeys & Exploration",
+      label: "Journeys & Encounters",
       shortLabel: "Travel",
       dockIcon: "mountain",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/sack-icon.png",
@@ -258,35 +246,24 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
   const autoDoneMap = {
     "plot-adventures:campaign-frame": hasText(plotDoc.frameName) || hasText(plotDoc.framePitch),
     "plot-adventures:central-tension":
-      hasText(plotDoc.apocalypticEvent) || hasText(plotDoc.howToStop) || hasText(plotDoc.escalationPlotPoints),
-    "plot-adventures:synopsis": hasText(plotDoc.centralTensionSynopsis),
+      hasText(plotDoc.apocalypticEvent) ||
+      hasText(plotDoc.howToStop) ||
+      hasText(plotDoc.escalationPlotPoints) ||
+      hasText(plotDoc.centralTensionSynopsis),
     "plot-adventures:adventures": (plotDoc.adventures || []).length > 0,
-    "plot-adventures:misc-notes": hasText(plotDoc.miscNotes),
 
     "character-sheets:party-roster": (charsDoc.characters || []).length > 0,
-    "character-sheets:misc-notes": hasText(charsDoc.miscNotes),
 
-    "npc:npc-overview":
-      hasText(npcDoc.mainPlotNpcsNeeded) || hasText(npcDoc.townNpcsNeeded) || hasText(npcDoc.importantVsMinorNpcs),
     "npc:key-npcs": (npcDoc.keyNpcs || []).length > 0,
     "npc:minor-npcs": (npcDoc.minorNpcs || []).length > 0,
-    "npc:misc-notes": hasText(npcDoc.miscNotes),
 
-    "faction:factions-overview":
-      hasText(factionsDoc.opposingFactionsCount) ||
-      hasText(factionsDoc.playersAlliedOrAgainst) ||
-      hasText(factionsDoc.factionsHierarchy) ||
-      hasText(factionsDoc.factionsSummaryList) ||
-      hasText(factionsDoc.mainQuestInteraction),
     "faction:faction-profiles": (factionsDoc.factions || []).length > 0,
     "faction:relationship-web":
       (websDoc.webs || []).some((w) => (w.nodes || []).length > 0 || (w.connections || []).length > 0),
-    "faction:misc-notes": hasText(factionsDoc.miscNotes),
 
     "enemies:bbg-hierarchy":
       hasText(enemiesDoc.mainVillain) || hasText(enemiesDoc.villainMotivation) || hasText(enemiesDoc.enemyHierarchy),
     "enemies:bestiary": (enemiesDoc.enemies || []).length > 0,
-    "enemies:misc-notes": hasText(enemiesDoc.miscNotes),
 
     "campaign-setting:worlds":
       (settingDoc.worlds || []).length > 0 ||
@@ -295,7 +272,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       hasText(settingDoc.timePeriod) ||
       hasText(settingDoc.terrain) ||
       hasText(settingDoc.generalCulture) ||
-      hasText(settingDoc.dhFramePitch) ||
       hasText(settingDoc.magicSystem) ||
       hasText(settingDoc.currentEvents),
     "campaign-setting:regions": (settingDoc.regions || []).length > 0,
@@ -303,7 +279,6 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     "campaign-setting:towns": (settingDoc.towns || []).length > 0,
     "campaign-setting:districts": (settingDoc.districts || []).length > 0,
     "campaign-setting:markets": (settingDoc.markets || []).length > 0,
-    "campaign-setting:misc-notes": hasText(settingDoc.miscNotes),
     "campaign-setting:interactive-atlas":
       (atlasDoc.pins || []).length > 0 ||
       (atlasDoc.routes || []).length > 0 ||
@@ -318,43 +293,30 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       hasText(settingDoc.worldMapUrl) ||
       hasText(settingDoc.worldMapNotes),
 
-    "deities:religion-overview":
-      hasText(deitiesDoc.religionEssentialToPlot) ||
-      hasText(deitiesDoc.godsCountFocus) ||
-      hasText(deitiesDoc.playersNeedFollowers) ||
-      hasText(deitiesDoc.godsAndCharacteristicsOverview),
     "deities:deity-profiles": (deitiesDoc.deities || []).length > 0,
-    "deities:misc-notes": hasText(deitiesDoc.miscNotes),
 
     "item-list:general-items": (itemsDoc.items || []).length > 0,
     "item-list:armor-list": (itemsDoc.armor || []).length > 0,
     "item-list:weapon-list": (itemsDoc.weapons || []).length > 0,
     "item-list:spell-list": (itemsDoc.spells || []).length > 0,
-    "item-list:misc-notes": hasText(itemsDoc.miscNotes),
 
     "session-log:session-entries": (sessionsDoc.sessions || []).length > 0,
-    "session-log:misc-notes": hasText(sessionsDoc.miscNotes),
 
     "initiative-tracker:combat-tracker":
       (initDoc.pcNpcs || []).some((r) => hasText(r.name)) || (initDoc.enemies || []).some((r) => hasText(r.name)),
-    "initiative-tracker:misc-notes": hasText(initDoc.miscNotes),
-
-    "random-encounters:encounter-tables": (encountersDoc.rows || []).some(
-      (r) => hasText(r.enemies) || hasText(r.day) || hasText(r.night)
-    ),
-    "random-encounters:misc-notes": hasText(encountersDoc.miscNotes),
 
     "overland-travel:examples": true,
+    "overland-travel:encounter-tables": (encountersDoc.rows || []).some(
+      (r) => hasText(r.enemies) || hasText(r.day) || hasText(r.night)
+    ),
     "overland-travel:weather": (travelDoc.weatherSpringDay || []).some((r) => hasText(r.condition)),
-    "overland-travel:terrain":
-      (travelDoc.terrainForestPlains || []).some((r) => hasText(r.condition)) || hasText(travelDoc.travelMapUrl),
+    "overland-travel:terrain": (travelDoc.terrainForestPlains || []).some((r) => hasText(r.condition)),
     "overland-travel:hunting": (travelDoc.huntingSuccess || []).some((r) => hasText(r.event)),
     "overland-travel:discovery": (travelDoc.discoverySuccess || []).some((r) => hasText(r.event)),
     "overland-travel:camping": (travelDoc.campingSuccess || []).some((r) => hasText(r.event)),
     "overland-travel:exploration": (travelDoc.explorationSuccess || []).some((r) => hasText(r.event)),
     "overland-travel:travel-npc": (travelDoc.npcSuccess || []).some((r) => hasText(r.event)),
-    "overland-travel:bard-performance": (travelDoc.bardSuccess || []).some((r) => hasText(r.event)),
-    "overland-travel:misc-notes": hasText(travelDoc.miscNotes)
+    "overland-travel:bard-performance": (travelDoc.bardSuccess || []).some((r) => hasText(r.event))
   };
 
   const sectionDoneMap = {};
@@ -834,14 +796,34 @@ export function renderCampaignWorkspace(container, state) {
     isReaderMode = false;
     isGmToolsOpen = false;
     isSectionStatusOpen = false;
-    activeChapterId = chapterId;
-    if (sectionId) {
-      const normalizedSec =
-        chapterId === "campaign-setting"
-          ? normalizeSettingSectionId(sectionId)
-          : sectionId;
-      activeSectionMap[chapterId] = normalizedSec;
-      if (chapterId === "campaign-setting" && targetOptions) {
+
+    let targetChap = chapterId;
+    let targetSec = sectionId;
+    if (targetChap === "random-encounters") {
+      targetChap = "overland-travel";
+      targetSec = "encounter-tables";
+    }
+
+    activeChapterId = targetChap;
+    if (targetSec) {
+      let normalizedSec = targetSec;
+      if (targetChap === "campaign-setting") {
+        normalizedSec = normalizeSettingSectionId(targetSec);
+      } else if (targetChap === "plot-adventures" && (targetSec === "synopsis" || targetSec === "misc-notes")) {
+        normalizedSec = "central-tension";
+      } else if (targetChap === "npc" && (targetSec === "npc-overview" || targetSec === "misc-notes")) {
+        normalizedSec = "key-npcs";
+      } else if (targetChap === "faction" && (targetSec === "factions-overview" || targetSec === "misc-notes")) {
+        normalizedSec = "faction-profiles";
+      } else if (targetChap === "deities" && (targetSec === "religion-overview" || targetSec === "misc-notes")) {
+        normalizedSec = "deity-profiles";
+      } else if (targetSec === "misc-notes") {
+        const matchedChap = resolvedChapters.find((c) => c.id === targetChap);
+        normalizedSec = matchedChap?.sections?.[0]?.id || targetSec;
+      }
+
+      activeSectionMap[targetChap] = normalizedSec;
+      if (targetChap === "campaign-setting" && targetOptions) {
         setPendingSettingTarget({ sectionId: normalizedSec, ...targetOptions });
       }
     }
@@ -1487,7 +1469,11 @@ export function renderCampaignWorkspace(container, state) {
         renderInitiativeChapter(mainPane, state, { activeSectionId: activeSec });
         break;
       case "overland-travel":
-        renderTravelChapter(mainPane, state, { activeSectionId: activeSec });
+        if (activeSec === "encounter-tables") {
+          renderEncountersChapter(mainPane, state, { activeSectionId: activeSec });
+        } else {
+          renderTravelChapter(mainPane, state, { activeSectionId: activeSec });
+        }
         break;
       default:
         break;

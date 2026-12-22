@@ -26,8 +26,7 @@ export const SETTING_TABS = [
   { id: "kingdoms", label: "Realms & Kingdoms", icon: "castle" },
   { id: "towns", label: "Cities & Settlements", icon: "building-2" },
   { id: "districts", label: "Districts & Landmarks", icon: "signpost" },
-  { id: "markets", label: "Streets & Buildings", icon: "store" },
-  { id: "misc-notes", label: "Lore Scratchpad", icon: "sticky-note" }
+  { id: "markets", label: "Streets & Buildings", icon: "store" }
 ];
 
 export const LEGACY_WORLD_FIELDS = [
@@ -280,7 +279,12 @@ export function setPendingSettingTarget(target = null) {
 
 export function normalizeSettingSectionId(sectionId) {
   if (!sectionId) return "worlds";
-  if (sectionId === "overview" || sectionId === "world-profile" || sectionId === "world-details") {
+  if (
+    sectionId === "overview" ||
+    sectionId === "world-profile" ||
+    sectionId === "world-details" ||
+    sectionId === "misc-notes"
+  ) {
     return "worlds";
   }
   if (sectionId === "world-map") return "interactive-atlas";
@@ -339,6 +343,7 @@ export function createBlankWorld(overrides = {}) {
     societyNotes: "",
     worldMapUrl: "",
     worldMapNotes: "",
+    notes: "",
     ...overrides
   };
 }
@@ -380,6 +385,7 @@ export function createBlankKingdom(overrides = {}) {
     racesLanguages: "",
     rumors: "",
     kingdomMapUrl: "",
+    notes: "",
     ...overrides
   };
 }
@@ -402,6 +408,7 @@ export function createBlankTown(overrides = {}) {
     racesLanguages: "",
     rumors: "",
     townMapUrl: "",
+    notes: "",
     ...overrides
   };
 }
@@ -423,6 +430,7 @@ export function createBlankDistrict(overrides = {}) {
     history: "",
     rumors: "",
     mapUrl: "",
+    notes: "",
     ...overrides
   };
 }
@@ -443,6 +451,7 @@ export function createBlankMarket(overrides = {}) {
     secretsRumors: "",
     itemsAndPrices: "",
     imageUrl: "",
+    notes: "",
     ...overrides
   };
 }
@@ -1721,23 +1730,18 @@ function renderSelectorPillBar(tier, filteredItems, activeItem, data) {
           `;
         })
         .join("")}
-      <button type="button" id="add-tier-pill-btn"
-        class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-950/80 text-amber-200 border border-dashed border-amber-500/45 hover:border-amber-400 inline-flex items-center gap-1">
-        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-        <span>New ${escapeHtml(meta.singular)}</span>
-      </button>
     </div>
   `;
 }
 
 // ============================================================================
-// 5. TAB RENDERERS (ALL 6 TOP-DOWN TIERS + LORE SCRATCHPAD)
+// 5. TAB RENDERERS (ALL 6 TOP-DOWN TIERS)
 // ============================================================================
 
-function renderActiveTabContent(tabId, data, dhMode = false) {
+function renderActiveTabContent(tabId, data) {
   switch (tabId) {
     case "worlds":
-      return renderWorldsTab(data, dhMode);
+      return renderWorldsTab(data);
     case "regions":
       return renderSubTierTab("regions", data);
     case "kingdoms":
@@ -1748,24 +1752,8 @@ function renderActiveTabContent(tabId, data, dhMode = false) {
       return renderSubTierTab("districts", data);
     case "markets":
       return renderSubTierTab("markets", data);
-    case "misc-notes":
-      return `
-        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-3">
-          <h3 class="text-sm font-bold text-white flex items-center gap-2">
-            <i data-lucide="sticky-note" class="w-4 h-4 text-amber-400"></i> Living World — Lore Scratchpad
-          </h3>
-          <p class="text-xs text-slate-400">Jot down uncategorized setting ideas, brainstorms, inspiration sources, or leftover worldbuilding notes.</p>
-          ${renderTopField(
-            "miscNotes",
-            "Miscellaneous Setting Notes",
-            "Write any extra worldbuilding notes, table rules, or loose ideas here...",
-            data.miscNotes,
-            12
-          )}
-        </div>
-      `;
     default:
-      return renderWorldsTab(data, dhMode);
+      return renderWorldsTab(data);
   }
 }
 
@@ -1789,7 +1777,7 @@ function renderCollapsibleWorldCard(key, icon, title, subtitle, innerHtml) {
   `;
 }
 
-function renderWorldsTab(data, dhMode) {
+function renderWorldsTab(data) {
   const worlds = data.worlds || [];
   const isStarterDraft = worlds.length === 0;
   let activeWorld = null;
@@ -1799,6 +1787,21 @@ function renderWorldsTab(data, dhMode) {
   } else {
     activeWorld = createBlankWorld({ id: "world-primary" });
   }
+
+  const combinedLanguages =
+    activeWorld.languageAndNaming || activeWorld.languages
+      ? [activeWorld.languageAndNaming, activeWorld.languages && !String(activeWorld.languageAndNaming || "").includes(activeWorld.languages) ? activeWorld.languages : ""]
+          .filter(Boolean)
+          .join("\n")
+      : "";
+
+  const worldNotesVal =
+    activeWorld.notes ||
+    (worlds[0]?.id === activeWorld.id
+      ? [data.miscNotes, activeWorld.natureNotes, activeWorld.arcanaNotes, activeWorld.economyNotes, activeWorld.societyNotes]
+          .filter((v) => typeof v === "string" && v.trim())
+          .join("\n\n")
+      : "");
 
   return `
     <!-- Top-Down World Prompt Header -->
@@ -1873,7 +1876,7 @@ function renderWorldsTab(data, dhMode) {
         <div class="xl:col-span-5 space-y-4">
           <div class="space-y-2">
             <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-              World / Planet Map Image URL (Optional)
+              World / Planet Artwork or Map URL (Optional)
             </label>
             <input type="url" data-tier-field="worldMapUrl" data-map-preview-target="world-map-preview"
               value="${escapeHtml(activeWorld.worldMapUrl || "")}"
@@ -1883,47 +1886,14 @@ function renderWorldsTab(data, dhMode) {
               ${
                 activeWorld.worldMapUrl
                   ? `<img src="${escapeHtml(activeWorld.worldMapUrl)}" alt="World Map" class="max-h-64 mx-auto rounded-lg border border-slate-700 object-contain" />`
-                  : `<p class="text-xs text-slate-500 py-5">Paste a world map URL above to preview it here (or use the Interactive Atlas for pinned maps).</p>`
+                  : `<p class="text-xs text-slate-500 py-5">Paste a world map or planet artwork URL above to preview it here (for pinned maps, use Interactive Atlas).</p>`
               }
             </div>
           </div>
-          ${renderTierTextarea("kingdomsSummary", "At-a-Glance Global Overview Notes (Optional)", "Rough notes on major continents, seas, or global borders before you break them into sub-folders...", activeWorld.kingdomsSummary, 4)}
+          ${renderTierTextarea("notes", "Notes:", "Any extra notes, brainstorms, or reminders for this world...", worldNotesVal, 4)}
         </div>
       </div>
     </div>
-
-    ${
-      !isStarterDraft
-        ? renderSubLocationsFolderPanel("worlds", activeWorld, data)
-        : ""
-    }
-
-    ${
-      dhMode
-        ? renderCollapsibleWorldCard(
-            "dhFrame",
-            "sparkles",
-            "Daggerheart Campaign Frame",
-            "Pitch, Tone, Themes, Touchstones & Inciting Incident",
-            `
-              ${renderTierTextarea("dhFramePitch", "Campaign Pitch (Player Hook)", "A punchy 2–3 sentence pitch that tells your players what the campaign is about...", activeWorld.dhFramePitch, 3)}
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                ${renderTierTextarea("dhFrameToneFeel", "Tone & Feel", "e.g., Hopeful, Swashbuckling, Mythic, Grim, Cozy...", activeWorld.dhFrameToneFeel, 2)}
-                ${renderTierTextarea("dhFrameThemes", "Core Themes", "e.g., Found family, restoring forgotten magic, survival...", activeWorld.dhFrameThemes, 2)}
-              </div>
-              ${renderTierTextarea("dhFrameTouchstones", "Touchstones (Media Inspiration)", "e.g., Princess Mononoke, The Witcher, Critical Role...", activeWorld.dhFrameTouchstones, 2)}
-              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                ${renderTierTextarea("dhFrameDistinctions", "World Distinctions (Communities, Ancestries & Truths)", "What makes this world unique for Daggerheart Communities and Ancestries?", activeWorld.dhFrameDistinctions, 4)}
-                ${renderTierTextarea("dhFrameIncitingIncident", "The Inciting Incident", "What dramatic event launches Session 1 and binds the party together?", activeWorld.dhFrameIncitingIncident, 4)}
-              </div>
-              <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                ${renderTierTextarea("dhFrameMechanics", "Campaign Frame Mechanics (Optional Custom Rules)", "Corruption tracks, Blight clocks, Colossus rules, etc...", activeWorld.dhFrameMechanics, 3)}
-                ${renderTierTextarea("dhFrameSessionZero", "Session Zero Questions & Safety Tools", "Questions to weave character backstories into the world...", activeWorld.dhFrameSessionZero, 3)}
-              </div>
-            `
-          )
-        : ""
-    }
 
     ${renderCollapsibleWorldCard(
       "worldNature",
@@ -1937,10 +1907,7 @@ function renderWorldsTab(data, dhMode) {
           ${renderTierTextarea("animalLife", "Global Animal Life & Beasts", "Iconic mounts, apex predators, mythical fauna across the planet...", activeWorld.animalLife, 3)}
           ${renderTierTextarea("plantLife", "Global Plant Life & Alchemical Flora", "Rare herbs, giant canopies, hazardous plants, staple crops...", activeWorld.plantLife, 3)}
         </div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          ${renderTierTextarea("diseasesIllnesses", "Global Diseases, Curses & Plagues", "Endemic plagues, planar blights, magical afflictions, remedies...", activeWorld.diseasesIllnesses, 3)}
-          ${renderTierTextarea("natureNotes", "Additional Ecological Notes", "Extra notes on the planet's biosphere...", activeWorld.natureNotes, 3)}
-        </div>
+        ${renderTierTextarea("diseasesIllnesses", "Global Diseases, Curses & Plagues", "Endemic plagues, planar blights, magical afflictions, remedies...", activeWorld.diseasesIllnesses, 3)}
       `
     )}
 
@@ -1954,54 +1921,24 @@ function renderWorldsTab(data, dhMode) {
           ${renderTierTextarea("magicSystem", "Magic System & Rules of Arcana", "How magic is sourced, regulated, feared, or woven into daily life...", activeWorld.magicSystem, 3)}
           ${renderTierTextarea("technologicalLevel", "Technological Level", "Weapons, transport, communication, industry, lost ancient tech...", activeWorld.technologicalLevel, 3)}
           ${renderTierTextarea("races", "Major Races / Ancestries", "Peoples of the planet, origins, homelands, and relations...", activeWorld.races, 3)}
-          ${renderTierTextarea("languageAndNaming", "Languages & Naming Conventions", "Common trade tongue vs. ancient scripts; clan names, earned titles...", activeWorld.languageAndNaming, 3)}
+          ${renderTierTextarea("languageAndNaming", "Languages, Dialects & Naming Conventions", "Common trade tongue, ancient scripts, dialects, clan names, earned titles...", combinedLanguages, 3)}
         </div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          ${renderTierTextarea("generalCulture", "General World Culture & Daily Life", "Traditions, architecture, travel, festivals, everyday atmosphere...", activeWorld.generalCulture, 3)}
-          ${renderTierTextarea("languages", "Additional Languages & Dialects", "Dead scripts, regional tongues, thieves' cant...", activeWorld.languages, 3)}
-        </div>
-        ${renderTierTextarea("arcanaNotes", "Magic & Peoples Notes", "Additional notes...", activeWorld.arcanaNotes, 2)}
+        ${renderTierTextarea("generalCulture", "General World Culture & Daily Life", "Traditions, architecture, travel, festivals, everyday atmosphere...", activeWorld.generalCulture, 3)}
       `
     )}
 
     ${renderCollapsibleWorldCard(
       "worldSociety",
       "scale",
-      "Global Politics, Economy & Faith",
-      "Governance patterns, coinage, trade arteries, religions, and social order",
+      "Global Governance, Economy & Class",
+      "Governance patterns, coinage, trade arteries, and social structure",
       `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           ${renderTierTextarea("governmentSystem", "Dominant Governance & Political Systems", "Feudal monarchies, merchant oligarchies, fractured city-states, empires...", activeWorld.governmentSystem, 3)}
-          ${renderTierTextarea("politicalFactions", "Global Powers & Alliances", "Continental treaties, noble houses, councils, rebel movements...", activeWorld.politicalFactions, 3)}
           ${renderTierTextarea("currencyEconomy", "Global Currency & Economy", "Coinage standards, banking guilds, trade tariffs, barter...", activeWorld.currencyEconomy, 3)}
           ${renderTierTextarea("importsExports", "Major Trade Goods & Arteries", "Rare resources, silk roads, sea lanes, scarce commodities...", activeWorld.importsExports, 3)}
-        </div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          ${renderTierTextarea("deities", "Planetary Faiths & Pantheons Overview", "High-level cosmic powers (build full deities in Pantheons & Mythos)...", activeWorld.deities, 3)}
-          ${renderTierTextarea("religionsCults", "Religions, Churches & Cults", "Major churches, heresies, pilgrimage orders, secret cults...", activeWorld.religionsCults, 3)}
-          ${renderTierTextarea("gangsCrime", "Global Underworld & Syndicates", "Smuggler rings, pirates, continental thieves' guilds...", activeWorld.gangsCrime, 3)}
           ${renderTierTextarea("socialStatus", "Social Structure & Class", "Nobility vs. commoners, guilds, social mobility, wealth gap...", activeWorld.socialStatus, 3)}
         </div>
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          ${renderTierTextarea("economyNotes", "Economy & Politics Notes", "Additional notes...", activeWorld.economyNotes, 2)}
-          ${renderTierTextarea("societyNotes", "Society & Faith Notes", "Additional notes...", activeWorld.societyNotes, 2)}
-        </div>
-      `
-    )}
-
-    ${renderCollapsibleWorldCard(
-      "worldPrompts",
-      "lightbulb",
-      "Worldbuilding Spark Questions (Optional Brainstorm)",
-      "Quick planet-level questions if you want inspiration",
-      `
-        <ul class="list-disc list-inside text-xs text-slate-400 space-y-1">
-          <li>What single geographic or magical quirk makes this planet immediately unforgettable?</li>
-          <li>Which neighboring continents or empires share an uneasy truce or active rivalry?</li>
-          <li>How do travelers cross long distances—safe imperial roads, airships, sea lanes, or perilous wilds?</li>
-          <li>What everyday detail (weather, food, coinage, architecture) tells players they are in this world?</li>
-        </ul>
-        ${renderTierTextarea("worldbuildingPrompts", "Brainstorm Notes", "Jot down quick answers to whichever prompts spark an idea...", activeWorld.worldbuildingPrompts, 4)}
       `
     )}
   `;
@@ -2019,7 +1956,6 @@ function renderSubTierTab(tier, data) {
     selectedIdByTier[tier] = activeItem.id;
   }
 
-  // If the entire tier is completely empty and create panel isn't open, show a welcoming CTA
   const hasFilter = meta.ancestors.some((a) => Boolean(folderFilter[PARENT_ID_KEY[a]]));
 
   return `
@@ -2050,7 +1986,6 @@ function renderSubTierTab(tier, data) {
         : `
           ${renderSelectorPillBar(tier, filteredItems, activeItem, data)}
           ${renderTierEditorCard(tier, activeItem, data)}
-          ${renderSubLocationsFolderPanel(tier, activeItem, data)}
         `
     }
   `;
@@ -2173,8 +2108,12 @@ function renderTierEditorCard(tier, item, data) {
               ${renderTierTextarea("travelRoutes", "Major Roads, Rivers & Travel Routes", "Caravan trails, mountain passes, sea lanes, travel dangers...", item.travelRoutes, 3)}
               ${renderTierTextarea("history", "Regional History & Myths", "Ancient empires, cataclysms, migrations, forgotten battles...", item.history, 3)}
               ${renderTierTextarea("rumors", "Rumors & Exploration Hooks", "Lost ruins, roaming monsters, frontier bounties...", item.rumors, 3)}
-              ${renderMapUrlField("mapUrl", "Region Map Image URL (Optional)", item.mapUrl, "region-map-preview", "Paste a regional or continental map image URL above to preview it.")}
+              ${renderMapUrlField("mapUrl", "Region Artwork / Map URL (Optional)", item.mapUrl, "region-map-preview", "Paste a regional artwork or map image URL above to preview it.")}
             </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderTierTextarea("notes", "Notes:", "Additional notes or reminders for this region...", item.notes, 3)}
           </div>
         </div>
       `;
@@ -2223,14 +2162,15 @@ function renderTierEditorCard(tier, item, data) {
             </div>
 
             <div class="xl:col-span-6 space-y-4">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                ${renderTierTextarea("keyNpcs", "Key NPCs", "Rulers, advisors, guildmasters, notable figures...", item.keyNpcs, 3)}
-                ${renderTierTextarea("settlements", "Major Cities & Towns (Quick Notes)", "Summary of walled cities, ports, border forts (you can also nest full Settlements below)...", item.settlements, 3)}
-              </div>
+              ${renderTierTextarea("keyNpcs", "Key NPCs", "Rulers, advisors, guildmasters, notable figures...", item.keyNpcs, 3)}
               ${renderTierTextarea("history", "History", "Founding myths, past wars, treaties, turning points...", item.history, 3)}
               ${renderTierTextarea("rumors", "Rumors & Intrigue", "Tavern whispers, conspiracies, adventure hooks tied to this realm...", item.rumors, 3)}
-              ${renderMapUrlField("kingdomMapUrl", "Kingdom Map Image URL (Optional)", item.kingdomMapUrl, "kingdom-map-preview", "Paste a kingdom or province map image URL above to preview it.")}
+              ${renderMapUrlField("kingdomMapUrl", "Kingdom Artwork / Map URL (Optional)", item.kingdomMapUrl, "kingdom-map-preview", "Paste a kingdom or province artwork/map URL above to preview it.")}
             </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderTierTextarea("notes", "Notes:", "Additional notes or reminders for this kingdom...", item.notes || item.settlements, 3)}
           </div>
         </div>
       `;
@@ -2277,11 +2217,11 @@ function renderTierEditorCard(tier, item, data) {
             <div class="xl:col-span-6 space-y-4">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 ${renderTierTextarea("keyNpcs", "Key NPCs", "Mayor, captain of the guard, innkeepers, guild leaders...", item.keyNpcs, 3)}
-                ${renderTierTextarea("notableLocations", "Notable Locations & Atmosphere", "Quick overview of landmarks, defenses, sights, and sounds...", item.notableLocations, 3)}
+                ${renderTierTextarea("notableLocations", "Atmosphere & Defenses", "Sights, sounds, walls, gates, and overall vibe of the settlement...", item.notableLocations, 3)}
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 ${renderTierTextarea("localGovernment", "Local Government & Leadership", "Council, lord, sheriff, guild magistrates...", item.localGovernment, 3)}
-                ${renderTierTextarea("laws", "Local Laws & Defenses", "Gate taxes, weapon restrictions, curfews, town watch...", item.laws, 3)}
+                ${renderTierTextarea("laws", "Local Laws & Watch", "Gate taxes, weapon restrictions, curfews, town guard...", item.laws, 3)}
                 ${renderTierTextarea("socialEconomic", "Social / Economic Factors", "Primary exports, wealth gap, slums vs. noble quarters...", item.socialEconomic, 3)}
                 ${renderTierTextarea("racesLanguages", "Peoples & Languages", "Local demographics, enclaves, spoken tongues...", item.racesLanguages, 3)}
               </div>
@@ -2290,8 +2230,12 @@ function renderTierEditorCard(tier, item, data) {
             <div class="xl:col-span-6 space-y-4">
               ${renderTierTextarea("localHistory", "Local History", "How the settlement was founded, past disasters, famous events...", item.localHistory, 4)}
               ${renderTierTextarea("rumors", "Rumors & Job Postings", "Local gossip, missing persons, haunted cellars, bounty boards...", item.rumors, 4)}
-              ${renderMapUrlField("townMapUrl", "Settlement Map Image URL (Optional)", item.townMapUrl, "town-map-preview", "Paste a Watabou, Inkarnate, or town map URL above to preview it.")}
+              ${renderMapUrlField("townMapUrl", "Settlement Artwork / Map URL (Optional)", item.townMapUrl, "town-map-preview", "Paste a Watabou, Inkarnate, or town artwork/map URL above to preview it.")}
             </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderTierTextarea("notes", "Notes:", "Additional notes or reminders for this settlement...", item.notes, 3)}
           </div>
         </div>
       `;
@@ -2342,8 +2286,12 @@ function renderTierEditorCard(tier, item, data) {
               ${renderTierTextarea("hazardsSecrets", "Hazards, Traps & Secrets", "Hidden passages, patrols, magical wards, dungeon dangers...", item.hazardsSecrets, 3)}
               ${renderTierTextarea("history", "History & Lore", "What happened here in the past? Why is it feared or celebrated?", item.history, 3)}
               ${renderTierTextarea("rumors", "Rumors & Hooks", "Whispers, leads, treasure tales, or problems waiting for heroes...", item.rumors, 3)}
-              ${renderMapUrlField("mapUrl", "District / Dungeon Map Image URL (Optional)", item.mapUrl, "district-map-preview", "Paste a ward map, dungeon layout, or artwork URL above to preview it.")}
+              ${renderMapUrlField("mapUrl", "District / Dungeon Artwork or Map URL (Optional)", item.mapUrl, "district-map-preview", "Paste a ward map, dungeon layout, or artwork URL above to preview it.")}
             </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderTierTextarea("notes", "Notes:", "Additional notes or reminders for this district or landmark...", item.notes, 3)}
           </div>
         </div>
       `;
@@ -2402,6 +2350,10 @@ function renderTierEditorCard(tier, item, data) {
               ${renderTierTextarea("itemsAndPrices", "Menu, Wares, Services & Prices (Optional)", "List notable items for sale, tavern menu, room rates, or special services (e.g., Healing Potion — 50 gp, Spiced Ale — 4 cp)...", item.itemsAndPrices, 6)}
               ${renderMapUrlField("imageUrl", "Interior / Floorplan / Exterior Image URL (Optional)", item.imageUrl, "locale-map-preview", "Paste a battlemap, floorplan, or tavern/building art URL above to preview it.")}
             </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-800/80">
+            ${renderTierTextarea("notes", "Notes:", "Additional notes or reminders for this street or building...", item.notes, 3)}
           </div>
         </div>
       `;
