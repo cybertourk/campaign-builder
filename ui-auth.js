@@ -229,25 +229,31 @@ export function renderAuthView(container, state) {
             <form id="auth-form" class="space-y-4">
               <div id="display-name-group" class="${isRegisterMode ? "" : "hidden"}">
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">GM / Player Name</label>
-                <input type="text" id="auth-name" value="${escapeHtml(authDraftName)}" placeholder="e.g. Storyteller"
+                <input type="text" id="auth-name" autocomplete="name" value="${escapeHtml(authDraftName)}" placeholder="e.g. Storyteller"
                   class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
               </div>
 
               <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Email Address</label>
-                <input type="email" id="auth-email" required value="${escapeHtml(authDraftEmail)}" placeholder="gm@tabletop.com"
+                <input type="email" id="auth-email" autocomplete="email" required value="${escapeHtml(authDraftEmail)}" placeholder="gm@tabletop.com"
                   class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
               </div>
 
               <div>
                 <label class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">Password</label>
-                <input type="password" id="auth-password" required minlength="6" placeholder="••••••••"
-                  class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
+                <div class="relative">
+                  <input type="password" id="auth-password" autocomplete="${isRegisterMode ? "new-password" : "current-password"}" required minlength="6" placeholder="••••••••"
+                    class="w-full pl-3.5 pr-10 py-2 rounded-lg text-sm focus:outline-none" />
+                  <button type="button" id="auth-toggle-pw-btn" aria-label="Show password" title="Show / Hide Password"
+                    class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-200 p-1">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
               </div>
 
               <button type="submit" id="auth-submit-btn" ${state.isLoading ? "disabled" : ""}
                 class="rpg-btn-primary w-full py-2.5 px-4 font-semibold text-sm rounded-lg disabled:opacity-50">
-                ${state.isLoading ? "Connecting..." : isRegisterMode ? "Create Account" : "Sign In"}
+                ${state.isLoading ? "Opening Vault..." : isRegisterMode ? "Create Account" : "Sign In"}
               </button>
             </form>
           </div>
@@ -261,6 +267,8 @@ export function renderAuthView(container, state) {
   const nameGroup = container.querySelector("#display-name-group");
   const nameInput = container.querySelector("#auth-name");
   const emailInput = container.querySelector("#auth-email");
+  const passwordInput = container.querySelector("#auth-password");
+  const togglePwBtn = container.querySelector("#auth-toggle-pw-btn");
   const submitBtn = container.querySelector("#auth-submit-btn");
   const form = container.querySelector("#auth-form");
 
@@ -271,6 +279,15 @@ export function renderAuthView(container, state) {
 
   nameInput?.addEventListener("input", captureAuthDrafts);
   emailInput?.addEventListener("input", captureAuthDrafts);
+
+  togglePwBtn?.addEventListener("click", () => {
+    if (!passwordInput) return;
+    const isHidden = passwordInput.type === "password";
+    passwordInput.type = isHidden ? "text" : "password";
+    togglePwBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+    togglePwBtn.innerHTML = `<i data-lucide="${isHidden ? "eye-off" : "eye"}" class="w-4 h-4"></i>`;
+    if (window.lucide) window.lucide.createIcons();
+  });
 
   // Wire live UI Style Preview buttons on the Welcome Screen
   container.querySelectorAll(".welcome-theme-btn").forEach((btn) => {
@@ -289,6 +306,7 @@ export function renderAuthView(container, state) {
     tabLogin.className = "rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition";
     tabRegister.className = "py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition";
     nameGroup.classList.add("hidden");
+    if (passwordInput) passwordInput.setAttribute("autocomplete", "current-password");
     submitBtn.textContent = "Sign In";
   });
 
@@ -297,15 +315,25 @@ export function renderAuthView(container, state) {
     tabRegister.className = "rpg-btn-secondary py-1.5 text-xs sm:text-sm font-semibold rounded-md text-amber-200 transition";
     tabLogin.className = "py-1.5 text-xs sm:text-sm font-medium rounded-md text-slate-400 hover:text-white transition";
     nameGroup.classList.remove("hidden");
+    if (passwordInput) passwordInput.setAttribute("autocomplete", "new-password");
     submitBtn.textContent = "Create Account";
   });
 
+  let isSubmitting = false;
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (isSubmitting || state.isLoading) return;
     captureAuthDrafts();
     const email = (emailInput?.value || "").trim();
-    const password = container.querySelector("#auth-password").value;
+    const password = passwordInput?.value || "";
     const displayName = (nameInput?.value || "").trim();
+    if (!email || !password) return;
+
+    isSubmitting = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = authFormMode === "register" ? "Creating Account..." : "Opening Vault...";
+    }
 
     try {
       if (authFormMode === "register") {
@@ -317,6 +345,7 @@ export function renderAuthView(container, state) {
       authDraftEmail = "";
       authDraftName = "";
     } catch (_err) {
+      isSubmitting = false;
       // Error message is already stored in appState.errorMessage by firebase-manager
     }
   });

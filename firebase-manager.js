@@ -78,11 +78,9 @@ export function initAuthListener() {
     if (user) {
       const resolvedDisplayName =
         pendingRegistrationDisplayName || user.displayName || user.email.split("@")[0];
-      const userData = await ensureUserDocument(user, resolvedDisplayName);
-      if (preferencesHydrateCallback && userData?.preferences) {
-        preferencesHydrateCallback(userData.preferences);
-      }
 
+      // Immediately enter the Systems view so slow VPN/Firestore profile sync never
+      // leaves the user stranded on the Sign In screen after authenticating.
       setState({
         user: {
           uid: user.uid,
@@ -90,9 +88,28 @@ export function initAuthListener() {
           displayName: resolvedDisplayName
         },
         isAuthReady: true,
+        isLoading: true,
         currentView: "systems",
         errorMessage: null
       });
+
+      // Sync user document & hydrate cloud preferences in parallel without blocking navigation
+      ensureUserDocument(user, resolvedDisplayName)
+        .then((userData) => {
+          if (appState.user?.uid !== user.uid) return;
+          if (preferencesHydrateCallback && userData?.preferences) {
+            preferencesHydrateCallback(userData.preferences);
+          }
+          if (userData?.displayName && userData.displayName !== appState.user.displayName) {
+            setState({
+              user: {
+                ...appState.user,
+                displayName: userData.displayName
+              }
+            });
+          }
+        })
+        .catch(() => {});
 
       await loadUserSystems();
     } else {
@@ -103,6 +120,7 @@ export function initAuthListener() {
       setState({
         user: null,
         isAuthReady: true,
+        isLoading: false,
         currentView: "auth",
         systems: [],
         activeSystem: null,
@@ -179,7 +197,7 @@ export async function registerWithEmail(email, password, displayName) {
         });
       }
     }
-    setLoading(false);
+    // Note: Do not clear isLoading here—onAuthStateChanged + loadUserSystems handles view transition cleanly.
   } catch (error) {
     setLoading(false, formatAuthError(error));
     throw error;
@@ -192,7 +210,7 @@ export async function loginWithEmail(email, password) {
   setLoading(true);
   try {
     await signInWithEmailAndPassword(auth, email, password);
-    setLoading(false);
+    // Keep loading indicator active until onAuthStateChanged transitions to the Systems vault.
   } catch (error) {
     setLoading(false, formatAuthError(error));
     throw error;
@@ -210,16 +228,32 @@ export async function logoutUser() {
 
 function formatAuthError(error) {
   const code = error?.code || "";
-  if (code.includes("invalid-credential") || code.includes("wrong-password")) {
-    return "Invalid email or password.";
+  if (
+    code.includes("invalid-credential") ||
+    code.includes("wrong-password") ||
+    code.includes("user-not-found")
+  ) {
+    return "Invalid email or password. Double-check for typos or autofilled credentials.";
+  }
+  if (code.includes("invalid-email")) {
+    return "Please enter a valid email address.";
   }
   if (code.includes("email-already-in-use")) {
-    return "An account with this email already exists.";
+    return "An account with this email already exists. Try signing in instead.";
   }
   if (code.includes("weak-password")) {
     return "Password must be at least 6 characters.";
   }
-  return error.message || "Authentication error occurred.";
+  if (code.includes("too-many-requests")) {
+    return "Too many login attempts right now. Please wait a minute and try again.";
+  }
+  if (code.includes("network-request-failed")) {
+    return "Network error reaching the sign-in server. If you are using a VPN or ad blocker, try pausing it and retrying.";
+  }
+  if (code.includes("user-disabled")) {
+    return "This account has been disabled.";
+  }
+  return error?.message || "Authentication error occurred. Please try again.";
 }
 
 // ============================================================================
