@@ -23,6 +23,7 @@ import {
   wireCopyStartDateButtons
 } from "./timeline-utils.js";
 import { buildCodexRegistry, openCodexDossierModal } from "./codex-linker.js";
+import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
 
 // ============================================================================
 // 1. MODULE VIEWPORT STATE
@@ -180,10 +181,10 @@ export function openTimelineEventModal(state, existingEntry = null, options = {}
   if (!modal) {
     modal = document.createElement("div");
     modal.id = "realmforge-timeline-modal";
-    modal.className =
-      "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
     document.body.appendChild(modal);
   }
+  modal.className =
+    "fixed inset-0 z-[55] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
 
   const isEdit = Boolean(existingEntry && !options.isNewPrefill);
   const isQuestSource = isEdit && existingEntry?.source === "quest";
@@ -204,6 +205,9 @@ export function openTimelineEventModal(state, existingEntry = null, options = {}
         color: existingEntry.color || ""
       }
     : createBlankTimelineEvent({ eventCategory: initialCategory });
+
+  modal.setAttribute("data-tl-modal-event-id", isEdit ? String(draft.id || "") : "");
+  modal.setAttribute("data-tl-modal-event-title", String(draft.title || ""));
 
   const isAgeMode = draft.eventCategory === "age";
 
@@ -342,6 +346,15 @@ export function openTimelineEventModal(state, existingEntry = null, options = {}
             <button type="button" id="tl-modal-cancel-btn" class="rpg-btn-secondary px-4 py-2 text-xs font-medium rounded-lg">
               Cancel
             </button>
+            ${
+              isEdit
+                ? `<button type="button" id="tl-modal-bookmark-btn"
+                    class="rpg-btn-secondary px-3 py-2 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5" title="Drop a Bookmark / To-Do on this entry">
+                    <i data-lucide="bookmark-plus" class="w-3.5 h-3.5 text-amber-300"></i>
+                    <span>Bookmark</span>
+                  </button>`
+                : ""
+            }
             <button type="button" id="tl-modal-save-btn" class="rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
               <i data-lucide="save" class="w-4 h-4"></i>
               <span>${isEdit ? "Save Changes" : "Save &amp; Plot on Timeline"}</span>
@@ -378,6 +391,24 @@ export function openTimelineEventModal(state, existingEntry = null, options = {}
   modal.onclick = (e) => {
     if (e.target === modal) closeModal();
   };
+
+  modal.querySelector("#tl-modal-bookmark-btn")?.addEventListener("click", () => {
+    const liveTitle = modal.querySelector("#tl-modal-title")?.value.trim() || draft.title || "Timeline Entry";
+    const liveCat = modal.querySelector("#tlmodal-event-category")?.value || draft.eventCategory;
+    openCreateEntityBookmarkModal({
+      title: `${liveCat === "age" ? "Age: " : ""}${liveTitle}`,
+      chapterId: "plot-adventures",
+      chapterLabel: "Premise & Story Arcs",
+      sectionId: "timeline",
+      sectionLabel: "Interactive Timeline",
+      subItemName: liveTitle,
+      fieldLabel: liveCat === "age" ? "Age / Era Codex Entry" : "Timeline Event Codex Entry",
+      snippet: existingEntry?.chronology?.dateRangeLabel || draft.summary || "",
+      codexId: existingEntry?.codexId || (draft.id ? `timeline-${draft.id}` : ""),
+      codexName: liveTitle,
+      timelineEventId: existingEntry?.id || draft.id || ""
+    });
+  });
 
   modal.querySelector("#tl-modal-delete-btn")?.addEventListener("click", async () => {
     if (!existingEntry?.id) return;
@@ -963,10 +994,22 @@ export function renderTimelineChapter(paneContainer, state) {
                               : ""
                           }
                         </div>
-                        <button type="button" data-tl-edit-id="${escapeHtml(ev.id)}"
-                          class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300 hover:text-white transition">
-                          Edit
-                        </button>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-tl-bookmark-id="${escapeHtml(ev.id)}" title="Drop Bookmark / To-Do on this ${ev.isAge ? "Age" : "Event"}"
+                            class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border ${
+                              getCampaignBookmarks(state?.entities || appState.entities || []).some(
+                                (b) => !b.completed && (b.timelineEventId === ev.id || b.codexId === ev.codexId)
+                              )
+                                ? "border-amber-400/70 text-amber-300"
+                                : "border-slate-700 text-slate-300 hover:text-amber-200"
+                            } text-[11px] inline-flex items-center gap-1 transition">
+                            <i data-lucide="bookmark-plus" class="w-3 h-3"></i>
+                          </button>
+                          <button type="button" data-tl-edit-id="${escapeHtml(ev.id)}"
+                            class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300 hover:text-white transition">
+                            Edit
+                          </button>
+                        </div>
                       </div>
                     </div>
                   `;
@@ -1080,6 +1123,28 @@ export function renderTimelineChapter(paneContainer, state) {
       const id = btn.getAttribute("data-tl-open-dossier");
       const item = allEntries.find((e) => e.id === id);
       openDossierForItem(item);
+    });
+  });
+
+  paneContainer.querySelectorAll("[data-tl-bookmark-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-tl-bookmark-id");
+      const item = allEntries.find((e) => e.id === id);
+      if (!item) return;
+      openCreateEntityBookmarkModal({
+        title: `${item.isAge ? "Age: " : ""}${item.title}`,
+        chapterId: "plot-adventures",
+        chapterLabel: "Premise & Story Arcs",
+        sectionId: "timeline",
+        sectionLabel: "Interactive Timeline",
+        subItemName: item.title,
+        fieldLabel: item.isAge ? "Age / Era Codex Entry" : "Timeline Event Codex Entry",
+        snippet: item.chronology?.dateRangeLabel || item.summary || "",
+        codexId: item.codexId,
+        codexName: item.title,
+        timelineEventId: item.id,
+        onSaved: () => renderTimelineChapter(paneContainer, state)
+      });
     });
   });
 
@@ -1445,31 +1510,36 @@ export function renderTimelineChapter(paneContainer, state) {
     }
   };
 
-  // Drag-to-pan on viewport
+  // Drag-to-pan on viewport (defers pointer capture & redraw until drag > 4px so clicks on Age bars & Event cards always fire)
   let isDragging = false;
   let didDragCanvas = false;
+  let hasPointerCapture = false;
   let dragStartX = 0;
   let dragStartViewStart = 0;
   let dragStartViewEnd = 0;
 
   viewportEl.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
-    // Allow clicking buttons inside cards cleanly
     if (e.target.closest("button")) return;
     isDragging = true;
     didDragCanvas = false;
+    hasPointerCapture = false;
     dragStartX = e.clientX;
     dragStartViewStart = viewState.viewStart;
     dragStartViewEnd = viewState.viewEnd;
-    try {
-      viewportEl.setPointerCapture(e.pointerId);
-    } catch (_) {}
   });
 
   viewportEl.addEventListener("pointermove", (e) => {
     if (!isDragging) return;
     const dx = e.clientX - dragStartX;
-    if (Math.abs(dx) > 4) didDragCanvas = true;
+    if (!didDragCanvas) {
+      if (Math.abs(dx) <= 4) return;
+      didDragCanvas = true;
+      try {
+        viewportEl.setPointerCapture(e.pointerId);
+        hasPointerCapture = true;
+      } catch (_) {}
+    }
     const vpWidth = Math.max(320, viewportEl.clientWidth || 800);
     const span = dragStartViewEnd - dragStartViewStart;
     const deltaVal = -(dx / vpWidth) * span;
@@ -1481,9 +1551,12 @@ export function renderTimelineChapter(paneContainer, state) {
   const endDrag = (e) => {
     if (!isDragging) return;
     isDragging = false;
-    try {
-      viewportEl.releasePointerCapture(e.pointerId);
-    } catch (_) {}
+    if (hasPointerCapture) {
+      hasPointerCapture = false;
+      try {
+        viewportEl.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+    }
     setTimeout(() => {
       didDragCanvas = false;
     }, 30);

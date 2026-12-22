@@ -33,6 +33,7 @@ import {
   renderEventDateFormHtml,
   wireCopyStartDateButtons
 } from "./timeline-utils.js";
+import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
 
 // ============================================================================
 // 1. CODEX CATEGORIES & CHAPTER ROUTING DEFINITIONS
@@ -2486,6 +2487,18 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" id="codex-dossier-bookmark-btn"
+                title="Drop a Bookmark / To-Do reminder on this Codex entry"
+                class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 ${
+                  getCampaignBookmarks(appState.entities).some(
+                    (b) => !b.completed && (b.codexId === resolvedEntry.id || (matchedTimelineEntry && b.timelineEventId === matchedTimelineEntry.id))
+                  )
+                    ? "border-amber-400/80 text-amber-200"
+                    : ""
+                }">
+                <i data-lucide="bookmark-plus" class="w-3.5 h-3.5 text-amber-300"></i>
+                <span class="hidden sm:inline">Bookmark</span>
+              </button>
               <button type="button" id="open-codex-directory-from-dossier"
                 class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg">
                 All Codex
@@ -3179,11 +3192,42 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       }
     });
 
+    modal.querySelector("#codex-dossier-bookmark-btn")?.addEventListener("click", () => {
+      const chapParts = String(catMeta.chapterLabel || "").split("›").map((s) => s.trim());
+      openCreateEntityBookmarkModal({
+        title: matchedTimelineEntry?.isAge ? `Age: ${resolvedEntry.name}` : resolvedEntry.name,
+        chapterId: footerJumpChap,
+        chapterLabel: chapParts[0] || "Campaign Tome",
+        sectionId: footerJumpSec,
+        sectionLabel: chapParts[1] || catMeta.label,
+        subItemName: resolvedEntry.name,
+        fieldLabel: matchedTimelineEntry?.isAge
+          ? "Age / Era Codex Entry"
+          : matchedTimelineEntry
+          ? "Timeline Event Codex Entry"
+          : `${catMeta.label} Codex Entry`,
+        snippet: resolvedEntry.subtitle || resolvedEntry.snippet || "",
+        codexId: resolvedEntry.id,
+        codexName: resolvedEntry.name,
+        timelineEventId: matchedTimelineEntry?.id || "",
+        onSaved: () => {
+          renderDossier(`Added a Bookmark for "${resolvedEntry.name}" in GM Tools → Bookmarks & To-Do!`);
+        }
+      });
+    });
+
     modal.querySelectorAll(".codex-jump-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const chapId = btn.getAttribute("data-jump-chap");
         const secId = btn.getAttribute("data-jump-sec");
         closeModal();
+        if (chapId === "plot-adventures" && secId === "timeline" && matchedTimelineEntry && codexTimelineHandlers.onViewOnTimeline) {
+          codexTimelineHandlers.onViewOnTimeline({
+            eventId: matchedTimelineEntry.id,
+            codexId: resolvedEntry.id
+          });
+          return;
+        }
         if (codexNavCallback && chapId) {
           const targetOpts =
             chapId === "campaign-setting" && resolvedEntry?.settingItemId

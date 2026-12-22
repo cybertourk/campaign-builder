@@ -31,6 +31,7 @@ import {
   getTimelineStats,
   openTimelineEventModal
 } from "./chapter-timeline.js";
+import { getAllTimelineEntries } from "./timeline-utils.js";
 import { renderEncountersChapter } from "./chapter-encounters.js";
 import { renderEnemiesChapter, ENEMIES_TABS } from "./chapter-enemies.js";
 import { renderDeitiesChapter, DEITIES_TABS } from "./chapter-deities.js";
@@ -54,6 +55,7 @@ import {
 import { renderCampaignReaderView } from "./campaign-reader.js";
 import {
   openCodexDirectoryModal,
+  openCodexDossierModal,
   setCodexNavigationHandler,
   setCodexAtlasHandlers,
   setCodexWebHandlers,
@@ -896,6 +898,56 @@ export function renderCampaignWorkspace(container, state) {
 
   configureBookmarkNavigation({
     onJumpToLocation: jumpToChapterSection,
+    onOpenCodexBookmark: (bookmark) => {
+      if (bookmark.timelineEventId) {
+        setPendingTimelineTarget({
+          eventId: bookmark.timelineEventId,
+          codexId: bookmark.codexId || null
+        });
+      }
+      if (bookmark.chapterId) {
+        jumpToChapterSection(bookmark.chapterId, bookmark.sectionId || null);
+      }
+      setTimeout(() => {
+        const registry = buildCodexRegistry(state.entities);
+        const match =
+          registry.find((r) => r.id === bookmark.codexId) ||
+          (bookmark.codexName
+            ? registry.find((r) => r.normName === String(bookmark.codexName).trim().toLowerCase())
+            : null);
+        if (match) {
+          openCodexDossierModal(match);
+        }
+      }, 60);
+    },
+    onOpenTimelineFieldBookmark: (bookmark) => {
+      setPendingTimelineTarget({
+        eventId: bookmark.timelineEventId,
+        codexId: bookmark.codexId || null
+      });
+      jumpToChapterSection("plot-adventures", "timeline");
+      setTimeout(() => {
+        const { entries } = getAllTimelineEntries(state.entities);
+        const target = entries.find((e) => e.id === bookmark.timelineEventId);
+        if (!target) return;
+        openTimelineEventModal(state, target, {
+          onSaved: () => {
+            renderCampaignWorkspace(container, state);
+            if (window.lucide) window.lucide.createIcons();
+            applyThemeToImages(container);
+          }
+        });
+        if (bookmark.openTimelineFieldId) {
+          setTimeout(() => {
+            const field = document.getElementById(bookmark.openTimelineFieldId);
+            if (field) {
+              field.scrollIntoView({ behavior: "smooth", block: "center" });
+              field.focus({ preventScroll: true });
+            }
+          }, 80);
+        }
+      }, 60);
+    },
     getLocationContext: () => {
       const chap = resolvedChapters.find((c) => c.id === activeChapterId) || resolvedChapters[0];
       const secId = activeSectionMap[chap.id] || chap.sections?.[0]?.id || "";

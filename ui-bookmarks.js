@@ -14,6 +14,8 @@ let activeFocusedField = null;
 let lastTrackedField = null;
 let jumpHandlerFn = null;
 let getLocationContextFn = null;
+let openCodexBookmarkFn = null;
+let openTimelineFieldBookmarkFn = null;
 let activeTodoFilter = "open"; // 'open' | 'completed' | 'all'
 
 // ============================================================================
@@ -23,12 +25,23 @@ let activeTodoFilter = "open"; // 'open' | 'completed' | 'all'
 /**
  * Registers workspace navigation and chapter/section context callbacks from ui-campaign.js.
  */
-export function configureBookmarkNavigation({ onJumpToLocation, getLocationContext }) {
+export function configureBookmarkNavigation({
+  onJumpToLocation,
+  getLocationContext,
+  onOpenCodexBookmark,
+  onOpenTimelineFieldBookmark
+}) {
   if (typeof onJumpToLocation === "function") {
     jumpHandlerFn = onJumpToLocation;
   }
   if (typeof getLocationContext === "function") {
     getLocationContextFn = getLocationContext;
+  }
+  if (typeof onOpenCodexBookmark === "function") {
+    openCodexBookmarkFn = onOpenCodexBookmark;
+  }
+  if (typeof onOpenTimelineFieldBookmark === "function") {
+    openTimelineFieldBookmarkFn = onOpenTimelineFieldBookmark;
   }
 }
 
@@ -107,15 +120,22 @@ function getBookmarkableField(el) {
   if (!el || !(el instanceof HTMLElement)) return null;
   if (appState.currentView !== "workspace" || !appState.activeCampaign) return null;
 
-  const pane = document.getElementById("chapter-main-pane");
-  if (!pane || !pane.contains(el)) return null;
-
-  if (el.closest("#realmforge-bookmark-modal") || el.closest("#realmforge-prompt-modal") || el.closest("#realmforge-codex-modal")) {
+  if (
+    el.closest("#realmforge-bookmark-modal") ||
+    el.closest("#realmforge-prompt-modal") ||
+    el.closest("#realmforge-codex-modal")
+  ) {
     return null;
   }
 
-  // Skip the DM section override input bar itself
-  if (el.id === "dm-section-override-note-input") return null;
+  const pane = document.getElementById("chapter-main-pane");
+  const tlModal = el.closest("#realmforge-timeline-modal");
+  const inMainPane = Boolean(pane && pane.contains(el));
+  const inTimelineModal = Boolean(tlModal && !tlModal.classList.contains("hidden"));
+  if (!inMainPane && !inTimelineModal) return null;
+
+  // Skip the DM section override input bar itself and timeline filter box
+  if (el.id === "dm-section-override-note-input" || el.id === "tl-search-input") return null;
 
   if (el.tagName === "TEXTAREA") return el;
   if (
@@ -255,26 +275,45 @@ function captureFieldLocator(fieldEl) {
       : rawVal
     : "";
 
-  const defaultTitle = subItemName
-    ? `${subItemName} — ${fieldLabel}`
-    : sectionLabel
-    ? `${sectionLabel}: ${fieldLabel}`
+  // Check if the focused field lives inside the Timeline Event / Age Editor Modal
+  const tlModal = fieldEl.closest("#realmforge-timeline-modal");
+  const timelineEventId = tlModal?.getAttribute("data-tl-modal-event-id") || "";
+  const timelineEventTitle =
+    tlModal?.querySelector("#tl-modal-title")?.value?.trim() ||
+    tlModal?.getAttribute("data-tl-modal-event-title") ||
+    "";
+  const openTimelineFieldId = tlModal && fieldEl.id ? fieldEl.id : "";
+
+  const resolvedChapterId = tlModal ? "plot-adventures" : chapterId;
+  const resolvedChapterLabel = tlModal ? "Premise & Story Arcs" : chapterLabel;
+  const resolvedSectionId = tlModal ? "timeline" : sectionId;
+  const resolvedSectionLabel = tlModal ? "Interactive Timeline" : sectionLabel;
+  const resolvedSubItemName = timelineEventTitle || subItemName;
+
+  const defaultTitle = resolvedSubItemName
+    ? `${resolvedSubItemName} — ${fieldLabel}`
+    : resolvedSectionLabel
+    ? `${resolvedSectionLabel}: ${fieldLabel}`
     : fieldLabel;
 
   return {
-    chapterId,
-    chapterLabel,
-    sectionId,
-    sectionLabel,
+    chapterId: resolvedChapterId,
+    chapterLabel: resolvedChapterLabel,
+    sectionId: resolvedSectionId,
+    sectionLabel: resolvedSectionLabel,
     subPillSelector,
-    subItemName,
+    subItemName: resolvedSubItemName,
     dataAttrs,
     fallbackIndex,
     fieldLabel,
     snippet,
     cursorStart,
     cursorEnd,
-    defaultTitle
+    defaultTitle,
+    codexId: timelineEventId ? `timeline-${timelineEventId}` : "",
+    codexName: timelineEventTitle,
+    timelineEventId,
+    openTimelineFieldId
   };
 }
 
@@ -313,6 +352,16 @@ export function navigateToBookmark(bookmark) {
 
   // Close any open bookmark modal first
   document.getElementById("realmforge-bookmark-modal")?.classList.add("hidden");
+
+  if (bookmark.timelineEventId && bookmark.openTimelineFieldId && typeof openTimelineFieldBookmarkFn === "function") {
+    openTimelineFieldBookmarkFn(bookmark);
+    return;
+  }
+
+  if (bookmark.codexId && typeof openCodexBookmarkFn === "function") {
+    openCodexBookmarkFn(bookmark);
+    return;
+  }
 
   if (typeof jumpHandlerFn === "function" && bookmark.chapterId) {
     jumpHandlerFn(bookmark.chapterId, bookmark.sectionId || null);
@@ -467,6 +516,53 @@ export function enhanceBookmarkFieldIndicators(root = document.body, state = app
 export function openCreateBookmarkModal(fieldEl) {
   if (!fieldEl) return;
   const locator = captureFieldLocator(fieldEl);
+  openBookmarkDialogWithLocator(locator);
+}
+
+/**
+ * Opens the Drop Bookmark dialog for any Codex Entry, Age, or Timeline Event
+ * (even when not focused inside a chapter text box).
+ */
+export function openCreateEntityBookmarkModal({
+  title = "",
+  chapterId = "plot-adventures",
+  chapterLabel = "Premise & Story Arcs",
+  sectionId = "timeline",
+  sectionLabel = "Interactive Timeline",
+  subItemName = "",
+  fieldLabel = "Codex Entry",
+  snippet = "",
+  codexId = "",
+  codexName = "",
+  timelineEventId = "",
+  openTimelineFieldId = "",
+  onSaved = null
+} = {}) {
+  openBookmarkDialogWithLocator(
+    {
+      chapterId,
+      chapterLabel,
+      sectionId,
+      sectionLabel,
+      subPillSelector: "",
+      subItemName: subItemName || codexName || title,
+      dataAttrs: {},
+      fallbackIndex: -1,
+      fieldLabel,
+      snippet,
+      cursorStart: 0,
+      cursorEnd: 0,
+      defaultTitle: title || codexName || "Campaign Bookmark",
+      codexId,
+      codexName,
+      timelineEventId,
+      openTimelineFieldId
+    },
+    onSaved
+  );
+}
+
+function openBookmarkDialogWithLocator(locator, onSaved = null) {
   const now = new Date();
   const dateStamp = formatBookmarkDateStamp(now);
 
@@ -475,8 +571,11 @@ export function openCreateBookmarkModal(fieldEl) {
     modal = document.createElement("div");
     modal.id = "realmforge-bookmark-modal";
     modal.className =
-      "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
+      "fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
     document.body.appendChild(modal);
+  } else {
+    modal.className =
+      "fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
   }
 
   const locationBreadcrumb = [
@@ -495,7 +594,7 @@ export function openCreateBookmarkModal(fieldEl) {
             <i data-lucide="bookmark-plus" class="w-4 h-4 text-amber-300"></i>
           </div>
           <div class="min-w-0">
-            <h2 class="font-rpg-display text-base font-bold text-amber-100 truncate">Drop Field Bookmark</h2>
+            <h2 class="font-rpg-display text-base font-bold text-amber-100 truncate">Drop Bookmark</h2>
             <p class="text-[11px] text-slate-400 truncate">${escapeHtml(dateStamp)}</p>
           </div>
         </div>
@@ -512,7 +611,7 @@ export function openCreateBookmarkModal(fieldEl) {
         <div class="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800 text-xs space-y-1">
           <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Pinned Spot</div>
           <div class="font-semibold text-white">${escapeHtml(locationBreadcrumb)}</div>
-          <div class="text-[11px] text-slate-300">Field: <strong>${escapeHtml(locator.fieldLabel)}</strong></div>
+          <div class="text-[11px] text-slate-300">${locator.codexId || locator.timelineEventId ? "Entry" : "Field"}: <strong>${escapeHtml(locator.fieldLabel)}</strong></div>
           ${
             locator.snippet
               ? `<div class="text-[11px] text-slate-400 italic truncate">"${escapeHtml(locator.snippet)}"</div>`
@@ -525,7 +624,7 @@ export function openCreateBookmarkModal(fieldEl) {
             Bookmark / To-Do Title *
           </label>
           <input type="text" id="new-bookmark-title-input" value="${escapeHtml(locator.defaultTitle)}"
-            placeholder="e.g., Finish spell damage & save DC, Add tavern rumors..."
+            placeholder="e.g., Flesh out events in this Age, Add NPC ties..."
             class="w-full px-3.5 py-2 rounded-lg text-sm font-semibold focus:outline-none" />
         </div>
       </div>
@@ -583,13 +682,18 @@ export function openCreateBookmarkModal(fieldEl) {
       fieldLabel: locator.fieldLabel,
       snippet: locator.snippet,
       cursorStart: locator.cursorStart,
-      cursorEnd: locator.cursorEnd
+      cursorEnd: locator.cursorEnd,
+      codexId: locator.codexId || "",
+      codexName: locator.codexName || "",
+      timelineEventId: locator.timelineEventId || "",
+      openTimelineFieldId: locator.openTimelineFieldId || ""
     };
 
     try {
       const existing = getCampaignBookmarks(appState.entities);
       await persistCampaignBookmarks([newEntry, ...existing]);
       closeModal();
+      if (typeof onSaved === "function") onSaved(newEntry);
     } catch (err) {
       console.error("Failed to save bookmark:", err);
       if (saveBtn) {
