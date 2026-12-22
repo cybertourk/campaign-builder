@@ -224,7 +224,8 @@ function captureFieldLocator(fieldEl) {
       "select-npc-btn",
       "select-faction-btn",
       "select-enemy-btn",
-      "select-session-btn"
+      "select-session-btn",
+      "select-tl-event-btn"
     ];
     for (const cls of pillClasses) {
       const activePill = pane.querySelector(`.${cls}.bg-indigo-600`);

@@ -17,6 +17,7 @@ import {
   createBlankTimelineEvent,
   getAllTimelineEntries,
   getEventsInAge,
+  getAgesForEvent,
   computeTimelineBounds,
   normalizeDatePart,
   renderEventDateFormHtml,
@@ -24,6 +25,11 @@ import {
 } from "./timeline-utils.js";
 import { buildCodexRegistry, openCodexDossierModal, openDefineCodexModal } from "./codex-linker.js";
 import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
+import {
+  renderCategoryFieldsHtml,
+  wireCodexInlineEditForm,
+  collectCategoryFieldsFromDom
+} from "./codex-editor.js";
 
 // ============================================================================
 // 1. MODULE VIEWPORT STATE
@@ -37,6 +43,7 @@ let viewState = {
   filterCategory: "all",
   searchQuery: "",
   highlightedId: null,
+  selectedEventId: null,
   showChronicleList: true
 };
 
@@ -101,12 +108,16 @@ export async function saveTimelineEventRecord(state, eventPayload, existingId = 
       eventCategory: eventPayload.eventCategory || "event",
       startDate: normalizeDatePart(eventPayload.startDate),
       endDate: normalizeDatePart(eventPayload.endDate),
-      location: String(eventPayload.location || "").trim(),
-      keyFigures: String(eventPayload.keyFigures || "").trim(),
-      summary: String(eventPayload.summary || "").trim(),
-      notes: String(eventPayload.notes || "").trim(),
-      imageUrl: String(eventPayload.imageUrl || "").trim(),
-      color: String(eventPayload.color || "").trim()
+      location: String(eventPayload.location ?? base.location ?? "").trim(),
+      keyFigures: String(eventPayload.keyFigures ?? base.keyFigures ?? "").trim(),
+      factionsInvolved: String(eventPayload.factionsInvolved ?? base.factionsInvolved ?? "").trim(),
+      causes: String(eventPayload.causes ?? base.causes ?? "").trim(),
+      summary: String(eventPayload.summary ?? base.summary ?? "").trim(),
+      outcomes: String(eventPayload.outcomes ?? base.outcomes ?? "").trim(),
+      secrets: String(eventPayload.secrets ?? base.secrets ?? "").trim(),
+      notes: String(eventPayload.notes ?? base.notes ?? "").trim(),
+      imageUrl: String(eventPayload.imageUrl ?? base.imageUrl ?? "").trim(),
+      color: String(eventPayload.color ?? base.color ?? "").trim()
     };
     // Ensure end date defaults cleanly to start date if user left end date completely blank
     if (
@@ -141,22 +152,29 @@ async function updateQuestTimelineDates(state, questIndex, eventPayload) {
   if (!Array.isArray(sysData.adventures) || !sysData.adventures[questIndex]) return;
 
   const adv = sysData.adventures[questIndex];
-  adv.title = String(eventPayload.title || adv.title || "").trim();
-  adv.eventCategory = eventPayload.eventCategory || adv.eventCategory || "milestone";
-  adv.startDate = normalizeDatePart(eventPayload.startDate);
-  adv.endDate = normalizeDatePart(eventPayload.endDate);
+  const merged = { ...adv, ...eventPayload };
+  merged.title = String(eventPayload.title || adv.title || "").trim();
+  merged.eventCategory = eventPayload.eventCategory || adv.eventCategory || "milestone";
+  merged.startDate = normalizeDatePart(eventPayload.startDate);
+  merged.endDate = normalizeDatePart(eventPayload.endDate);
   if (
-    adv.startDate.year &&
-    !adv.endDate.year &&
-    !adv.endDate.month &&
-    !adv.endDate.day
+    merged.startDate.year &&
+    !merged.endDate.year &&
+    !merged.endDate.month &&
+    !merged.endDate.day
   ) {
-    adv.endDate = { ...adv.startDate };
+    merged.endDate = { ...merged.startDate };
   }
-  if (eventPayload.location !== undefined) adv.startLocation = eventPayload.location;
-  if (eventPayload.keyFigures !== undefined) adv.keyNpcs = eventPayload.keyFigures;
-  if (eventPayload.notes !== undefined) adv.notes = eventPayload.notes;
-  if (eventPayload.imageUrl !== undefined) adv.battleMapUrl = eventPayload.imageUrl;
+  if (eventPayload.location !== undefined && eventPayload.startLocation === undefined) {
+    merged.startLocation = eventPayload.location;
+  }
+  if (eventPayload.keyFigures !== undefined && eventPayload.keyNpcs === undefined) {
+    merged.keyNpcs = eventPayload.keyFigures;
+  }
+  if (eventPayload.imageUrl !== undefined && eventPayload.battleMapUrl === undefined) {
+    merged.battleMapUrl = eventPayload.imageUrl;
+  }
+  sysData.adventures[questIndex] = merged;
 
   await updateEntity(plotDoc.id, { systemData: sysData });
 }
@@ -626,6 +644,7 @@ export function renderTimelineChapter(paneContainer, state) {
     viewState.viewStart = null;
     viewState.viewEnd = null;
     viewState.highlightedId = null;
+    viewState.selectedEventId = null;
   }
 
   // Filter entries for display (while keeping allEntries intact for Age counts)
@@ -640,7 +659,7 @@ export function renderTimelineChapter(paneContainer, state) {
       return false;
     }
     if (query) {
-      const hay = `${ev.title} ${ev.location} ${ev.keyFigures} ${ev.summary} ${ev.notes} ${ev.chronology.dateRangeLabel}`.toLowerCase();
+      const hay = `${ev.title} ${ev.location} ${ev.keyFigures} ${ev.factionsInvolved || ""} ${ev.causes || ""} ${ev.summary} ${ev.outcomes || ""} ${ev.notes} ${ev.chronology.dateRangeLabel}`.toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
@@ -718,9 +737,9 @@ export function renderTimelineChapter(paneContainer, state) {
     fitAllBounds();
   }
 
-  // Handle pending deep-link target from Codex Dossier ("View on Timeline")
+  // Handle pending deep-link target from Codex Dossier or Bookmarks ("View on Timeline")
   if (pendingTimelineTarget) {
-    const target = allDatedEntries.find(
+    const target = allEntries.find(
       (e) =>
         (pendingTimelineTarget.eventId && e.id === pendingTimelineTarget.eventId) ||
         (pendingTimelineTarget.codexId && e.codexId === pendingTimelineTarget.codexId)
@@ -728,13 +747,34 @@ export function renderTimelineChapter(paneContainer, state) {
     pendingTimelineTarget = null;
     if (target) {
       viewState.highlightedId = target.id;
-      const { s, e } = getCoordSpan(target);
-      const itemSpan = Math.max(e - s, domain.span * 0.14);
-      const center = (s + e) / 2;
-      viewState.viewStart = center - itemSpan * 0.85;
-      viewState.viewEnd = center + itemSpan * 0.85;
+      viewState.selectedEventId = target.id;
+      if (target.chronology?.isDated) {
+        const { s, e } = getCoordSpan(target);
+        const itemSpan = Math.max(e - s, domain.span * 0.14);
+        const center = (s + e) / 2;
+        viewState.viewStart = center - itemSpan * 0.85;
+        viewState.viewEnd = center + itemSpan * 0.85;
+      }
     }
   }
+
+  // Resolve active entry for the inline Events & Ages Workbook sheet
+  let selectedEntry =
+    allEntries.find((e) => e.id === viewState.selectedEventId) ||
+    visibleEntries[0] ||
+    allEntries[0] ||
+    null;
+  viewState.selectedEventId = selectedEntry ? selectedEntry.id : null;
+
+  let selectedRawRecord = selectedEntry || null;
+  if (selectedEntry?.source === "quest") {
+    const plotDoc = (state?.entities || appState.entities || []).find((e) => e.type === "plot-adventures");
+    const rawAdv = plotDoc?.systemData?.adventures?.[selectedEntry.sourceIndex];
+    if (rawAdv) selectedRawRecord = rawAdv;
+  }
+  const selectedChildEvents = selectedEntry?.isAge ? getEventsInAge(selectedEntry, allEntries) : [];
+  const selectedParentAges =
+    selectedEntry && !selectedEntry.isAge ? getAgesForEvent(selectedEntry, allEntries) : [];
 
   const totalAges = allEntries.filter((e) => e.isAge).length;
   const totalNonAges = allEntries.length - totalAges;
@@ -920,7 +960,241 @@ export function renderTimelineChapter(paneContainer, state) {
       }
     </div>
 
-    <!-- Chronological Ledger (Below Canvas) -->
+    <!-- Full Inline Events & Ages Workbook Sheet (Inside #chapter-main-pane for native Bookmarks & Codex tools) -->
+    ${
+      allEntries.length > 0
+        ? `
+          <div id="tl-inline-workbook" class="mt-6 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                  <i data-lucide="book-open" class="w-4 h-4 text-amber-400"></i>
+                  <span>Events &amp; Ages Sheet</span>
+                </span>
+                <span class="text-[11px] text-slate-400">
+                  Full inline editor • Click any field to drop a Bookmark or highlight text to link in Codex
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="tl-inline-new-age-btn"
+                  class="px-2.5 py-1 rounded-lg bg-purple-900/60 hover:bg-purple-800/80 border border-purple-500/45 text-[11px] font-semibold text-purple-100 transition">
+                  + New Age
+                </button>
+                <button type="button" id="tl-inline-new-event-btn"
+                  class="px-2.5 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/45 text-[11px] font-semibold text-amber-200 transition">
+                  + New Event
+                </button>
+              </div>
+            </div>
+
+            <!-- Entry Selector Pills (compatible with ui-bookmarks.js auto-restoration) -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${allEntries
+                .map((ev) => {
+                  const isSel = selectedEntry && selectedEntry.id === ev.id;
+                  const accent = ev.color || ev.catMeta.accentHex;
+                  return `
+                    <button type="button" data-tl-select-id="${escapeHtml(ev.id)}"
+                      class="select-tl-event-btn px-3 py-1.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 max-w-[260px] ${
+                        isSel
+                          ? "bg-indigo-600 text-white border-indigo-400 shadow"
+                          : "bg-slate-950/75 text-slate-300 border-slate-800 hover:border-amber-500/50 hover:text-white"
+                      }">
+                      <span class="w-2 h-2 rounded-full shrink-0" style="background:${escapeHtml(accent)};"></span>
+                      <span class="truncate">${ev.isAge ? "⏳ " : ""}${escapeHtml(ev.title)}</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+
+            ${
+              selectedEntry
+                ? (() => {
+                    const selAccent = selectedEntry.color || selectedEntry.catMeta.accentHex;
+                    const selKind = selectedEntry.source === "quest" ? "quest" : "timeline";
+                    const selIsBookmarked = getCampaignBookmarks(state?.entities || appState.entities || []).some(
+                      (b) => !b.completed && (b.timelineEventId === selectedEntry.id || b.codexId === selectedEntry.codexId)
+                    );
+                    return `
+                      <div id="tl-inline-workbook-card"
+                        class="p-4 sm:p-5 rounded-2xl bg-slate-900/75 border border-slate-800 shadow-lg space-y-4"
+                        style="border-top: 3px solid ${escapeHtml(selAccent)};">
+                        <!-- Sheet Header Bar -->
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                          <div class="flex items-center gap-3 min-w-0">
+                            ${
+                              selectedEntry.imageUrl
+                                ? `<img src="${escapeHtml(selectedEntry.imageUrl)}" alt="${escapeHtml(selectedEntry.title)}" referrerpolicy="no-referrer"
+                                    class="w-11 h-11 rounded-xl object-cover border border-slate-700 shrink-0"
+                                    onerror="this.classList.add('hidden')" />`
+                                : `<div class="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
+                                    <i data-lucide="${selectedEntry.catMeta.icon}" class="w-5 h-5" style="color:${escapeHtml(selAccent)};"></i>
+                                  </div>`
+                            }
+                            <div class="min-w-0">
+                              <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="text-base sm:text-lg font-bold text-white truncate">${escapeHtml(selectedEntry.title)}</h2>
+                                <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${selectedEntry.catMeta.badgeClass}">
+                                  ${escapeHtml(selectedEntry.isAge ? "Age / Era" : selectedEntry.catMeta.label)}
+                                </span>
+                                ${
+                                  selectedEntry.source === "quest"
+                                    ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-200 border border-indigo-500/40">Synced Quest</span>`
+                                    : ""
+                                }
+                              </div>
+                              <p class="text-xs text-amber-300/90 mt-0.5">
+                                ${escapeHtml(selectedEntry.chronology.dateRangeLabel)}
+                                ${selectedEntry.location ? ` • ${escapeHtml(selectedEntry.location)}` : ""}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+                            <button type="button" id="tl-inline-open-dossier-btn"
+                              class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-200 transition inline-flex items-center gap-1">
+                              <i data-lucide="book-marked" class="w-3.5 h-3.5"></i>
+                              <span>Codex</span>
+                            </button>
+                            <button type="button" id="tl-inline-bookmark-btn"
+                              title="Drop a Bookmark / To-Do on this ${selectedEntry.isAge ? "Age" : "Event"}"
+                              class="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border ${
+                                selIsBookmarked ? "border-amber-400/80 text-amber-200" : "border-slate-700 text-slate-200"
+                              } text-xs font-semibold transition inline-flex items-center gap-1">
+                              <i data-lucide="bookmark-plus" class="w-3.5 h-3.5 text-amber-300"></i>
+                              <span>Bookmark</span>
+                            </button>
+                            ${
+                              selectedEntry.source === "timeline"
+                                ? `<button type="button" id="tl-inline-delete-btn"
+                                    class="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/45 text-xs font-semibold text-rose-200 transition">
+                                    Delete
+                                  </button>`
+                                : ""
+                            }
+                            <button type="button" id="tl-inline-save-btn"
+                              class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition inline-flex items-center gap-1.5 shadow">
+                              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                              <span>Save Changes</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div id="tl-inline-status" class="hidden p-2.5 rounded-lg text-xs"></div>
+
+                        <!-- Core Title & Image URL -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">
+                              ${selectedEntry.isAge ? "Age / Era Name *" : selectedEntry.source === "quest" ? "Quest Title *" : "Event Title *"}
+                            </label>
+                            <input type="text" id="tlinline-title" data-tl-field="title" value="${escapeHtml(selectedEntry.title)}"
+                              placeholder="${selectedEntry.isAge ? "e.g., Age of Dragons" : "e.g., The Siege of Oakhaven"}"
+                              class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm font-bold text-white focus:outline-none focus:border-amber-500" />
+                          </div>
+                          <div>
+                            <label class="block text-xs font-semibold text-slate-300 mb-1">
+                              Artwork / Illustration URL (Optional)
+                            </label>
+                            <input type="url" id="tlinline-image" data-tl-field="imageUrl" data-no-codex="true" value="${escapeHtml(selectedEntry.imageUrl || "")}"
+                              placeholder="https://..."
+                              class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
+                          </div>
+                        </div>
+
+                        <!-- Events in This Age (when editing an Age) -->
+                        ${
+                          selectedEntry.isAge
+                            ? `
+                              <div class="p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/35 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                  <span class="text-xs font-bold uppercase tracking-wider text-purple-200 flex items-center gap-1.5">
+                                    <i data-lucide="hourglass" class="w-3.5 h-3.5 text-purple-300"></i>
+                                    <span>Events Recorded in This Age (${selectedChildEvents.length})</span>
+                                  </span>
+                                  <button type="button" id="tl-inline-add-child-event-btn"
+                                    class="px-2.5 py-1 rounded-lg bg-purple-700/75 hover:bg-purple-600 text-white text-[11px] font-semibold border border-purple-400/40 transition">
+                                    + Add Event in This Age
+                                  </button>
+                                </div>
+                                ${
+                                  selectedChildEvents.length === 0
+                                    ? `<p class="text-xs text-slate-400 italic">No events fall within ${escapeHtml(selectedEntry.chronology.dateRangeLabel)} yet. Add an event with a date inside this span and it will appear here automatically.</p>`
+                                    : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        ${selectedChildEvents
+                                          .map(
+                                            (child) => `
+                                              <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-purple-400/50 transition flex items-center justify-between gap-2">
+                                                <button type="button" data-tl-select-id="${escapeHtml(child.id)}"
+                                                  class="text-left min-w-0 flex-1 group">
+                                                  <div class="text-xs font-bold text-white group-hover:text-amber-300 truncate">${escapeHtml(child.title)}</div>
+                                                  <div class="text-[10px] text-amber-300/85 truncate">${escapeHtml(child.chronology.dateRangeLabel)}</div>
+                                                </button>
+                                                <button type="button" data-tl-open-dossier="${escapeHtml(child.id)}"
+                                                  class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] text-amber-200 shrink-0">
+                                                  Codex ↗
+                                                </button>
+                                              </div>
+                                            `
+                                          )
+                                          .join("")}
+                                      </div>`
+                                }
+                              </div>
+                            `
+                            : ""
+                        }
+
+                        <!-- Part of Age Pills (when editing a regular Event inside one or more Ages) -->
+                        ${
+                          !selectedEntry.isAge && selectedParentAges.length > 0
+                            ? `
+                              <div class="px-3.5 py-2.5 rounded-xl bg-purple-950/25 border border-purple-500/35 flex items-center gap-2 flex-wrap">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1 shrink-0">
+                                  <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
+                                  <span>Part of Age:</span>
+                                </span>
+                                ${selectedParentAges
+                                  .map(
+                                    (age) => `
+                                      <button type="button" data-tl-select-id="${escapeHtml(age.id)}"
+                                        class="px-2.5 py-0.5 rounded-full bg-purple-900/60 hover:bg-purple-800/80 border border-purple-400/50 text-purple-100 text-[11px] font-semibold transition">
+                                        ${escapeHtml(age.title)} (${escapeHtml(age.chronology.dateRangeLabel)})
+                                      </button>
+                                    `
+                                  )
+                                  .join("")}
+                              </div>
+                            `
+                            : ""
+                        }
+
+                        <!-- Full 1:1 Category Fields (Timeline Event/Age OR Quest) -->
+                        ${renderCategoryFieldsHtml(selKind, selectedRawRecord, { state, prefix: "tlinline" })}
+
+                        <!-- Bottom Save Bar -->
+                        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+                          <span class="text-[11px] text-slate-400">
+                            Changes sync instantly to your Timeline canvas, Campaign Codex, and Living Tome.
+                          </span>
+                          <button type="button" id="tl-inline-save-bottom-btn"
+                            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition inline-flex items-center gap-1.5 shadow">
+                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                            <span>Save Changes</span>
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  })()
+                : ""
+            }
+          </div>
+        `
+        : ""
+    }
+
+    <!-- Chronological Ledger (Below Workbook) -->
     <div class="mt-6 space-y-3">
       <div class="flex items-center justify-between gap-2">
         <button type="button" id="tl-toggle-ledger-btn"
@@ -1024,10 +1298,12 @@ export function renderTimelineChapter(paneContainer, state) {
 
   if (window.lucide) window.lucide.createIcons();
   applyThemeToImages(paneContainer);
+  wireCodexInlineEditForm(paneContainer, "tlinline");
 
-  // Helpers to open Codex Dossier or Editor for a timeline item
+  // Helpers to open Codex Dossier or jump directly to the inline sheet Editor
   const openDossierForItem = (item) => {
     if (!item) return;
+    viewState.selectedEventId = item.id;
     const registry = buildCodexRegistry(state?.entities || appState.entities || []);
     const match =
       registry.find((r) => r.id === item.codexId) ||
@@ -1043,18 +1319,142 @@ export function renderTimelineChapter(paneContainer, state) {
 
   const openEditorForItem = (item) => {
     if (!item) return;
-    const registry = buildCodexRegistry(state?.entities || appState.entities || []);
-    const match =
-      registry.find((r) => r.id === item.codexId) ||
-      registry.find((r) => r.normName === item.title.toLowerCase());
-    if (match) {
-      openCodexDossierModal(match, "", { initialMode: "edit" });
-    } else {
-      openTimelineEventModal(state, item, {
-        onSaved: () => renderTimelineChapter(paneContainer, state)
+    viewState.selectedEventId = item.id;
+    viewState.highlightedId = item.id;
+    renderTimelineChapter(paneContainer, state);
+    setTimeout(() => {
+      const card = paneContainer.querySelector("#tl-inline-workbook-card");
+      card?.scrollIntoView({ behavior: "smooth", block: "start" });
+      paneContainer.querySelector("#tlinline-title")?.focus({ preventScroll: true });
+    }, 30);
+  };
+
+  // Wire Inline Events & Ages Workbook Sheet
+  paneContainer.querySelectorAll("[data-tl-select-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-tl-select-id");
+      if (!id) return;
+      viewState.selectedEventId = id;
+      viewState.highlightedId = id;
+      renderTimelineChapter(paneContainer, state);
+    });
+  });
+
+  paneContainer.querySelector("#tl-inline-new-age-btn")?.addEventListener("click", () => {
+    paneContainer.querySelector("#tl-add-age-btn")?.click();
+  });
+
+  paneContainer.querySelector("#tl-inline-new-event-btn")?.addEventListener("click", () => {
+    paneContainer.querySelector("#tl-add-event-btn")?.click();
+  });
+
+  paneContainer.querySelector("#tl-inline-open-dossier-btn")?.addEventListener("click", () => {
+    if (selectedEntry) openDossierForItem(selectedEntry);
+  });
+
+  paneContainer.querySelector("#tl-inline-bookmark-btn")?.addEventListener("click", () => {
+    if (!selectedEntry) return;
+    const liveTitle = paneContainer.querySelector("#tlinline-title")?.value.trim() || selectedEntry.title;
+    openCreateEntityBookmarkModal({
+      title: `${selectedEntry.isAge ? "Age: " : ""}${liveTitle}`,
+      chapterId: "plot-adventures",
+      chapterLabel: "Premise & Story Arcs",
+      sectionId: "timeline",
+      sectionLabel: "Interactive Timeline",
+      subItemName: liveTitle,
+      fieldLabel: selectedEntry.isAge ? "Age / Era Sheet" : "Timeline Event Sheet",
+      snippet: selectedEntry.chronology?.dateRangeLabel || selectedEntry.summary || "",
+      codexId: selectedEntry.codexId,
+      codexName: liveTitle,
+      timelineEventId: selectedEntry.id,
+      onSaved: () => renderTimelineChapter(paneContainer, state)
+    });
+  });
+
+  paneContainer.querySelector("#tl-inline-delete-btn")?.addEventListener("click", async () => {
+    if (!selectedEntry || selectedEntry.source !== "timeline") return;
+    if (!confirm(`Delete "${selectedEntry.title}" from the Timeline and Codex?`)) return;
+    await deleteTimelineEventRecord(state, selectedEntry.id);
+    viewState.selectedEventId = null;
+    viewState.viewStart = null;
+    renderTimelineChapter(paneContainer, state);
+  });
+
+  paneContainer.querySelector("#tl-inline-add-child-event-btn")?.addEventListener("click", () => {
+    if (!selectedEntry) return;
+    openDefineCodexModal("", "event", {
+      eventCategory: "event",
+      startDate: selectedEntry.startDate || {},
+      endDate: selectedEntry.startDate || {},
+      onCreated: (createdEntry) => {
+        viewState.viewStart = null;
+        if (createdEntry?.id?.startsWith("timeline-")) {
+          viewState.selectedEventId = createdEntry.id.slice("timeline-".length);
+        }
+        renderTimelineChapter(paneContainer, state);
+      }
+    });
+  });
+
+  const handleInlineWorkbookSave = async () => {
+    if (!selectedEntry) return;
+    const cardEl = paneContainer.querySelector("#tl-inline-workbook-card");
+    const statusEl = paneContainer.querySelector("#tl-inline-status");
+    const saveBtns = [
+      paneContainer.querySelector("#tl-inline-save-btn"),
+      paneContainer.querySelector("#tl-inline-save-bottom-btn")
+    ].filter(Boolean);
+
+    const title = paneContainer.querySelector("#tlinline-title")?.value.trim() || "";
+    const imageUrl = paneContainer.querySelector("#tlinline-image")?.value.trim() || "";
+    if (!title) {
+      if (statusEl) {
+        statusEl.className = "p-2.5 rounded-lg text-xs bg-rose-950/80 border border-rose-500/50 text-rose-200";
+        statusEl.textContent = "Please enter a title before saving.";
+      }
+      paneContainer.querySelector("#tlinline-title")?.focus();
+      return;
+    }
+
+    const selKind = selectedEntry.source === "quest" ? "quest" : "timeline";
+    const collected = collectCategoryFieldsFromDom(selKind, cardEl, "tlinline");
+    const payload = { ...collected, title, imageUrl };
+
+    saveBtns.forEach((b) => {
+      b.disabled = true;
+      b.textContent = "Saving...";
+    });
+
+    try {
+      if (selectedEntry.source === "quest") {
+        await updateQuestTimelineDates(state, selectedEntry.sourceIndex, payload);
+      } else {
+        await saveTimelineEventRecord(state, payload, selectedEntry.id);
+      }
+      viewState.selectedEventId = selectedEntry.id;
+      viewState.highlightedId = selectedEntry.id;
+      renderTimelineChapter(paneContainer, state);
+      const nextStatus = paneContainer.querySelector("#tl-inline-status");
+      if (nextStatus) {
+        nextStatus.className = "p-2.5 rounded-lg text-xs bg-emerald-950/80 border border-emerald-500/50 text-emerald-200";
+        nextStatus.textContent = `Saved "${title}" to your Timeline & Campaign Codex.`;
+        setTimeout(() => nextStatus.classList.add("hidden"), 3200);
+      }
+    } catch (err) {
+      console.error("Failed to save inline timeline sheet:", err);
+      if (statusEl) {
+        statusEl.className = "p-2.5 rounded-lg text-xs bg-rose-950/80 border border-rose-500/50 text-rose-200";
+        statusEl.textContent = "Failed to save changes. Please try again.";
+      }
+      saveBtns.forEach((b) => {
+        b.disabled = false;
+        b.textContent = "Save Changes";
       });
     }
   };
+
+  paneContainer.querySelector("#tl-inline-save-btn")?.addEventListener("click", handleInlineWorkbookSave);
+  paneContainer.querySelector("#tl-inline-save-bottom-btn")?.addEventListener("click", handleInlineWorkbookSave);
 
   // Wire header/toolbar creation & filter controls (routes straight through the unified Codex modal)
   paneContainer.querySelector("#tl-add-event-btn")?.addEventListener("click", () => {
@@ -1062,6 +1462,9 @@ export function renderTimelineChapter(paneContainer, state) {
       eventCategory: "event",
       onCreated: (createdEntry) => {
         viewState.viewStart = null;
+        if (createdEntry?.id?.startsWith("timeline-")) {
+          viewState.selectedEventId = createdEntry.id.slice("timeline-".length);
+        }
         renderTimelineChapter(paneContainer, state);
         if (createdEntry) {
           openCodexDossierModal(createdEntry, `"${createdEntry.name}" was added to your Codex and plotted on the Timeline!`);
@@ -1075,6 +1478,9 @@ export function renderTimelineChapter(paneContainer, state) {
       eventCategory: "age",
       onCreated: (createdEntry) => {
         viewState.viewStart = null;
+        if (createdEntry?.id?.startsWith("timeline-")) {
+          viewState.selectedEventId = createdEntry.id.slice("timeline-".length);
+        }
         renderTimelineChapter(paneContainer, state);
         if (createdEntry) {
           openCodexDossierModal(createdEntry, `"${createdEntry.name}" was added as an Age in your Codex and plotted on the Timeline!`);

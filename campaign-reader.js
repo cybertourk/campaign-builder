@@ -824,7 +824,11 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
           [ev.catMeta.shortLabel, ev.chronology.dateRangeLabel, ev.location].filter(Boolean).join(" • ")
         );
         pdf.writeField("Key Figures", ev.keyFigures);
+        pdf.writeField("Factions Involved", ev.factionsInvolved);
+        pdf.writeField(ev.isAge ? "Dawn & Catalysts" : "Causes & Triggers", ev.causes);
         pdf.writeField(ev.isAge ? "Age Overview" : "Summary", ev.summary);
+        pdf.writeField(ev.isAge ? "End of Age & Legacy" : "Outcomes & Legacy", ev.outcomes);
+        pdf.writeField("Hidden Truths & GM Secrets", ev.secrets);
         pdf.writeField("Notes", ev.notes);
         if (ev.isAge) {
           const kids = getEventsInAge(ev, pdfTimelineEntries);
@@ -2062,7 +2066,11 @@ function renderTimelineSection(timelineEntries = []) {
                         <span class="text-xs font-semibold text-purple-300">${escapeHtml(age.chronology.dateRangeLabel)}</span>
                       </div>
                       ${renderImageBlock(age.imageUrl, age.title)}
+                      ${renderFieldBlock("Location, Key Figures & Factions", [age.location, age.keyFigures, age.factionsInvolved].filter(Boolean).join(" • "), true)}
+                      ${renderFieldBlock("Dawn & Catalysts", age.causes, true)}
                       ${renderFieldBlock("Overview", age.summary, true)}
+                      ${renderFieldBlock("End of Age & Lasting Legacy", age.outcomes, true)}
+                      ${renderFieldBlock("Hidden Truths & GM Secrets", age.secrets, true)}
                       ${renderFieldBlock("Notes", age.notes, true)}
                       ${
                         childEvents.length > 0
@@ -2104,8 +2112,11 @@ function renderTimelineSection(timelineEntries = []) {
                       <span class="text-xs font-semibold text-amber-300">${escapeHtml(ev.chronology.dateRangeLabel)}</span>
                     </div>
                     ${renderImageBlock(ev.imageUrl, ev.title)}
-                    ${renderFieldBlock("Location & Figures", [ev.location, ev.keyFigures].filter(Boolean).join(" • "), true)}
+                    ${renderFieldBlock("Location, Figures & Factions", [ev.location, ev.keyFigures, ev.factionsInvolved].filter(Boolean).join(" • "), true)}
+                    ${renderFieldBlock("Causes & Inciting Triggers", ev.causes, true)}
                     ${renderFieldBlock("Summary", ev.summary, true)}
+                    ${renderFieldBlock("Outcomes & Legacy", ev.outcomes, true)}
+                    ${renderFieldBlock("Hidden Truths & GM Secrets", ev.secrets, true)}
                     ${renderFieldBlock("Notes", ev.notes, true)}
                   </div>
                 `

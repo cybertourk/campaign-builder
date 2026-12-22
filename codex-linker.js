@@ -35,9 +35,12 @@ import {
 } from "./timeline-utils.js";
 import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
 import {
+  categoryIdToEditorKind,
   resolveCodexSource,
+  renderCategoryFieldsHtml,
   renderCodexInlineEditFormHtml,
   wireCodexInlineEditForm,
+  collectCategoryFieldsFromDom,
   saveCodexInlineEditForm,
   deleteCodexSourceRecord
 } from "./codex-editor.js";
@@ -967,10 +970,14 @@ export function buildCodexRegistry(entities = []) {
           { label: "Beginning Date", value: startLabel !== "Undated" ? startLabel : "" },
           { label: "End Date", value: endLabel !== "Undated" ? endLabel : "" },
           { label: "Location / Realm", value: ev.location },
-          { label: "Key Figures", value: ev.keyFigures }
+          { label: "Key Figures", value: ev.keyFigures },
+          { label: "Factions Involved", value: ev.factionsInvolved }
         ],
         fields: [
-          { label: ev.isAge ? "Age Overview & Historical Significance" : "Summary & Historical Record", value: ev.summary },
+          { label: ev.isAge ? "Dawn & Catalysts" : "Causes & Inciting Triggers", value: ev.causes },
+          { label: ev.isAge ? "Age Overview & Defining Themes" : "Summary & Historical Record", value: ev.summary },
+          { label: ev.isAge ? "End of the Age & Lasting Legacy" : "Outcomes, Legacy & Consequences", value: ev.outcomes },
+          { label: "Hidden Truths & GM Secrets", value: ev.secrets },
           { label: "Notes", value: ev.notes }
         ]
       });
@@ -1735,44 +1742,68 @@ export function openDefineCodexModal(
   const initStartDate = normalizeDatePart(prefillOptions?.startDate);
   const initEndDate = normalizeDatePart(prefillOptions?.endDate);
 
+  // Preserve typed values per category kind when switching tabs or toggling Event <-> Age
+  const draftsByKind = {
+    timeline: {
+      eventCategory: initEventCategory,
+      startDate: initStartDate,
+      endDate: initEndDate,
+      location: prefillOptions?.location || "",
+      keyFigures: prefillOptions?.keyFigures || "",
+      factionsInvolved: prefillOptions?.factionsInvolved || "",
+      causes: prefillOptions?.causes || "",
+      summary: prefillOptions?.summary || "",
+      outcomes: prefillOptions?.outcomes || "",
+      secrets: prefillOptions?.secrets || "",
+      notes: prefillOptions?.notes || "",
+      color: prefillOptions?.color || ""
+    }
+  };
+
+  let sharedDraft = {
+    name: initialName || "",
+    aliases: "",
+    image: prefillOptions?.imageUrl || "",
+    tags: ""
+  };
+
+  const captureCurrentDraft = () => {
+    const nameEl = modal.querySelector("#codex-define-name");
+    if (nameEl) {
+      sharedDraft = {
+        name: nameEl.value,
+        aliases: modal.querySelector("#codex-define-aliases")?.value ?? sharedDraft.aliases,
+        image: modal.querySelector("#codex-define-image")?.value ?? sharedDraft.image,
+        tags: modal.querySelector("#codex-define-tags")?.value ?? sharedDraft.tags
+      };
+      const curKind = categoryIdToEditorKind(selectedCatId);
+      const collected = collectCategoryFieldsFromDom(curKind, modal, "codexdef");
+      draftsByKind[curKind] = { ...(draftsByKind[curKind] || {}), ...collected };
+    }
+  };
+
   const renderDefineForm = () => {
     const catMeta = getCategoryMeta(selectedCatId);
-    const currentInputName = modal.querySelector("#codex-define-name")?.value ?? initialName;
-    const currentInputAliases = modal.querySelector("#codex-define-aliases")?.value ?? "";
-    const currentInputImage = modal.querySelector("#codex-define-image")?.value ?? "";
-    const currentInputTags = modal.querySelector("#codex-define-tags")?.value ?? "";
-    const currentInputNote = modal.querySelector("#codex-define-note")?.value ?? "";
-    const currentEventCategory = modal.querySelector("#codexdef-event-category")?.value ?? initEventCategory;
-    const currentEventLocation = modal.querySelector("#codexdef-location")?.value ?? "";
-    const currentEventFigures = modal.querySelector("#codexdef-figures")?.value ?? "";
-    const currentEventNotes = modal.querySelector("#codexdef-notes")?.value ?? "";
-    const currentStartDate = {
-      month: modal.querySelector("#codexdef-start-month")?.value ?? initStartDate.month,
-      day: modal.querySelector("#codexdef-start-day")?.value ?? initStartDate.day,
-      year: modal.querySelector("#codexdef-start-year")?.value ?? initStartDate.year
-    };
-    const currentEndDate = {
-      month: modal.querySelector("#codexdef-end-month")?.value ?? initEndDate.month,
-      day: modal.querySelector("#codexdef-end-day")?.value ?? initEndDate.day,
-      year: modal.querySelector("#codexdef-end-year")?.value ?? initEndDate.year
-    };
-    const duplicateMatch = findEntryByPhrase(registry, currentInputName);
+    const editorKind = categoryIdToEditorKind(selectedCatId);
+    const currentDraft = draftsByKind[editorKind] || {};
+    const isAge = selectedCatId === "event" && currentDraft.eventCategory === "age";
+    const duplicateMatch = findEntryByPhrase(registry, sharedDraft.name);
 
     modal.innerHTML = `
-      <div class="rpg-panel-ornate rounded-2xl max-w-2xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
+      <div class="rpg-panel-ornate rounded-2xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] flex flex-col">
         <!-- Pinned Header -->
         <div class="shrink-0">
           <div class="flex items-center justify-between gap-3 mb-2">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="rpg-slot-small w-9 h-9 p-1 shrink-0">
-                <i data-lucide="${selectedCatId === "event" && currentEventCategory === "age" ? "hourglass" : catMeta.icon || "sparkles"}" class="w-5 h-5 text-amber-300"></i>
+                <i data-lucide="${isAge ? "hourglass" : catMeta.icon || "sparkles"}" class="w-5 h-5 text-amber-300"></i>
               </div>
               <div class="min-w-0">
                 <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                  ${selectedCatId === "event" && currentEventCategory === "age" ? "Define Age / Era Codex Entry" : "Define Codex Entry"}
+                  ${isAge ? "Define Age / Era Codex Entry" : `Define ${catMeta.label} Codex Entry`}
                 </h2>
                 <p class="text-[11px] text-slate-400 truncate">
-                  Adds straight to <strong class="text-amber-200">${escapeHtml(catMeta.chapterLabel)}</strong> &amp; links all mentions.
+                  Saves every field directly to <strong class="text-amber-200">${escapeHtml(catMeta.chapterLabel)}</strong> &amp; auto-links all mentions.
                 </p>
               </div>
             </div>
@@ -1786,63 +1817,13 @@ export function openDefineCodexModal(
         </div>
 
         <!-- Scrollable Body -->
-        <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">
-                Codex Term / Name *
-              </label>
-              <input type="text" id="codex-define-name" value="${escapeHtml(currentInputName)}"
-                placeholder="${selectedCatId === "event" && currentEventCategory === "age" ? "e.g., The First Age, Age of Dragons" : "e.g., Queen Stira, The Sunken Vault"}"
-                class="w-full px-3.5 py-2 rounded-lg text-sm font-bold focus:outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                Aliases / Nicknames (Optional)
-              </label>
-              <input type="text" id="codex-define-aliases" value="${escapeHtml(currentInputAliases)}"
-                placeholder="Comma-separated (e.g., Scarlet Queen, Stira)"
-                class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                Portrait / Image URL (Optional)
-              </label>
-              <input type="url" id="codex-define-image" value="${escapeHtml(currentInputImage)}"
-                placeholder="https://... (portrait, crest, or map)"
-                class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
-            </div>
-            <div>
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                Tags (Optional)
-              </label>
-              <input type="text" id="codex-define-tags" value="${escapeHtml(currentInputTags)}"
-                placeholder="Comma-separated (e.g., Royalty, Ally, Harbor)"
-                class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
-            </div>
-          </div>
-
-          ${
-            duplicateMatch
-              ? `
-                <div class="p-3 rounded-xl bg-amber-950/70 border border-amber-500/40 text-xs text-amber-100 flex items-center justify-between gap-2">
-                  <span>"${escapeHtml(duplicateMatch.name)}" is already in your Codex!</span>
-                  <button type="button" id="codex-open-dup-btn" class="rpg-btn-secondary text-[11px] px-2.5 py-1 rounded shrink-0">
-                    Open Dossier
-                  </button>
-                </div>
-              `
-              : ""
-          }
-
+        <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 space-y-4" data-codex-edit-form="true">
+          <!-- Entry Type Selector -->
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-2">
-              Choose Entry Type (Where It Lives in Your Tome)
+              Choose Entry Type (Category Determines Full Field List)
             </label>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
               ${CODEX_CATEGORIES.map((cat) => {
                 const isSel = cat.id === selectedCatId;
                 return `
@@ -1860,67 +1841,64 @@ export function openDefineCodexModal(
             </div>
           </div>
 
-          ${
-            selectedCatId === "event"
-              ? `
-                <div class="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-3">
-                  <div class="flex items-center justify-between gap-2 flex-wrap">
-                    <span class="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
-                      <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-300"></i>
-                      <span>Timeline Dates &amp; Event Category</span>
-                    </span>
-                    <span class="text-[10px] text-slate-400">Auto-plots by Year → Month # → Day</span>
-                  </div>
-                  ${renderEventDateFormHtml({
-                    prefix: "codexdef",
-                    eventCategory: currentEventCategory,
-                    startDate: currentStartDate,
-                    endDate: currentEndDate,
-                    compact: true,
-                    showCategory: true
-                  })}
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                    <div>
-                      <label class="block text-[10px] font-semibold text-slate-300 mb-0.5">Location / Realm (Optional)</label>
-                      <input type="text" id="codexdef-location" value="${escapeHtml(currentEventLocation)}"
-                        placeholder="e.g., Waterdeep, The Ashen Reach"
-                        class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none focus:border-amber-500" />
-                    </div>
-                    <div>
-                      <label class="block text-[10px] font-semibold text-slate-300 mb-0.5">Key Figures &amp; Factions (Optional)</label>
-                      <input type="text" id="codexdef-figures" value="${escapeHtml(currentEventFigures)}"
-                        placeholder="e.g., Queen Stira, Obsidian Syndicate"
-                        class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none focus:border-amber-500" />
-                    </div>
-                  </div>
-                </div>
-              `
-              : ""
-          }
+          <!-- Core Identity & Codex Metadata -->
+          <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">
+                  Codex Term / Name *
+                </label>
+                <input type="text" id="codex-define-name" value="${escapeHtml(sharedDraft.name)}"
+                  placeholder="${isAge ? "e.g., The First Age, Age of Dragons" : "e.g., Queen Stira, The Sunken Vault"}"
+                  class="w-full px-3.5 py-2 rounded-lg text-sm font-bold focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                  Aliases / Nicknames (Optional)
+                </label>
+                <input type="text" id="codex-define-aliases" data-no-codex="true" value="${escapeHtml(sharedDraft.aliases)}"
+                  placeholder="Comma-separated (e.g., Scarlet Queen, Stira)"
+                  class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
+              </div>
+            </div>
 
-          <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-              ${selectedCatId === "event" ? "Summary / Historical Record" : "Quick Summary / Lore Note (Optional)"}
-            </label>
-            <textarea id="codex-define-note" rows="3"
-              placeholder="${escapeHtml(catMeta.notePlaceholder || "Add initial details...")}"
-              class="w-full px-3.5 py-2 rounded-lg text-sm leading-relaxed focus:outline-none">${escapeHtml(currentInputNote)}</textarea>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                  Portrait / Artwork Image URL (Optional)
+                </label>
+                <input type="url" id="codex-define-image" data-no-codex="true" value="${escapeHtml(sharedDraft.image)}"
+                  placeholder="https://... (portrait, crest, or map)"
+                  class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                  Tags (Optional)
+                </label>
+                <input type="text" id="codex-define-tags" data-no-codex="true" value="${escapeHtml(sharedDraft.tags)}"
+                  placeholder="Comma-separated (e.g., Royalty, Ally, Harbor)"
+                  class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
+              </div>
+            </div>
           </div>
 
           ${
-            selectedCatId === "event"
+            duplicateMatch
               ? `
-                <div>
-                  <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                    Notes:
-                  </label>
-                  <textarea id="codexdef-notes" rows="2"
-                    placeholder="Secret GM lore, hidden causes, or session hooks..."
-                    class="w-full px-3.5 py-2 rounded-lg text-sm leading-relaxed focus:outline-none">${escapeHtml(currentEventNotes)}</textarea>
+                <div class="p-3 rounded-xl bg-amber-950/70 border border-amber-500/40 text-xs text-amber-100 flex items-center justify-between gap-2">
+                  <span>"${escapeHtml(duplicateMatch.name)}" is already in your Codex!</span>
+                  <button type="button" id="codex-open-dup-btn" class="rpg-btn-secondary text-[11px] px-2.5 py-1 rounded shrink-0">
+                    Open Dossier
+                  </button>
                 </div>
               `
               : ""
           }
+
+          <!-- Complete 1:1 Category-Specific Field List -->
+          ${renderCategoryFieldsHtml(editorKind, currentDraft, { state: appState, prefix: "codexdef" })}
+
+          <div id="codex-define-error" class="hidden p-2.5 rounded-lg bg-rose-950/80 border border-rose-500/50 text-xs text-rose-200"></div>
         </div>
 
         <!-- Pinned Footer -->
@@ -1942,7 +1920,7 @@ export function openDefineCodexModal(
     modal.classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
     applyThemeToImages(modal);
-    wireCopyStartDateButtons(modal);
+    wireCodexInlineEditForm(modal, "codexdef");
 
     const closeModal = () => modal.classList.add("hidden");
     modal.querySelector("#close-codex-modal-btn")?.addEventListener("click", closeModal);
@@ -1954,38 +1932,38 @@ export function openDefineCodexModal(
 
     modal.querySelectorAll(".pick-codex-cat-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
+        captureCurrentDraft();
         selectedCatId = btn.getAttribute("data-pick-codex-cat");
         renderDefineForm();
       });
     });
 
+    // If Event Category dropdown switches between Event and Age, refresh labels live while preserving draft
+    modal.querySelector("#codexdef-event-category")?.addEventListener("change", () => {
+      captureCurrentDraft();
+      renderDefineForm();
+    });
+
     modal.querySelector("#confirm-codex-define-btn")?.addEventListener("click", async () => {
+      captureCurrentDraft();
       const saveBtn = modal.querySelector("#confirm-codex-define-btn");
-      const termName = modal.querySelector("#codex-define-name")?.value.trim() || "";
-      const aliasesRaw = modal.querySelector("#codex-define-aliases")?.value.trim() || "";
-      const imageRaw = modal.querySelector("#codex-define-image")?.value.trim() || "";
-      const tagsRaw = modal.querySelector("#codex-define-tags")?.value.trim() || "";
-      const noteText = modal.querySelector("#codex-define-note")?.value.trim() || "";
-      const extraMeta =
-        selectedCatId === "event"
-          ? {
-              eventCategory: modal.querySelector("#codexdef-event-category")?.value || "event",
-              startDate: {
-                month: modal.querySelector("#codexdef-start-month")?.value.trim() || "",
-                day: modal.querySelector("#codexdef-start-day")?.value.trim() || "",
-                year: modal.querySelector("#codexdef-start-year")?.value.trim() || ""
-              },
-              endDate: {
-                month: modal.querySelector("#codexdef-end-month")?.value.trim() || "",
-                day: modal.querySelector("#codexdef-end-day")?.value.trim() || "",
-                year: modal.querySelector("#codexdef-end-year")?.value.trim() || ""
-              },
-              location: modal.querySelector("#codexdef-location")?.value.trim() || "",
-              keyFigures: modal.querySelector("#codexdef-figures")?.value.trim() || "",
-              notes: modal.querySelector("#codexdef-notes")?.value.trim() || ""
-            }
-          : {};
-      if (!termName) return;
+      const errEl = modal.querySelector("#codex-define-error");
+      const termName = sharedDraft.name.trim();
+      const aliasesRaw = sharedDraft.aliases.trim();
+      const imageRaw = sharedDraft.image.trim();
+      const tagsRaw = sharedDraft.tags.trim();
+
+      if (!termName) {
+        if (errEl) {
+          errEl.textContent = "Please enter a Codex Term / Name before saving.";
+          errEl.classList.remove("hidden");
+        }
+        modal.querySelector("#codex-define-name")?.focus();
+        return;
+      }
+
+      const collectedFields = collectCategoryFieldsFromDom(editorKind, modal, "codexdef");
+      if (imageRaw) collectedFields.imageUrl = imageRaw;
 
       if (saveBtn) {
         saveBtn.disabled = true;
@@ -1993,7 +1971,7 @@ export function openDefineCodexModal(
       }
 
       try {
-        await createCodexEntryInChapter(appState, selectedCatId, termName, noteText, aliasesRaw, extraMeta);
+        await createCodexEntryInChapter(appState, selectedCatId, termName, "", aliasesRaw, collectedFields);
         const createdLookup = buildCodexRegistry(appState.entities).find(
           (r) => r.normName === termName.toLowerCase()
         );
@@ -2016,6 +1994,10 @@ export function openDefineCodexModal(
         }
       } catch (err) {
         console.error("Failed to create Codex entry:", err);
+        if (errEl) {
+          errEl.textContent = err?.message || "Failed to create Codex entry. Please try again.";
+          errEl.classList.remove("hidden");
+        }
         if (saveBtn) {
           saveBtn.disabled = false;
           saveBtn.textContent = "Add & Link Codex Entry";
@@ -2029,6 +2011,7 @@ export function openDefineCodexModal(
 
 /**
  * Persists a newly defined Codex term directly into the appropriate Firestore chapter document.
+ * Merges all category-specific 1:1 fields from `extraMeta` cleanly onto the new record.
  */
 export async function createCodexEntryInChapter(
   state,
@@ -2040,6 +2023,7 @@ export async function createCodexEntryInChapter(
 ) {
   const entities = state.entities || [];
   const dhMode = isDaggerheart(state);
+  const meta = extraMeta && typeof extraMeta === "object" ? { ...extraMeta } : {};
   if (aliasesInput && parseAliasList(aliasesInput).length > 0) {
     await saveCodexEntryAliases(state, name, aliasesInput);
   }
@@ -2065,8 +2049,6 @@ export async function createCodexEntryInChapter(
       await upsertChapter("npc", "NPCs", (d) => {
         if (!Array.isArray(d.keyNpcs)) d.keyNpcs = [];
         d.keyNpcs.push({
-          name,
-          imageUrl: "",
           strength: "",
           dexterity: "",
           constitution: "",
@@ -2094,7 +2076,11 @@ export async function createCodexEntryInChapter(
           motivation: note,
           plotHook: "",
           personality: "",
-          backstory: ""
+          backstory: "",
+          notes: "",
+          ...meta,
+          name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2103,8 +2089,6 @@ export async function createCodexEntryInChapter(
       await upsertChapter("npc", "NPCs", (d) => {
         if (!Array.isArray(d.minorNpcs)) d.minorNpcs = [];
         d.minorNpcs.push({
-          name,
-          imageUrl: "",
           strength: "",
           dexterity: "",
           constitution: "",
@@ -2131,7 +2115,11 @@ export async function createCodexEntryInChapter(
           languages: "",
           motivation: "",
           plotHook: "",
-          personality: note
+          personality: note,
+          notes: "",
+          ...meta,
+          name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2140,8 +2128,6 @@ export async function createCodexEntryInChapter(
       await upsertChapter("character-sheets", "Character Sheets", (d) => {
         if (!Array.isArray(d.characters)) d.characters = [];
         d.characters.push({
-          characterName: name,
-          imageUrl: "",
           classAndLevel: "",
           playerName: "",
           race: "",
@@ -2161,7 +2147,11 @@ export async function createCodexEntryInChapter(
           dhStressTotal: "6",
           dhHopeCount: 2,
           dhTraits: { agility: "+0", strength: "+0", finesse: "+0", instinct: "+0", presence: "+0", knowledge: "+0" },
-          dhConnectionsNotes: dhMode ? note : ""
+          dhConnectionsNotes: dhMode ? note : "",
+          notes: "",
+          ...meta,
+          characterName: name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2169,15 +2159,17 @@ export async function createCodexEntryInChapter(
     case "world":
       await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
         normalizeSettingHierarchy(d);
-        d.worlds.push(
-          createBlankWorld({
-            worldName: name,
-            worldCharacteristics: note
-          })
-        );
+        const worldRec = createBlankWorld({
+          worldCharacteristics: note,
+          ...meta,
+          worldName: name,
+          worldMapUrl: meta.worldMapUrl || meta.imageUrl || ""
+        });
+        d.worlds.push(worldRec);
         if (d.worlds.length === 1) {
           d.worldName = name;
-          d.worldCharacteristics = note;
+          d.worldCharacteristics = worldRec.worldCharacteristics || "";
+          if (worldRec.worldMapUrl) d.worldMapUrl = worldRec.worldMapUrl;
         }
       });
       break;
@@ -2191,8 +2183,10 @@ export async function createCodexEntryInChapter(
         d.regions.push(
           createBlankRegion({
             worldId: d.worlds[0].id,
+            characteristics: note,
+            ...meta,
             name,
-            characteristics: note
+            mapUrl: meta.mapUrl || meta.imageUrl || ""
           })
         );
       });
@@ -2207,8 +2201,10 @@ export async function createCodexEntryInChapter(
         d.towns.push(
           createBlankTown({
             worldId: d.worlds[0].id,
+            notableLocations: note,
+            ...meta,
             name,
-            notableLocations: note
+            townMapUrl: meta.townMapUrl || meta.imageUrl || ""
           })
         );
       });
@@ -2223,8 +2219,10 @@ export async function createCodexEntryInChapter(
         d.kingdoms.push(
           createBlankKingdom({
             worldId: d.worlds[0].id,
+            characteristics: note,
+            ...meta,
             name,
-            characteristics: note
+            kingdomMapUrl: meta.kingdomMapUrl || meta.imageUrl || ""
           })
         );
       });
@@ -2239,8 +2237,10 @@ export async function createCodexEntryInChapter(
         d.districts.push(
           createBlankDistrict({
             worldId: d.worlds[0].id,
+            atmosphere: note,
+            ...meta,
             name,
-            atmosphere: note
+            mapUrl: meta.mapUrl || meta.imageUrl || ""
           })
         );
       });
@@ -2259,9 +2259,11 @@ export async function createCodexEntryInChapter(
             regionId: firstTown?.regionId || "",
             kingdomId: firstTown?.kingdomId || "",
             townId: firstTown?.id || "",
-            marketName: name,
             townLocation: firstTown?.name || "",
-            itemsAndPrices: note
+            itemsAndPrices: note,
+            ...meta,
+            marketName: name,
+            imageUrl: meta.imageUrl || ""
           })
         );
       });
@@ -2271,8 +2273,6 @@ export async function createCodexEntryInChapter(
       await upsertChapter("faction", "Factions", (d) => {
         if (!Array.isArray(d.factions)) d.factions = [];
         d.factions.push({
-          factionName: name,
-          imageUrl: "",
           leader: "",
           location: "",
           alignment: "",
@@ -2281,7 +2281,11 @@ export async function createCodexEntryInChapter(
           allies: "",
           characteristics: "",
           description: "",
-          keyMembersRoles: ""
+          keyMembersRoles: "",
+          notes: "",
+          ...meta,
+          factionName: name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2290,7 +2294,6 @@ export async function createCodexEntryInChapter(
       await upsertChapter("enemies", "Enemies", (d) => {
         if (!Array.isArray(d.enemies)) d.enemies = [];
         d.enemies.push({
-          name,
           tier: "Tier 1 (Lvl 1)",
           adversaryType: "Standard",
           battlePoints: "2",
@@ -2302,7 +2305,11 @@ export async function createCodexEntryInChapter(
           motivesTactics: dhMode ? note : "",
           traitsDescription: note,
           actions: "",
-          droppedLoot: ""
+          droppedLoot: "",
+          notes: "",
+          ...meta,
+          name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2311,15 +2318,17 @@ export async function createCodexEntryInChapter(
       await upsertChapter("deities", "Deities", (d) => {
         if (!Array.isArray(d.deities)) d.deities = [];
         d.deities.push({
-          name,
           alignment: "",
-          imageUrl: "",
           domain: "",
           titles: "",
           characteristics: note,
           symbolTenets: "",
           templeLocations: "",
-          alignedSymbols: ""
+          alignedSymbols: "",
+          notes: "",
+          ...meta,
+          name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2328,11 +2337,13 @@ export async function createCodexEntryInChapter(
       await upsertChapter("item-list", "Item List", (d) => {
         if (!Array.isArray(d.items)) d.items = [];
         d.items.push({
-          name,
           description: note,
           rarity: "Common",
           requiresAttunement: false,
-          imageUrl: ""
+          notes: "",
+          ...meta,
+          name,
+          imageUrl: meta.imageUrl || ""
         });
       });
       break;
@@ -2341,21 +2352,20 @@ export async function createCodexEntryInChapter(
     default:
       await upsertChapter("timeline-events", "Campaign Timeline", (d) => {
         if (!Array.isArray(d.events)) d.events = [];
-        const sDate = normalizeDatePart(extraMeta?.startDate);
-        let eDate = normalizeDatePart(extraMeta?.endDate);
+        const sDate = normalizeDatePart(meta.startDate);
+        let eDate = normalizeDatePart(meta.endDate);
         if (sDate.year && !eDate.year && !eDate.month && !eDate.day) {
           eDate = { ...sDate };
         }
         d.events.push(
           createBlankTimelineEvent({
+            ...meta,
             title: name,
-            eventCategory: extraMeta?.eventCategory || "event",
+            eventCategory: meta.eventCategory || "event",
             startDate: sDate,
             endDate: eDate,
-            location: extraMeta?.location || "",
-            keyFigures: extraMeta?.keyFigures || "",
-            summary: note,
-            notes: extraMeta?.notes || ""
+            summary: meta.summary ?? note,
+            imageUrl: meta.imageUrl || ""
           })
         );
       });
@@ -2596,6 +2606,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           ${
             isEditMode
               ? renderCodexInlineEditFormHtml(resolvedEntry, sourceRecord, {
+                  state: appState,
                   aliases: currentAliases,
                   customTags: currentCustomTags,
                   imageUrl: currentImage,
