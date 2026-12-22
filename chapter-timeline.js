@@ -1244,17 +1244,17 @@ export function renderTimelineChapter(paneContainer, state) {
         const x2 = Math.max(x1 + 28, valToX(e));
         return { age, x1, x2, leftPx: x1, rightPx: x2 };
       })
-      .filter((a) => a.x2 >= -40 && a.x1 <= vpWidth + 40);
+      .filter((a) => a.x2 > 0 && a.x1 < vpWidth);
 
     if (visibleAges.length > 0) {
       const { placed: placedAges, laneCount: ageLanes } = packHorizontalLanes(visibleAges, 8);
       const ageRowHeight = 36;
-      const bandHeight = ageLanes * ageRowHeight + 16;
+      const bandHeight = ageLanes * ageRowHeight + 24;
       agesBandEl.style.height = `${bandHeight}px`;
       agesBandEl.classList.remove("hidden");
 
       agesBandEl.innerHTML = `
-        <div class="absolute left-2.5 top-1 text-[9px] font-bold uppercase tracking-widest text-purple-300/75 pointer-events-none">
+        <div class="absolute left-2.5 top-1 text-[9px] font-bold uppercase tracking-widest text-purple-300/80 pointer-events-none">
           Ages &amp; Eras
         </div>
         ${placedAges
@@ -1262,8 +1262,9 @@ export function renderTimelineChapter(paneContainer, state) {
             const { age, x1, x2, lane } = item;
             const clampedLeft = Math.max(0, x1);
             const clampedRight = Math.min(vpWidth, x2);
-            const visWidth = Math.max(36, clampedRight - clampedLeft);
-            const topPx = 12 + lane * ageRowHeight;
+            const visWidth = Math.max(0, clampedRight - clampedLeft);
+            if (visWidth <= 2) return "";
+            const topPx = 18 + lane * ageRowHeight;
             const childCount = getEventsInAge(age, allEntries).length;
             const accent = age.color || age.catMeta.accentHex;
             const isHi = viewState.highlightedId === age.id;
@@ -1296,7 +1297,7 @@ export function renderTimelineChapter(paneContainer, state) {
       agesBandEl.innerHTML = "";
     }
 
-    // 3. Events Band (Auto-Packed Cards + Duration Spans)
+    // 3. Events Band (Auto-Packed Cards + Duration Spans — scroll naturally with their true dates)
     const cardWidth = 205;
     const rawVisibleEvents = eventsList
       .map((ev) => {
@@ -1305,17 +1306,17 @@ export function renderTimelineChapter(paneContainer, state) {
         const endX = Math.max(startX, valToX(e));
         const spanW = endX - startX;
         const leftPx = startX - 10;
-        const rightPx = Math.max(startX + cardWidth, endX + 10);
+        const rightPx = Math.max(startX - 10 + cardWidth, endX + 10);
         return { ev, startX, endX, spanW, leftPx, rightPx };
       })
-      .filter((item) => item.rightPx >= -cardWidth && item.leftPx <= vpWidth + cardWidth);
+      .filter((item) => item.rightPx >= -20 && item.leftPx <= vpWidth + 20);
 
     const { placed: placedEvents, laneCount: eventLanes } = packHorizontalLanes(rawVisibleEvents, 14);
     const laneHeight = 76;
     const innerHeight = Math.max(270, eventLanes * laneHeight + 30);
 
     eventsBandEl.innerHTML = `
-      <div class="relative w-full" style="height:${innerHeight}px;">
+      <div class="relative w-full overflow-x-hidden" style="height:${innerHeight}px;">
         ${
           placedEvents.length === 0
             ? `<div class="absolute inset-0 flex items-center justify-center text-xs text-slate-400 pointer-events-none">
@@ -1327,7 +1328,7 @@ export function renderTimelineChapter(paneContainer, state) {
                   const accent = ev.color || ev.catMeta.accentHex;
                   const topPx = 18 + lane * laneHeight;
                   const isHi = viewState.highlightedId === ev.id;
-                  const cardLeft = Math.max(6, Math.min(vpWidth - cardWidth - 6, startX - 10));
+                  const cardLeft = startX - 10;
 
                   return `
                     <!-- Vertical Stem to Axis -->

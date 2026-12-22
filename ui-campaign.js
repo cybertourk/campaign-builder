@@ -667,15 +667,14 @@ function renderTopBarWorkspaceControls(
                     </div>`
               }
             </div>
-          </div>
-
-          <!-- Right Column: Bookmarks & To-Do + Prompts & Codex Launchers -->
-          <div class="space-y-3">
+            <!-- Bookmarks & To-Do -->
             <div class="-mt-2.5">
               ${renderSidebarBookmarksCard(state.entities)}
             </div>
+          </div>
 
-            <div class="space-y-2">
+          <!-- Right Column: Prompts, Codex, Web, Timeline & Tome Launchers -->
+          <div class="space-y-2">
               <button type="button" id="open-guide-interview-btn"
                 class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
                 <span class="flex items-center gap-1.5 min-w-0">
@@ -729,7 +728,6 @@ function renderTopBarWorkspaceControls(
                 </span>
                 <span class="text-[10px] opacity-85 shrink-0">↗</span>
               </button>
-            </div>
           </div>
         </div>
       </div>
