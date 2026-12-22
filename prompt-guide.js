@@ -142,8 +142,11 @@ function extractWorldContext(entities = []) {
   const firstAdventureTitle = Array.isArray(plot.adventures) && plot.adventures[0]?.title ? plot.adventures[0].title.trim() : "";
   const firstKingdomName = Array.isArray(setting.kingdoms) && setting.kingdoms[0]?.name ? setting.kingdoms[0].name.trim() : "";
 
+  const primaryWorld = Array.isArray(setting.worlds) && setting.worlds[0] ? setting.worlds[0] : {};
+
   return {
     setting,
+    primaryWorld,
     plot,
     enemies,
     factions,
@@ -151,12 +154,17 @@ function extractWorldContext(entities = []) {
     deities,
     encounters,
     items,
-    worldName: (setting.worldName || "").trim(),
-    timePeriod: (setting.timePeriod || "").trim(),
-    magicSystem: (setting.magicSystem || "").trim(),
+    worldName: (primaryWorld.worldName || setting.worldName || "").trim(),
+    timePeriod: (primaryWorld.timePeriod || setting.timePeriod || "").trim(),
+    magicSystem: (primaryWorld.magicSystem || setting.magicSystem || "").trim(),
     frameName: (plot.frameName || "").trim(),
-    framePitch: (plot.framePitch || setting.dhFramePitch || "").trim(),
-    frameCustomMechanics: (plot.frameCustomMechanics || setting.dhFrameMechanics || "").trim(),
+    framePitch: (plot.framePitch || primaryWorld.dhFramePitch || setting.dhFramePitch || "").trim(),
+    frameCustomMechanics: (
+      plot.frameCustomMechanics ||
+      primaryWorld.dhFrameMechanics ||
+      setting.dhFrameMechanics ||
+      ""
+    ).trim(),
     firstTown,
     firstMarket,
     firstLocalNpcName,
@@ -169,6 +177,14 @@ function extractWorldContext(entities = []) {
     villainMotivation: (enemies.villainMotivation || "").trim(),
     firstFaction
   };
+}
+
+function applyWorldFieldsToSetting(existingSysData, patch) {
+  const sysData = { ...(existingSysData || {}), ...patch };
+  if (Array.isArray(sysData.worlds) && sysData.worlds.length > 0) {
+    sysData.worlds = sysData.worlds.map((w, idx) => (idx === 0 ? { ...w, ...patch } : w));
+  }
+  return sysData;
 }
 
 // ============================================================================
@@ -618,8 +634,8 @@ const PROMPT_TEMPLATES = [
     session1Order: 5,
     bigPictureOrder: 1,
     chapterId: "campaign-setting",
-    sectionId: "overview",
-    chapterLabel: "Atlas & Realms › World Pitch & Tone",
+    sectionId: "worlds",
+    chapterLabel: "Atlas & Realms › Worlds",
     hasNameField: false,
     answerLabel: "World Era, Genre & Atmosphere",
     answerPlaceholder: "e.g., Gritty medieval fantasy after a fallen arcane empire, sun-drenched sky-pirate archipelago, gothic steampunk...",
@@ -649,7 +665,7 @@ const PROMPT_TEMPLATES = [
     }),
     saveAnswer: async (entities, _nameVal, answerVal) => {
       const existing = entities.find((e) => e.type === "campaign-setting");
-      const sysData = { ...(existing?.systemData || {}), timePeriod: answerVal };
+      const sysData = applyWorldFieldsToSetting(existing?.systemData, { timePeriod: answerVal });
       if (existing) {
         await updateEntity(existing.id, { systemData: sysData });
       } else {
@@ -669,8 +685,8 @@ const PROMPT_TEMPLATES = [
     session1Order: 6,
     bigPictureOrder: 2,
     chapterId: "campaign-setting",
-    sectionId: "world-profile",
-    chapterLabel: "Atlas & Realms › Realm Identity",
+    sectionId: "worlds",
+    chapterLabel: "Atlas & Realms › Worlds",
     hasNameField: true,
     nameLabel: "World or Realm Name",
     namePlaceholder: "e.g., Aethelgard, The Shattered Reach, Vaelora",
@@ -691,17 +707,17 @@ const PROMPT_TEMPLATES = [
       "Aurelia — a land lit by three moons, each governing a different school of magic as it waxes and wanes."
     ],
     readState: (ctx) => ({
-      isAnswered: Boolean(ctx.worldName || ctx.setting.worldCharacteristics),
+      isAnswered: Boolean(ctx.worldName || ctx.primaryWorld.worldCharacteristics || ctx.setting.worldCharacteristics),
       nameValue: ctx.worldName,
-      answerValue: ctx.setting.worldCharacteristics || ""
+      answerValue: ctx.primaryWorld.worldCharacteristics || ctx.setting.worldCharacteristics || ""
     }),
     saveAnswer: async (entities, nameVal, answerVal) => {
       const existing = entities.find((e) => e.type === "campaign-setting");
-      const sysData = {
-        ...(existing?.systemData || {}),
-        worldName: nameVal || existing?.systemData?.worldName || "",
+      const resolvedName = nameVal || existing?.systemData?.worldName || "";
+      const sysData = applyWorldFieldsToSetting(existing?.systemData, {
+        worldName: resolvedName,
         worldCharacteristics: answerVal
-      };
+      });
       const title = sysData.worldName || "Campaign Setting";
       if (existing) {
         await updateEntity(existing.id, { title, systemData: sysData });
@@ -1136,8 +1152,8 @@ const PROMPT_TEMPLATES = [
     session1Order: 13,
     bigPictureOrder: 13,
     chapterId: "campaign-setting",
-    sectionId: "world-details",
-    chapterLabel: "Atlas & Realms › Magic, Nature & Culture",
+    sectionId: "worlds",
+    chapterLabel: "Atlas & Realms › Worlds (Magic & Tech)",
     hasNameField: false,
     answerLabel: "How Magic & Magic Items Work",
     answerPlaceholder: "Is magic common and sold in shops, feared by commoners, regulated by guilds, or wildly unpredictable?",
@@ -1164,7 +1180,7 @@ const PROMPT_TEMPLATES = [
     }),
     saveAnswer: async (entities, _nameVal, answerVal) => {
       const existing = entities.find((e) => e.type === "campaign-setting");
-      const sysData = { ...(existing?.systemData || {}), magicSystem: answerVal };
+      const sysData = applyWorldFieldsToSetting(existing?.systemData, { magicSystem: answerVal });
       if (existing) {
         await updateEntity(existing.id, { systemData: sysData });
       } else {
@@ -2132,8 +2148,8 @@ const PROMPT_TEMPLATES = [
     session1Order: 12,
     bigPictureOrder: 12,
     chapterId: "campaign-setting",
-    sectionId: "world-details",
-    chapterLabel: "Atlas & Realms › Magic, Nature & Culture (Economy)",
+    sectionId: "worlds",
+    chapterLabel: "Atlas & Realms › Worlds (Economy)",
     hasNameField: true,
     nameLabel: "Currency / Coinage Standard",
     namePlaceholder: "e.g., Royal Crowns & Copper Bits, or Handfuls & Bags of Gold",
@@ -2155,17 +2171,21 @@ const PROMPT_TEMPLATES = [
       "Currency: Imperial Crowns. Prized Resource: Cold-forged star-metal that can harm planar creatures."
     ],
     readState: (ctx) => ({
-      isAnswered: Boolean(ctx.setting.currencyEconomy || ctx.setting.importsExports),
-      nameValue: ctx.setting.currencyEconomy || "",
-      answerValue: ctx.setting.importsExports || ""
+      isAnswered: Boolean(
+        ctx.primaryWorld.currencyEconomy ||
+          ctx.primaryWorld.importsExports ||
+          ctx.setting.currencyEconomy ||
+          ctx.setting.importsExports
+      ),
+      nameValue: ctx.primaryWorld.currencyEconomy || ctx.setting.currencyEconomy || "",
+      answerValue: ctx.primaryWorld.importsExports || ctx.setting.importsExports || ""
     }),
     saveAnswer: async (entities, nameVal, answerVal) => {
       const existing = entities.find((e) => e.type === "campaign-setting");
-      const sysData = {
-        ...(existing?.systemData || {}),
+      const sysData = applyWorldFieldsToSetting(existing?.systemData, {
         currencyEconomy: nameVal || existing?.systemData?.currencyEconomy || "",
         importsExports: answerVal
-      };
+      });
       if (existing) {
         await updateEntity(existing.id, { systemData: sysData });
       } else {

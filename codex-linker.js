@@ -12,6 +12,16 @@ import { appState, setState } from "./state.js";
 import { createEntity, updateEntity } from "./firebase-manager.js";
 import { isDaggerheart, isDnd5e } from "./system-rulesets.js";
 import { applyThemeToImages } from "./theme-manager.js";
+import {
+  normalizeSettingHierarchy,
+  formatLocationPathString,
+  createBlankWorld,
+  createBlankRegion,
+  createBlankKingdom,
+  createBlankTown,
+  createBlankDistrict,
+  createBlankMarket
+} from "./chapter-setting.js";
 
 // ============================================================================
 // 1. CODEX CATEGORIES & CHAPTER ROUTING DEFINITIONS
@@ -52,37 +62,70 @@ export const CODEX_CATEGORIES = [
     notePlaceholder: "Class, heritage, player name, or party connection..."
   },
   {
-    id: "town",
-    label: "Town / Location",
-    shortLabel: "Location",
-    icon: "building-2",
+    id: "world",
+    label: "World / Plane",
+    shortLabel: "World",
+    icon: "globe",
     badgeClass: "bg-indigo-950/85 text-indigo-200 border-indigo-600/50",
     chapterId: "campaign-setting",
-    sectionId: "towns",
-    chapterLabel: "Atlas & Realms › Settlements & Hubs",
-    notePlaceholder: "Atmosphere, notable landmarks, leadership, or local rumors..."
+    sectionId: "worlds",
+    chapterLabel: "Atlas & Realms › Worlds",
+    notePlaceholder: "Planetary traits, climate, era, magic, or current global events..."
+  },
+  {
+    id: "region",
+    label: "Region / Continent",
+    shortLabel: "Region",
+    icon: "mountain",
+    badgeClass: "bg-indigo-950/85 text-indigo-200 border-indigo-600/50",
+    chapterId: "campaign-setting",
+    sectionId: "regions",
+    chapterLabel: "Atlas & Realms › Regions & Continents",
+    notePlaceholder: "Climate, terrain, hazards, travel routes, or regional wonders..."
   },
   {
     id: "kingdom",
-    label: "Kingdom / Region",
-    shortLabel: "Region",
+    label: "Realm / Kingdom",
+    shortLabel: "Kingdom",
     icon: "castle",
     badgeClass: "bg-indigo-950/85 text-indigo-200 border-indigo-600/50",
     chapterId: "campaign-setting",
     sectionId: "kingdoms",
-    chapterLabel: "Atlas & Realms › Realms & Provinces",
+    chapterLabel: "Atlas & Realms › Realms & Kingdoms",
     notePlaceholder: "Capital, terrain, ruler, laws, or regional conflict..."
   },
   {
+    id: "town",
+    label: "City / Settlement",
+    shortLabel: "Settlement",
+    icon: "building-2",
+    badgeClass: "bg-indigo-950/85 text-indigo-200 border-indigo-600/50",
+    chapterId: "campaign-setting",
+    sectionId: "towns",
+    chapterLabel: "Atlas & Realms › Cities & Settlements",
+    notePlaceholder: "Atmosphere, notable landmarks, leadership, or local rumors..."
+  },
+  {
+    id: "district",
+    label: "District / Landmark",
+    shortLabel: "District",
+    icon: "signpost",
+    badgeClass: "bg-indigo-950/85 text-indigo-200 border-indigo-600/50",
+    chapterId: "campaign-setting",
+    sectionId: "districts",
+    chapterLabel: "Atlas & Realms › Districts & Landmarks",
+    notePlaceholder: "Ward atmosphere, dungeon hazards, factions, or secrets..."
+  },
+  {
     id: "market",
-    label: "Tavern / Shop",
-    shortLabel: "Tavern / Shop",
+    label: "Street / Building / Tavern",
+    shortLabel: "Street / Tavern",
     icon: "store",
     badgeClass: "bg-amber-950/85 text-amber-200 border-amber-600/50",
     chapterId: "campaign-setting",
     sectionId: "markets",
-    chapterLabel: "Atlas & Realms › Taverns & Bazaars",
-    notePlaceholder: "Proprietor, town location, and signature goods or prices..."
+    chapterLabel: "Atlas & Realms › Streets & Buildings",
+    notePlaceholder: "Proprietor, atmosphere, street address, or wares and prices..."
   },
   {
     id: "faction",
@@ -150,7 +193,7 @@ function getCategoryMeta(catId) {
       icon: "book-open",
       badgeClass: "bg-slate-800 text-amber-200 border-slate-700",
       chapterId: "campaign-setting",
-      sectionId: "overview",
+      sectionId: "worlds",
       chapterLabel: "Atlas & Realms"
     }
   );
@@ -317,8 +360,12 @@ async function saveCodexEntryImage(state, entry, rawImageUrl) {
     pc: { entityType: "character-sheets", listKey: "characters", field: "imageUrl" },
     "key-npc": { entityType: "npc", listKey: "keyNpcs", field: "imageUrl" },
     "minor-npc": { entityType: "npc", listKey: "minorNpcs", field: "imageUrl" },
-    town: { entityType: "campaign-setting", listKey: "towns", field: "townMapUrl" },
+    world: { entityType: "campaign-setting", listKey: "worlds", field: "worldMapUrl" },
+    region: { entityType: "campaign-setting", listKey: "regions", field: "mapUrl" },
     kingdom: { entityType: "campaign-setting", listKey: "kingdoms", field: "kingdomMapUrl" },
+    town: { entityType: "campaign-setting", listKey: "towns", field: "townMapUrl" },
+    district: { entityType: "campaign-setting", listKey: "districts", field: "mapUrl" },
+    market: { entityType: "campaign-setting", listKey: "markets", field: "imageUrl" },
     faction: { entityType: "faction", listKey: "factions", field: "imageUrl" },
     enemy: { entityType: "enemies", listKey: "enemies", field: "imageUrl" },
     deity: { entityType: "deities", listKey: "deities", field: "imageUrl" },
@@ -495,39 +542,69 @@ export function buildCodexRegistry(entities = []) {
     });
   });
 
-  const setting = getData("campaign-setting");
-  (setting.towns || []).forEach((t, idx) => {
+  const rawSetting = getData("campaign-setting");
+  const setting = normalizeSettingHierarchy(JSON.parse(JSON.stringify(rawSetting || {})));
+
+  (setting.worlds || []).forEach((w, idx) => {
     pushEntry({
-      id: `town-${idx}`,
-      categoryId: "town",
-      name: t.name,
-      subtitle: "Settlement / Town",
-      imageUrl: t.townMapUrl || "",
-      autoTags: ["Settlement", "Town"],
+      id: `world-${idx}`,
+      settingItemId: w.id,
+      categoryId: "world",
+      name: w.worldName,
+      subtitle: [w.worldType || "World / Planet", w.timePeriod].filter(Boolean).join(" • "),
+      imageUrl: w.worldMapUrl || "",
+      autoTags: ["World", w.worldType],
       metaGrid: [
-        { label: "Scale / Type", value: "Settlement / Town" },
-        { label: "Government", value: t.localGovernment },
-        { label: "Laws", value: t.laws }
+        { label: "Scale / Type", value: w.worldType || "Planet / Material World" },
+        { label: "Era / Setting", value: w.timePeriod },
+        { label: "Governance", value: w.governmentSystem }
       ],
       fields: [
-        { label: "Notable Locations & Landmarks", value: t.notableLocations },
-        { label: "Key Locals", value: t.keyNpcs },
-        { label: "Local History", value: t.localHistory },
-        { label: "Tavern Rumors", value: t.rumors }
+        { label: "Planetary Traits & Cosmology", value: w.worldCharacteristics },
+        { label: "Climate & Geography", value: w.terrain },
+        { label: "Current Global Events", value: w.currentEvents },
+        { label: "Magic System", value: w.magicSystem }
+      ]
+    });
+  });
+
+  (setting.regions || []).forEach((r, idx) => {
+    const pathStr = formatLocationPathString(setting, "regions", r);
+    pushEntry({
+      id: `region-${idx}`,
+      settingItemId: r.id,
+      categoryId: "region",
+      name: r.name,
+      subtitle: [r.regionType || "Region / Continent", pathStr].filter(Boolean).join(" • "),
+      imageUrl: r.mapUrl || "",
+      autoTags: ["Region", r.regionType, pathStr],
+      metaGrid: [
+        { label: "Scale / Type", value: r.regionType || "Region" },
+        { label: "Folder Path", value: pathStr }
+      ],
+      fields: [
+        { label: "Climate & Geography", value: r.climateTerrain },
+        { label: "Characteristics & Wonders", value: r.characteristics },
+        { label: "Flora, Fauna & Hazards", value: [r.floraFauna, r.naturalHazards].filter(Boolean).join("\n") },
+        { label: "Regional History", value: r.history },
+        { label: "Rumors & Hooks", value: r.rumors }
       ]
     });
   });
 
   (setting.kingdoms || []).forEach((k, idx) => {
+    const pathStr = formatLocationPathString(setting, "kingdoms", k);
     pushEntry({
       id: `kingdom-${idx}`,
+      settingItemId: k.id,
       categoryId: "kingdom",
       name: k.name,
-      subtitle: "Kingdom / Province",
+      subtitle: [k.realmType || "Kingdom / Province", pathStr].filter(Boolean).join(" • "),
       imageUrl: k.kingdomMapUrl || "",
-      autoTags: ["Kingdom", "Region"],
+      autoTags: ["Kingdom", k.realmType, pathStr],
       metaGrid: [
-        { label: "Scale / Type", value: "Kingdom / Province" },
+        { label: "Scale / Type", value: k.realmType || "Kingdom / Province" },
+        { label: "Folder Path", value: pathStr },
         { label: "Government", value: k.government },
         { label: "Laws", value: k.laws }
       ],
@@ -540,20 +617,78 @@ export function buildCodexRegistry(entities = []) {
     });
   });
 
-  (setting.markets || []).forEach((m, idx) => {
+  (setting.towns || []).forEach((t, idx) => {
+    const pathStr = formatLocationPathString(setting, "towns", t);
     pushEntry({
-      id: `market-${idx}`,
-      categoryId: "market",
-      name: m.marketName,
-      subtitle: [m.traderName && `Proprietor: ${m.traderName}`, m.townLocation].filter(Boolean).join(" • "),
-      imageUrl: m.imageUrl || "",
-      autoTags: ["Tavern / Shop", m.townLocation],
+      id: `town-${idx}`,
+      settingItemId: t.id,
+      categoryId: "town",
+      name: t.name,
+      subtitle: [t.settlementType || "Settlement / Town", pathStr].filter(Boolean).join(" • "),
+      imageUrl: t.townMapUrl || "",
+      autoTags: ["Settlement", t.settlementType || "Town", pathStr],
       metaGrid: [
-        { label: "Location", value: m.townLocation },
-        { label: "Proprietor", value: m.traderName }
+        { label: "Scale / Type", value: t.settlementType || "Settlement / Town" },
+        { label: "Folder Path", value: pathStr },
+        { label: "Population", value: t.population },
+        { label: "Government", value: t.localGovernment },
+        { label: "Laws", value: t.laws }
       ],
       fields: [
-        { label: "Wares, Drinks & Prices", value: m.itemsAndPrices }
+        { label: "Notable Locations & Landmarks", value: t.notableLocations },
+        { label: "Key Locals", value: t.keyNpcs },
+        { label: "Local History", value: t.localHistory },
+        { label: "Tavern Rumors", value: t.rumors }
+      ]
+    });
+  });
+
+  (setting.districts || []).forEach((d, idx) => {
+    const pathStr = formatLocationPathString(setting, "districts", d);
+    pushEntry({
+      id: `district-${idx}`,
+      settingItemId: d.id,
+      categoryId: "district",
+      name: d.name,
+      subtitle: [d.districtType || "District / Landmark", pathStr].filter(Boolean).join(" • "),
+      imageUrl: d.mapUrl || "",
+      autoTags: ["District", d.districtType, pathStr],
+      metaGrid: [
+        { label: "Scale / Type", value: d.districtType || "District / Landmark" },
+        { label: "Folder Path", value: pathStr },
+        { label: "Controlling Factions", value: d.factionsPresence }
+      ],
+      fields: [
+        { label: "Atmosphere & Sights", value: d.atmosphere },
+        { label: "Key Figures / Guardians", value: d.keyNpcs },
+        { label: "Notable Spots", value: d.notableSpots },
+        { label: "Hazards & Secrets", value: d.hazardsSecrets },
+        { label: "Rumors & Hooks", value: d.rumors }
+      ]
+    });
+  });
+
+  (setting.markets || []).forEach((m, idx) => {
+    const pathStr = formatLocationPathString(setting, "markets", m) || m.townLocation || "";
+    pushEntry({
+      id: `market-${idx}`,
+      settingItemId: m.id,
+      categoryId: "market",
+      name: m.marketName,
+      subtitle: [m.localeType || "Tavern / Building", m.traderName && `Proprietor: ${m.traderName}`, pathStr]
+        .filter(Boolean)
+        .join(" • "),
+      imageUrl: m.imageUrl || "",
+      autoTags: [m.localeType || "Tavern / Shop", pathStr],
+      metaGrid: [
+        { label: "Type", value: m.localeType || "Tavern / Shop" },
+        { label: "Folder Path", value: pathStr },
+        { label: "Proprietor / Contact", value: m.traderName }
+      ],
+      fields: [
+        { label: "Atmosphere & Layout", value: m.atmosphere },
+        { label: "Secrets & Local Hooks", value: m.secretsRumors },
+        { label: "Menu, Wares & Prices", value: m.itemsAndPrices }
       ]
     });
   });
@@ -789,7 +924,7 @@ function findCodexBacklinks(entryOrTerm, entities = []) {
     "npc": { label: "Cast of Characters", sectionId: "key-npcs" },
     "faction": { label: "Factions & Rivalries", sectionId: "faction-profiles" },
     "enemies": { label: "Villains & Threats", sectionId: "bbg-hierarchy" },
-    "campaign-setting": { label: "Atlas & Realms", sectionId: "overview" },
+    "campaign-setting": { label: "Atlas & Realms", sectionId: "worlds" },
     "interactive-atlas": { label: "Atlas & Realms › Interactive Atlas", sectionId: "interactive-atlas" },
     "deities": { label: "Pantheons & Mythos", sectionId: "religion-overview" },
     "item-list": { label: "Vault of Treasures", sectionId: "general-items" },
@@ -1796,52 +1931,104 @@ export async function createCodexEntryInChapter(state, categoryId, name, note = 
       });
       break;
 
+    case "world":
+      await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
+        normalizeSettingHierarchy(d);
+        d.worlds.push(
+          createBlankWorld({
+            worldName: name,
+            worldCharacteristics: note
+          })
+        );
+        if (d.worlds.length === 1) {
+          d.worldName = name;
+          d.worldCharacteristics = note;
+        }
+      });
+      break;
+
+    case "region":
+      await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
+        normalizeSettingHierarchy(d);
+        if (d.worlds.length === 0) {
+          d.worlds.push(createBlankWorld({ id: "world-primary", worldName: d.worldName || "Primary World" }));
+        }
+        d.regions.push(
+          createBlankRegion({
+            worldId: d.worlds[0].id,
+            name,
+            characteristics: note
+          })
+        );
+      });
+      break;
+
     case "town":
       await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
-        if (!Array.isArray(d.towns)) d.towns = [];
-        d.towns.push({
-          name,
-          keyNpcs: "",
-          notableLocations: note,
-          localHistory: "",
-          localGovernment: "",
-          laws: "",
-          socialEconomic: "",
-          racesLanguages: "",
-          rumors: "",
-          townMapUrl: ""
-        });
+        normalizeSettingHierarchy(d);
+        if (d.worlds.length === 0) {
+          d.worlds.push(createBlankWorld({ id: "world-primary", worldName: d.worldName || "Primary World" }));
+        }
+        d.towns.push(
+          createBlankTown({
+            worldId: d.worlds[0].id,
+            name,
+            notableLocations: note
+          })
+        );
       });
       break;
 
     case "kingdom":
       await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
-        if (!Array.isArray(d.kingdoms)) d.kingdoms = [];
-        d.kingdoms.push({
-          name,
-          characteristics: note,
-          keyNpcs: "",
-          settlements: "",
-          history: "",
-          government: "",
-          laws: "",
-          socialEconomic: "",
-          racesLanguages: "",
-          rumors: "",
-          kingdomMapUrl: ""
-        });
+        normalizeSettingHierarchy(d);
+        if (d.worlds.length === 0) {
+          d.worlds.push(createBlankWorld({ id: "world-primary", worldName: d.worldName || "Primary World" }));
+        }
+        d.kingdoms.push(
+          createBlankKingdom({
+            worldId: d.worlds[0].id,
+            name,
+            characteristics: note
+          })
+        );
+      });
+      break;
+
+    case "district":
+      await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
+        normalizeSettingHierarchy(d);
+        if (d.worlds.length === 0) {
+          d.worlds.push(createBlankWorld({ id: "world-primary", worldName: d.worldName || "Primary World" }));
+        }
+        d.districts.push(
+          createBlankDistrict({
+            worldId: d.worlds[0].id,
+            name,
+            atmosphere: note
+          })
+        );
       });
       break;
 
     case "market":
       await upsertChapter("campaign-setting", "Campaign Setting", (d) => {
-        if (!Array.isArray(d.markets)) d.markets = [];
-        d.markets.push({
-          marketName: name,
-          traderName: "",
-          townLocation: d.towns?.[0]?.name || "",
-          itemsAndPrices: note
-        });
+        normalizeSettingHierarchy(d);
+        if (d.worlds.length === 0) {
+          d.worlds.push(createBlankWorld({ id: "world-primary", worldName: d.worldName || "Primary World" }));
+        }
+        const firstTown = d.towns?.[0] || null;
+        d.markets.push(
+          createBlankMarket({
+            worldId: firstTown?.worldId || d.worlds[0].id,
+            regionId: firstTown?.regionId || "",
+            kingdomId: firstTown?.kingdomId || "",
+            townId: firstTown?.id || "",
+            marketName: name,
+            townLocation: firstTown?.name || "",
+            itemsAndPrices: note
+          })
+        );
       });
       break;
 
@@ -2626,7 +2813,11 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
         const secId = btn.getAttribute("data-jump-sec");
         closeModal();
         if (codexNavCallback && chapId) {
-          codexNavCallback(chapId, secId);
+          const targetOpts =
+            chapId === "campaign-setting" && resolvedEntry?.settingItemId
+              ? { itemId: resolvedEntry.settingItemId }
+              : null;
+          codexNavCallback(chapId, secId, targetOpts);
         }
       });
     });

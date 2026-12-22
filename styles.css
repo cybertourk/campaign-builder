@@ -1254,6 +1254,40 @@ background-color: #1c1917 !important;
 border-color: rgba(133, 88, 46, 0.55) !important;
 }
 
+/* Living World Top-Down Folder Hierarchy — Parchment Theme Polish */
+html[data-theme="parchment"] #living-world-filter-bar,
+html[data-theme="parchment"] #living-world-sublocations-panel {
+background-color: rgba(249, 239, 218, 0.94) !important;
+border-color: rgba(133, 88, 46, 0.42) !important;
+color: #26170c !important;
+}
+
+html[data-theme="parchment"] #create-location-panel {
+background-color: #fbf3e2 !important;
+border-color: rgba(139, 38, 29, 0.55) !important;
+color: #26170c !important;
+}
+
+html[data-theme="parchment"] #living-world-breadcrumb-bar {
+background-color: #f3e4c6 !important;
+border-color: rgba(133, 88, 46, 0.4) !important;
+}
+
+html[data-theme="parchment"] .breadcrumb-jump-btn,
+html[data-theme="parchment"] #toggle-move-folder-btn,
+html[data-theme="parchment"] .open-sublocation-btn {
+background-color: #fffdf8 !important;
+border-color: rgba(133, 88, 46, 0.42) !important;
+color: #26170c !important;
+}
+
+html[data-theme="parchment"] .breadcrumb-jump-btn:hover,
+html[data-theme="parchment"] #toggle-move-folder-btn:hover,
+html[data-theme="parchment"] .open-sublocation-btn:hover {
+border-color: #8b261d !important;
+background-color: #fdf6e6 !important;
+}
+
 /* 12. Custom Scrollbars & Modal Inner Scroll Body
 ---------------------------------------------------------------------------- */
 .rpg-modal-body {

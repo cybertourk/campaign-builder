@@ -17,7 +17,12 @@ import {
 } from "./state.js";
 import { isDaggerheart, getRulesetLabel } from "./system-rulesets.js";
 import { getTheme, applyThemeToImages } from "./theme-manager.js";
-import { renderCampaignSettingChapter, SETTING_TABS } from "./chapter-setting.js";
+import {
+  renderCampaignSettingChapter,
+  SETTING_TABS,
+  normalizeSettingSectionId,
+  setPendingSettingTarget
+} from "./chapter-setting.js";
 import { renderInteractiveAtlasChapter, setPendingAtlasTarget } from "./chapter-atlas.js";
 import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
 import { renderEncountersChapter, ENCOUNTERS_TABS } from "./chapter-encounters.js";
@@ -138,9 +143,9 @@ function getResolvedChapters(state) {
       rpgIcon: "./GUI_Fantasy_RPG_Kit/chest-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/102-rolled-treasure-map-with-a-dotted-route-and-small-crimson-X-blank-margins.png",
       sections: [
-        ...SETTING_TABS.slice(0, 3),
+        ...SETTING_TABS.slice(0, 6),
         { id: "interactive-atlas", label: "Interactive Atlas", icon: "map" },
-        ...SETTING_TABS.slice(3)
+        ...SETTING_TABS.slice(6)
       ]
     },
     {
@@ -283,20 +288,20 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
     "enemies:bestiary": (enemiesDoc.enemies || []).length > 0,
     "enemies:misc-notes": hasText(enemiesDoc.miscNotes),
 
-    "campaign-setting:overview":
+    "campaign-setting:worlds":
+      (settingDoc.worlds || []).length > 0 ||
+      hasText(settingDoc.worldName) ||
+      hasText(settingDoc.worldCharacteristics) ||
       hasText(settingDoc.timePeriod) ||
       hasText(settingDoc.terrain) ||
       hasText(settingDoc.generalCulture) ||
-      hasText(settingDoc.dhFramePitch),
-    "campaign-setting:world-profile":
-      hasText(settingDoc.worldName) || hasText(settingDoc.worldCharacteristics) || hasText(settingDoc.currentEvents),
-    "campaign-setting:world-details":
+      hasText(settingDoc.dhFramePitch) ||
       hasText(settingDoc.magicSystem) ||
-      hasText(settingDoc.races) ||
-      hasText(settingDoc.currencyEconomy) ||
-      hasText(settingDoc.animalLife),
+      hasText(settingDoc.currentEvents),
+    "campaign-setting:regions": (settingDoc.regions || []).length > 0,
     "campaign-setting:kingdoms": (settingDoc.kingdoms || []).length > 0,
     "campaign-setting:towns": (settingDoc.towns || []).length > 0,
+    "campaign-setting:districts": (settingDoc.districts || []).length > 0,
     "campaign-setting:markets": (settingDoc.markets || []).length > 0,
     "campaign-setting:misc-notes": hasText(settingDoc.miscNotes),
     "campaign-setting:interactive-atlas":
@@ -425,11 +430,14 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       id: "m-stage",
       label: "2. Opening Stage",
       chapterId: "campaign-setting",
-      sectionId: "towns",
+      sectionId: "worlds",
       done: Boolean(
-        sectionDoneMap["campaign-setting:towns"] ||
-          sectionDoneMap["campaign-setting:markets"] ||
-          sectionDoneMap["campaign-setting:overview"]
+        sectionDoneMap["campaign-setting:worlds"] ||
+          sectionDoneMap["campaign-setting:regions"] ||
+          sectionDoneMap["campaign-setting:kingdoms"] ||
+          sectionDoneMap["campaign-setting:towns"] ||
+          sectionDoneMap["campaign-setting:districts"] ||
+          sectionDoneMap["campaign-setting:markets"]
       )
     },
     {
@@ -465,8 +473,11 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
   const liveCounts = {
     npcs: (npcDoc.keyNpcs || []).length + (npcDoc.minorNpcs || []).length,
     locations:
+      (settingDoc.worlds || []).length +
+      (settingDoc.regions || []).length +
       (settingDoc.kingdoms || []).length +
       (settingDoc.towns || []).length +
+      (settingDoc.districts || []).length +
       (settingDoc.markets || []).length,
     quests: (plotDoc.adventures || []).length,
     treasures:
@@ -818,7 +829,7 @@ export function renderCampaignWorkspace(container, state) {
 
   const resolvedChapters = getResolvedChapters(state);
 
-  const jumpToChapterSection = (chapterId, sectionId = null) => {
+  const jumpToChapterSection = (chapterId, sectionId = null, targetOptions = null) => {
     flushActiveChapterDraft();
     isReaderMode = false;
     isGmToolsOpen = false;
@@ -826,10 +837,13 @@ export function renderCampaignWorkspace(container, state) {
     activeChapterId = chapterId;
     if (sectionId) {
       const normalizedSec =
-        chapterId === "campaign-setting" && sectionId === "world-map"
-          ? "interactive-atlas"
+        chapterId === "campaign-setting"
+          ? normalizeSettingSectionId(sectionId)
           : sectionId;
       activeSectionMap[chapterId] = normalizedSec;
+      if (chapterId === "campaign-setting" && targetOptions) {
+        setPendingSettingTarget({ sectionId: normalizedSec, ...targetOptions });
+      }
     }
     mobileSidebarOpen = false;
     renderCampaignWorkspace(container, state);
@@ -1230,8 +1244,13 @@ export function renderCampaignWorkspace(container, state) {
                                       const isSecIncomplete = Boolean(progressionStats.sectionIncompleteMap[secKey]);
                                       const secOvNote = progressionStats.overridesMap?.[secKey]?.note || "";
                                       let secCount = 0;
+                                      if (sec.id === "worlds") {
+                                        secCount = (settingDoc.worlds || []).length || (settingDoc.worldName ? 1 : 0);
+                                      }
+                                      if (sec.id === "regions") secCount = (settingDoc.regions || []).length;
                                       if (sec.id === "kingdoms") secCount = (settingDoc.kingdoms || []).length;
                                       if (sec.id === "towns") secCount = (settingDoc.towns || []).length;
+                                      if (sec.id === "districts") secCount = (settingDoc.districts || []).length;
                                       if (sec.id === "markets") secCount = (settingDoc.markets || []).length;
                                       if (sec.id === "campaign-frame" && (plotDoc.frameName || plotDoc.framePitch)) secCount = 1;
                                       if (sec.id === "adventures") secCount = (plotDoc.adventures || []).length;

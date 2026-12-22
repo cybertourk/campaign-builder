@@ -16,6 +16,10 @@ import {
 import { applyThemeToImages } from "./theme-manager.js";
 import { linkifyHtmlWithCodex } from "./codex-linker.js";
 import { getUserSettings } from "./ui-user-settings.js";
+import {
+  normalizeSettingHierarchy,
+  formatLocationPathString
+} from "./chapter-setting.js";
 
 let includeMediaInReader = null;
 
@@ -1154,41 +1158,63 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
     }
 
     if (hasSettingContent(setting)) {
+      const normSetting = normalizeSettingHierarchy(JSON.parse(JSON.stringify(setting || {})));
+      const primaryWorldName = normSetting.worlds?.[0]?.worldName || normSetting.worldName;
       chapterNum += 1;
       pdf.writeSectionHeader(
         chapterNum,
         "Phase III • The Living World",
-        setting.worldName ? `Atlas & Realms: ${setting.worldName}` : "Atlas & Realms"
+        primaryWorldName ? `Atlas & Realms: ${primaryWorldName}` : "Atlas & Realms"
       );
-      pdf.writeField("Time Period & Genre", setting.timePeriod);
-      pdf.writeField("Terrain & Geography", setting.terrain);
-      pdf.writeField("Governance & Politics", setting.governmentSystem);
-      pdf.writeField("Languages & Naming", setting.languageAndNaming);
-      pdf.writeField("General Culture", setting.generalCulture);
-      pdf.writeField("World Characteristics", setting.worldCharacteristics);
-      pdf.writeField("Current Events", setting.currentEvents);
-      pdf.writeField("Magic System", setting.magicSystem);
-      pdf.writeField("Technological Level", setting.technologicalLevel);
-      pdf.writeField("Peoples & Ancestries", setting.races);
-      pdf.writeField("Currency & Economy", setting.currencyEconomy);
-      pdf.writeField("Flora & Fauna", [setting.animalLife, setting.plantLife].filter(Boolean).join("\n"));
-      pdf.writeField("Environmental Phenomena & Disasters", [setting.environmentalBuffs, setting.naturalDisasters].filter(Boolean).join("\n"));
-      pdf.writeField("Social Hierarchy & Underworld", [setting.socialStatus, setting.gangsCrime].filter(Boolean).join("\n"));
+
       const atlasHasData = hasAtlasContent(atlas);
       const atlasMaps = Array.isArray(atlas.maps) ? atlas.maps : [];
-      const legacyUrlTrimmed = (setting.worldMapUrl || "").trim();
-      const mapAlreadyInAtlas =
-        legacyUrlTrimmed &&
-        atlasMaps.some((m) => (m.url || "").trim() === legacyUrlTrimmed);
-      if (legacyUrlTrimmed && !mapAlreadyInAtlas) {
-        await pdf.tryEmbedImage(setting.worldMapUrl);
-      }
-      if (!atlasHasData) {
-        pdf.writeField("Realm Map Notes", setting.worldMapNotes);
+
+      for (const w of normSetting.worlds || []) {
+        if ((normSetting.worlds || []).length > 1 || w.worldName) {
+          pdf.writeEntryBanner(`World: ${w.worldName || "Primary World"}${w.worldType ? ` (${w.worldType})` : ""}`);
+        }
+        pdf.writeField("Time Period & Genre", w.timePeriod);
+        pdf.writeField("Terrain & Geography", w.terrain);
+        pdf.writeField("Governance & Politics", w.governmentSystem);
+        pdf.writeField("Languages & Naming", w.languageAndNaming);
+        pdf.writeField("General Culture", w.generalCulture);
+        pdf.writeField("World Characteristics", w.worldCharacteristics);
+        pdf.writeField("Current Events", w.currentEvents);
+        pdf.writeField("Magic System", w.magicSystem);
+        pdf.writeField("Technological Level", w.technologicalLevel);
+        pdf.writeField("Peoples & Ancestries", w.races);
+        pdf.writeField("Currency & Economy", w.currencyEconomy);
+        pdf.writeField("Flora & Fauna", [w.animalLife, w.plantLife].filter(Boolean).join("\n"));
+        pdf.writeField("Environmental Phenomena & Disasters", [w.environmentalBuffs, w.naturalDisasters].filter(Boolean).join("\n"));
+        pdf.writeField("Social Hierarchy & Underworld", [w.socialStatus, w.gangsCrime].filter(Boolean).join("\n"));
+        const wUrl = (w.worldMapUrl || "").trim();
+        const mapAlreadyInAtlas = wUrl && atlasMaps.some((m) => (m.url || "").trim() === wUrl);
+        if (wUrl && !mapAlreadyInAtlas) {
+          await pdf.tryEmbedImage(wUrl);
+        }
+        if (!atlasHasData) {
+          pdf.writeField("Realm Map Notes", w.worldMapNotes);
+        }
       }
 
-      for (const k of setting.kingdoms || []) {
-        pdf.writeEntryBanner(`Province / Realm: ${k.name || "Unnamed Realm"}`);
+      for (const r of normSetting.regions || []) {
+        const path = formatLocationPathString(normSetting, "regions", r);
+        pdf.writeEntryBanner(`Region: ${r.name || "Unnamed Region"}${path ? ` — [${path}]` : ""}`);
+        await pdf.tryEmbedImage(r.mapUrl);
+        pdf.writeField("Region Type", r.regionType);
+        pdf.writeField("Climate & Geography", r.climateTerrain);
+        pdf.writeField("Characteristics & Wonders", r.characteristics);
+        pdf.writeField("Flora, Fauna & Hazards", [r.floraFauna, r.naturalHazards].filter(Boolean).join("\n"));
+        pdf.writeField("Magic & Leylines", r.magicPhenomena);
+        pdf.writeField("Travel Routes", r.travelRoutes);
+        pdf.writeField("History", r.history);
+        pdf.writeField("Rumors & Hooks", r.rumors);
+      }
+
+      for (const k of normSetting.kingdoms || []) {
+        const path = formatLocationPathString(normSetting, "kingdoms", k);
+        pdf.writeEntryBanner(`${k.realmType || "Realm"}: ${k.name || "Unnamed Realm"}${path ? ` — [${path}]` : ""}`);
         await pdf.tryEmbedImage(k.kingdomMapUrl);
         pdf.writeField("Characteristics", k.characteristics);
         pdf.writeField("Government & Laws", [k.government, k.laws].filter(Boolean).join("\n"));
@@ -1198,9 +1224,11 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Local Rumors", k.rumors);
       }
 
-      for (const t of setting.towns || []) {
-        pdf.writeEntryBanner(`Settlement: ${t.name || "Unnamed Settlement"}`);
+      for (const t of normSetting.towns || []) {
+        const path = formatLocationPathString(normSetting, "towns", t);
+        pdf.writeEntryBanner(`${t.settlementType || "Settlement"}: ${t.name || "Unnamed Settlement"}${path ? ` — [${path}]` : ""}`);
         await pdf.tryEmbedImage(t.townMapUrl);
+        pdf.writeField("Population", t.population);
         pdf.writeField("Notable Locations & Landmarks", t.notableLocations);
         pdf.writeField("Key Locals", t.keyNpcs);
         pdf.writeField("Leadership & Laws", [t.localGovernment, t.laws].filter(Boolean).join("\n"));
@@ -1209,13 +1237,29 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Tavern Rumors", t.rumors);
       }
 
-      if (Array.isArray(setting.markets) && setting.markets.length > 0) {
-        pdf.writeEntryBanner("Taverns, Shops & Bazaars");
+      for (const d of normSetting.districts || []) {
+        const path = formatLocationPathString(normSetting, "districts", d);
+        pdf.writeEntryBanner(`${d.districtType || "District"}: ${d.name || "Unnamed District"}${path ? ` — [${path}]` : ""}`);
+        await pdf.tryEmbedImage(d.mapUrl);
+        pdf.writeField("Atmosphere & Sights", d.atmosphere);
+        pdf.writeField("Key Figures / Guardians", d.keyNpcs);
+        pdf.writeField("Controlling Factions", d.factionsPresence);
+        pdf.writeField("Notable Spots", d.notableSpots);
+        pdf.writeField("Hazards & Secrets", d.hazardsSecrets);
+        pdf.writeField("History", d.history);
+        pdf.writeField("Rumors", d.rumors);
+      }
+
+      if (Array.isArray(normSetting.markets) && normSetting.markets.length > 0) {
+        pdf.writeEntryBanner("Streets, Taverns, Shops & Buildings");
         pdf.writeBulletList(
           "",
-          setting.markets.map(
-            (m) => `${m.marketName || "Shop"}${m.traderName || m.townLocation ? ` (${[m.traderName, m.townLocation].filter(Boolean).join(" • ")})` : ""}${m.itemsAndPrices ? ` — ${m.itemsAndPrices}` : ""}`
-          )
+          normSetting.markets.map((m) => {
+            const path = formatLocationPathString(normSetting, "markets", m) || m.townLocation;
+            const meta = [m.localeType, m.traderName, path].filter(Boolean).join(" • ");
+            const body = [m.atmosphere, m.secretsRumors, m.itemsAndPrices].filter(Boolean).join(" | ");
+            return `${m.marketName || "Location"}${meta ? ` (${meta})` : ""}${body ? ` — ${body}` : ""}`;
+          })
         );
       }
     }
@@ -1644,8 +1688,11 @@ function hasSettingContent(setting) {
       "worldMapUrl",
       "worldMapNotes"
     ]) ||
+    (Array.isArray(setting.worlds) && setting.worlds.length > 0) ||
+    (Array.isArray(setting.regions) && setting.regions.length > 0) ||
     (Array.isArray(setting.kingdoms) && setting.kingdoms.length > 0) ||
     (Array.isArray(setting.towns) && setting.towns.length > 0) ||
+    (Array.isArray(setting.districts) && setting.districts.length > 0) ||
     (Array.isArray(setting.markets) && setting.markets.length > 0)
   );
 }
@@ -2512,91 +2559,172 @@ function renderEnemiesSection(enemies, dndMode, pf1eMode, dhMode) {
 }
 
 function renderSettingSection(setting, atlas = {}) {
-  const kingdoms = Array.isArray(setting.kingdoms) ? setting.kingdoms : [];
-  const towns = Array.isArray(setting.towns) ? setting.towns : [];
-  const markets = Array.isArray(setting.markets) ? setting.markets : [];
+  const normSetting = normalizeSettingHierarchy(JSON.parse(JSON.stringify(setting || {})));
+  const worlds = Array.isArray(normSetting.worlds) ? normSetting.worlds : [];
+  const regions = Array.isArray(normSetting.regions) ? normSetting.regions : [];
+  const kingdoms = Array.isArray(normSetting.kingdoms) ? normSetting.kingdoms : [];
+  const towns = Array.isArray(normSetting.towns) ? normSetting.towns : [];
+  const districts = Array.isArray(normSetting.districts) ? normSetting.districts : [];
+  const markets = Array.isArray(normSetting.markets) ? normSetting.markets : [];
   const atlasHasData = hasAtlasContent(atlas);
   const atlasMaps = Array.isArray(atlas?.maps) ? atlas.maps : [];
-  const legacyUrlTrimmed = (setting.worldMapUrl || "").trim();
-  const mapAlreadyInAtlas =
-    legacyUrlTrimmed &&
-    atlasMaps.some((m) => (m.url || "").trim() === legacyUrlTrimmed);
+
+  const renderPathPill = (pathStr) =>
+    pathStr
+      ? `<span class="text-[11px] font-medium text-amber-300/90 bg-slate-900 border border-slate-700/80 px-2 py-0.5 rounded-full">${escapeHtml(pathStr)}</span>`
+      : "";
 
   return `
-    <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-4">
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        ${renderFieldBlock("Time Period & Genre", setting.timePeriod)}
-        ${renderFieldBlock("Terrain & Geography", setting.terrain)}
-        ${renderFieldBlock("Governance & Politics", setting.governmentSystem)}
-        ${renderFieldBlock("Languages & Naming", setting.languageAndNaming)}
-        ${renderFieldBlock("General Culture", setting.generalCulture, true)}
-        ${renderFieldBlock("World Characteristics", setting.worldCharacteristics, true)}
-        ${renderFieldBlock("Current Events", setting.currentEvents, true)}
-        ${renderFieldBlock("Magic System", setting.magicSystem)}
-        ${renderFieldBlock("Technological Level", setting.technologicalLevel)}
-        ${renderFieldBlock("Peoples & Ancestries", setting.races)}
-        ${renderFieldBlock("Currency & Economy", setting.currencyEconomy)}
-        ${renderFieldBlock("Flora & Fauna", [setting.animalLife, setting.plantLife].filter(Boolean).join("\n"))}
-        ${renderFieldBlock("Environmental Phenomena & Disasters", [setting.environmentalBuffs, setting.naturalDisasters].filter(Boolean).join("\n"))}
-        ${renderFieldBlock("Social Hierarchy & Underworld", [setting.socialStatus, setting.gangsCrime].filter(Boolean).join("\n"))}
-      </div>
-      ${mapAlreadyInAtlas ? "" : renderImageBlock(setting.worldMapUrl, "Realm Atlas Map")}
-      ${atlasHasData ? "" : renderFieldBlock("Realm Map Notes", setting.worldMapNotes, true)}
-    </div>
+    ${worlds
+      .map((w) => {
+        const wUrl = (w.worldMapUrl || "").trim();
+        const mapAlreadyInAtlas = wUrl && atlasMaps.some((m) => (m.url || "").trim() === wUrl);
+        return `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+              <h3 class="text-base font-bold text-white">World: ${escapeHtml(w.worldName || "Primary World")}</h3>
+              ${w.worldType ? renderPathPill(w.worldType) : ""}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${renderFieldBlock("Time Period & Genre", w.timePeriod)}
+              ${renderFieldBlock("Terrain & Geography", w.terrain)}
+              ${renderFieldBlock("Governance & Politics", w.governmentSystem)}
+              ${renderFieldBlock("Languages & Naming", w.languageAndNaming)}
+              ${renderFieldBlock("General Culture", w.generalCulture, true)}
+              ${renderFieldBlock("World Characteristics", w.worldCharacteristics, true)}
+              ${renderFieldBlock("Current Events", w.currentEvents, true)}
+              ${renderFieldBlock("Magic System", w.magicSystem)}
+              ${renderFieldBlock("Technological Level", w.technologicalLevel)}
+              ${renderFieldBlock("Peoples & Ancestries", w.races)}
+              ${renderFieldBlock("Currency & Economy", w.currencyEconomy)}
+              ${renderFieldBlock("Flora & Fauna", [w.animalLife, w.plantLife].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Environmental Phenomena & Disasters", [w.environmentalBuffs, w.naturalDisasters].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Social Hierarchy & Underworld", [w.socialStatus, w.gangsCrime].filter(Boolean).join("\n"))}
+            </div>
+            ${mapAlreadyInAtlas ? "" : renderImageBlock(w.worldMapUrl, w.worldName || "World Map")}
+            ${atlasHasData ? "" : renderFieldBlock("Realm Map Notes", w.worldMapNotes, true)}
+          </div>
+        `;
+      })
+      .join("")}
+
+    ${regions
+      .map((r) => {
+        const pathStr = formatLocationPathString(normSetting, "regions", r);
+        return `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+              <h3 class="text-base font-bold text-white">${escapeHtml(r.regionType || "Region")}: ${escapeHtml(r.name || "Unnamed Region")}</h3>
+              ${renderPathPill(pathStr)}
+            </div>
+            ${renderImageBlock(r.mapUrl, r.name || "Region Map")}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderFieldBlock("Climate & Geography", r.climateTerrain)}
+              ${renderFieldBlock("Characteristics & Wonders", r.characteristics)}
+              ${renderFieldBlock("Flora, Fauna & Hazards", [r.floraFauna, r.naturalHazards].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Magic & Leylines", r.magicPhenomena)}
+              ${renderFieldBlock("Travel Routes", r.travelRoutes)}
+              ${renderFieldBlock("Regional History", r.history)}
+              ${renderFieldBlock("Rumors & Hooks", r.rumors)}
+            </div>
+          </div>
+        `;
+      })
+      .join("")}
 
     ${kingdoms
-      .map(
-        (k) => `
-      <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-        <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Province / Realm: ${escapeHtml(k.name || "Unnamed Realm")}</h3>
-        ${renderImageBlock(k.kingdomMapUrl, k.name || "Kingdom Map")}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          ${renderFieldBlock("Characteristics", k.characteristics)}
-          ${renderFieldBlock("Government & Laws", [k.government, k.laws].filter(Boolean).join("\n"))}
-          ${renderFieldBlock("Key Leaders & NPCs", k.keyNpcs)}
-          ${renderFieldBlock("Major Settlements", k.settlements)}
-          ${renderFieldBlock("History", k.history)}
-          ${renderFieldBlock("Local Rumors", k.rumors)}
-        </div>
-      </div>
-    `
-      )
+      .map((k) => {
+        const pathStr = formatLocationPathString(normSetting, "kingdoms", k);
+        return `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+              <h3 class="text-base font-bold text-white">${escapeHtml(k.realmType || "Province / Realm")}: ${escapeHtml(k.name || "Unnamed Realm")}</h3>
+              ${renderPathPill(pathStr)}
+            </div>
+            ${renderImageBlock(k.kingdomMapUrl, k.name || "Kingdom Map")}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderFieldBlock("Characteristics", k.characteristics)}
+              ${renderFieldBlock("Government & Laws", [k.government, k.laws].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Key Leaders & NPCs", k.keyNpcs)}
+              ${renderFieldBlock("Major Settlements", k.settlements)}
+              ${renderFieldBlock("History", k.history)}
+              ${renderFieldBlock("Local Rumors", k.rumors)}
+            </div>
+          </div>
+        `;
+      })
       .join("")}
 
     ${towns
-      .map(
-        (t) => `
-      <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-        <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Settlement: ${escapeHtml(t.name || "Unnamed Settlement")}</h3>
-        ${renderImageBlock(t.townMapUrl, t.name || "Town Map")}
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          ${renderFieldBlock("Notable Locations & Landmarks", t.notableLocations)}
-          ${renderFieldBlock("Key Locals", t.keyNpcs)}
-          ${renderFieldBlock("Leadership & Laws", [t.localGovernment, t.laws].filter(Boolean).join("\n"))}
-          ${renderFieldBlock("Economy & Demographics", [t.socialEconomic, t.racesLanguages].filter(Boolean).join("\n"))}
-          ${renderFieldBlock("Local History", t.localHistory)}
-          ${renderFieldBlock("Tavern Rumors", t.rumors)}
-        </div>
-      </div>
-    `
-      )
+      .map((t) => {
+        const pathStr = formatLocationPathString(normSetting, "towns", t);
+        return `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+              <h3 class="text-base font-bold text-white">${escapeHtml(t.settlementType || "Settlement")}: ${escapeHtml(t.name || "Unnamed Settlement")}${t.population ? ` <span class="text-xs font-normal text-slate-400">(${escapeHtml(t.population)})</span>` : ""}</h3>
+              ${renderPathPill(pathStr)}
+            </div>
+            ${renderImageBlock(t.townMapUrl, t.name || "Town Map")}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderFieldBlock("Notable Locations & Landmarks", t.notableLocations)}
+              ${renderFieldBlock("Key Locals", t.keyNpcs)}
+              ${renderFieldBlock("Leadership & Laws", [t.localGovernment, t.laws].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Economy & Demographics", [t.socialEconomic, t.racesLanguages].filter(Boolean).join("\n"))}
+              ${renderFieldBlock("Local History", t.localHistory)}
+              ${renderFieldBlock("Tavern Rumors", t.rumors)}
+            </div>
+          </div>
+        `;
+      })
+      .join("")}
+
+    ${districts
+      .map((d) => {
+        const pathStr = formatLocationPathString(normSetting, "districts", d);
+        return `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+              <h3 class="text-base font-bold text-white">${escapeHtml(d.districtType || "District / Landmark")}: ${escapeHtml(d.name || "Unnamed District")}</h3>
+              ${renderPathPill(pathStr)}
+            </div>
+            ${renderImageBlock(d.mapUrl, d.name || "District Map")}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${renderFieldBlock("Atmosphere & Sights", d.atmosphere)}
+              ${renderFieldBlock("Key Figures / Guardians", d.keyNpcs)}
+              ${renderFieldBlock("Controlling Factions", d.factionsPresence)}
+              ${renderFieldBlock("Notable Spots", d.notableSpots)}
+              ${renderFieldBlock("Hazards & Secrets", d.hazardsSecrets)}
+              ${renderFieldBlock("History", d.history)}
+              ${renderFieldBlock("Rumors & Hooks", d.rumors)}
+            </div>
+          </div>
+        `;
+      })
       .join("")}
 
     ${
       markets.length > 0
         ? `
           <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
-            <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Taverns, Shops &amp; Bazaars</h3>
+            <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Streets, Taverns, Shops &amp; Buildings</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
               ${markets
-                .map(
-                  (m) => `
-                <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1">
-                  <div class="font-bold text-white">${escapeHtml(m.marketName || "Shop")} <span class="text-amber-300 font-normal">${[m.traderName, m.townLocation].filter(Boolean).join(" • ")}</span></div>
-                  ${hasText(m.itemsAndPrices) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(m.itemsAndPrices)}</div>` : ""}
-                </div>
-              `
-                )
+                .map((m) => {
+                  const pathStr = formatLocationPathString(normSetting, "markets", m) || m.townLocation;
+                  return `
+                    <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 text-xs space-y-1.5">
+                      <div class="font-bold text-white flex items-center justify-between gap-2 flex-wrap">
+                        <span>${escapeHtml(m.marketName || "Location")}${m.localeType ? ` <span class="text-slate-400 font-normal">(${escapeHtml(m.localeType)})</span>` : ""}</span>
+                        ${pathStr ? `<span class="text-amber-300 font-normal text-[11px]">${escapeHtml(pathStr)}</span>` : ""}
+                      </div>
+                      ${hasText(m.traderName) ? `<div class="text-slate-300">Proprietor / Contact: ${escapeHtml(m.traderName)}</div>` : ""}
+                      ${hasText(m.atmosphere) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(m.atmosphere)}</div>` : ""}
+                      ${hasText(m.secretsRumors) ? `<div class="text-slate-300 whitespace-pre-line italic">${escapeHtml(m.secretsRumors)}</div>` : ""}
+                      ${hasText(m.itemsAndPrices) ? `<div class="text-slate-200 whitespace-pre-line">${escapeHtml(m.itemsAndPrices)}</div>` : ""}
+                      ${renderImageBlock(m.imageUrl, m.marketName || "Location Image")}
+                    </div>
+                  `;
+                })
                 .join("")}
             </div>
           </div>

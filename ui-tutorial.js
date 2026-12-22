@@ -248,6 +248,24 @@ function getCalloutDefinitionsForView(state) {
           text: "Edit fields directly below—unsaved drafts are preserved if you switch sections, and clicking Save syncs everything to the cloud. Focus any text box to drop a Bookmark, or highlight text to link it to your Codex."
         },
         {
+          key: "ws-living-world-filter",
+          selector: "#living-world-filter-bar",
+          title: "Top-Down Parent Folder Filter",
+          text: "Filter this location tier by its parent folders above (World › Region › Kingdom › Settlement › District). Click New to choose the parent folder first, or Show All to view everything at once."
+        },
+        {
+          key: "ws-living-world-breadcrumb",
+          selector: "#living-world-breadcrumb-bar",
+          title: "Folder Path & Move Folder",
+          text: "Click any ancestor in the breadcrumb trail to jump up a level, or click Move Folder to re-home this location—any sub-locations inside it automatically move with it."
+        },
+        {
+          key: "ws-living-world-sublocations",
+          selector: "#living-world-sublocations-panel",
+          title: "Sub-Locations Inside This Folder",
+          text: "Browse every child folder nested inside this location, click any card to drill straight down, or use the + Add buttons to create new sub-locations directly inside it."
+        },
+        {
           key: "ws-frame-templates",
           selector: "#toggle-frame-templates-btn",
           title: "Daggerheart Campaign Frame Templates",
