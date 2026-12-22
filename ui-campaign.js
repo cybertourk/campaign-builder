@@ -25,6 +25,12 @@ import {
 } from "./chapter-setting.js";
 import { renderInteractiveAtlasChapter, setPendingAtlasTarget } from "./chapter-atlas.js";
 import { renderPlotChapter, PLOT_TABS, DAGGERHEART_PLOT_TABS } from "./chapter-plot.js";
+import {
+  renderTimelineChapter,
+  setPendingTimelineTarget,
+  getTimelineStats,
+  openTimelineEventModal
+} from "./chapter-timeline.js";
 import { renderEncountersChapter } from "./chapter-encounters.js";
 import { renderEnemiesChapter, ENEMIES_TABS } from "./chapter-enemies.js";
 import { renderDeitiesChapter, DEITIES_TABS } from "./chapter-deities.js";
@@ -51,6 +57,7 @@ import {
   setCodexNavigationHandler,
   setCodexAtlasHandlers,
   setCodexWebHandlers,
+  setCodexTimelineHandlers,
   buildCodexRegistry
 } from "./codex-linker.js";
 import {
@@ -84,7 +91,10 @@ function getResolvedChapters(state) {
       dockIcon: "flame",
       rpgIcon: "./GUI_Fantasy_RPG_Kit/papyrus-icon.png",
       parchmentIcon: "./Parchwood_UI_Kit/171-parchment-experience-medallion-with-ochre-open-book-silhouette.png",
-      sections: dhMode ? DAGGERHEART_PLOT_TABS : PLOT_TABS
+      sections: [
+        ...(dhMode ? DAGGERHEART_PLOT_TABS : PLOT_TABS),
+        { id: "timeline", label: "Interactive Timeline", icon: "calendar-clock" }
+      ]
     },
     {
       id: "character-sheets",
@@ -251,6 +261,7 @@ export function getCampaignProgressionStats(state, resolvedChapters) {
       hasText(plotDoc.escalationPlotPoints) ||
       hasText(plotDoc.centralTensionSynopsis),
     "plot-adventures:adventures": (plotDoc.adventures || []).length > 0,
+    "plot-adventures:timeline": (getData("timeline-events").events || []).length > 0,
 
     "character-sheets:party-roster": (charsDoc.characters || []).length > 0,
 
@@ -698,6 +709,17 @@ function renderTopBarWorkspaceControls(
                 </span>
               </button>
 
+              <button type="button" id="open-timeline-shortcut-btn"
+                class="rpg-btn-secondary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                  <span class="truncate">Interactive Timeline</span>
+                </span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-200 border border-amber-500/30 shrink-0">
+                  ${getTimelineStats(state).total}
+                </span>
+              </button>
+
               <button type="button" id="open-reader-mode-btn"
                 title="${isReaderMode ? "Return to Interactive Chapter Editor" : "View Read-Only Campaign Tome & Export PDF"}"
                 class="rpg-btn-primary w-full py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-between gap-2">
@@ -767,6 +789,12 @@ function renderTopBarWorkspaceControls(
     isGmToolsOpen = false;
     popoverEl?.classList.add("hidden");
     jumpToChapterSection("faction", "relationship-web");
+  });
+
+  topActionsSlot.querySelector("#open-timeline-shortcut-btn")?.addEventListener("click", () => {
+    isGmToolsOpen = false;
+    popoverEl?.classList.add("hidden");
+    jumpToChapterSection("plot-adventures", "timeline");
   });
 
   topActionsSlot.querySelector("#open-reader-mode-btn")?.addEventListener("click", () => {
@@ -848,6 +876,23 @@ export function renderCampaignWorkspace(container, state) {
     onViewOnWeb: ({ webId = null, codexId = null } = {}) => {
       setPendingWebTarget({ webId, codexId });
       jumpToChapterSection("faction", "relationship-web");
+    }
+  });
+  setCodexTimelineHandlers({
+    onViewOnTimeline: ({ eventId = null, codexId = null } = {}) => {
+      setPendingTimelineTarget({ eventId, codexId });
+      jumpToChapterSection("plot-adventures", "timeline");
+    },
+    onEditTimelineEvent: (entry, opts = {}) => {
+      openTimelineEventModal(state, entry, {
+        ...opts,
+        onSaved: (rec) => {
+          if (typeof opts.onSaved === "function") opts.onSaved(rec);
+          renderCampaignWorkspace(container, state);
+          if (window.lucide) window.lucide.createIcons();
+          applyThemeToImages(container);
+        }
+      });
     }
   });
 
@@ -1426,7 +1471,11 @@ export function renderCampaignWorkspace(container, state) {
         }
         break;
       case "plot-adventures":
-        renderPlotChapter(mainPane, state, { activeSectionId: activeSec });
+        if (activeSec === "timeline") {
+          renderTimelineChapter(mainPane, state);
+        } else {
+          renderPlotChapter(mainPane, state, { activeSectionId: activeSec });
+        }
         break;
       case "random-encounters":
         renderEncountersChapter(mainPane, state, { activeSectionId: activeSec });

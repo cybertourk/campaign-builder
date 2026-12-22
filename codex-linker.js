@@ -22,6 +22,17 @@ import {
   createBlankDistrict,
   createBlankMarket
 } from "./chapter-setting.js";
+import {
+  getTimelineCategoryMeta,
+  createBlankTimelineEvent,
+  getAllTimelineEntries,
+  getEventsInAge,
+  getAgesForEvent,
+  formatEventDateRange,
+  normalizeDatePart,
+  renderEventDateFormHtml,
+  wireCopyStartDateButtons
+} from "./timeline-utils.js";
 
 // ============================================================================
 // 1. CODEX CATEGORIES & CHAPTER ROUTING DEFINITIONS
@@ -173,14 +184,14 @@ export const CODEX_CATEGORIES = [
   },
   {
     id: "event",
-    label: "Quest / Event",
-    shortLabel: "Quest / Event",
-    icon: "compass",
+    label: "Event / Age",
+    shortLabel: "Event / Age",
+    icon: "calendar-clock",
     badgeClass: "bg-orange-950/85 text-orange-200 border-orange-600/50",
     chapterId: "plot-adventures",
-    sectionId: "adventures",
-    chapterLabel: "Premise & Story Arcs › Quests & Encounter Maps",
-    notePlaceholder: "What happened, key figures involved, and stakes for the party..."
+    sectionId: "timeline",
+    chapterLabel: "Premise & Story Arcs › Interactive Timeline",
+    notePlaceholder: "What happened, key figures involved, and how it shaped your world..."
   }
 ];
 
@@ -206,6 +217,10 @@ let codexAtlasHandlers = {
 };
 let codexWebHandlers = {
   onViewOnWeb: null
+};
+let codexTimelineHandlers = {
+  onViewOnTimeline: null,
+  onEditTimelineEvent: null
 };
 let lastCapturedSelection = "";
 let lastCapturedField = null;
@@ -244,6 +259,20 @@ export function setCodexAtlasHandlers({ onViewOnAtlas = null, onSwitchAtlasMap =
 export function setCodexWebHandlers({ onViewOnWeb = null } = {}) {
   codexWebHandlers = {
     onViewOnWeb: typeof onViewOnWeb === "function" ? onViewOnWeb : null
+  };
+}
+
+/**
+ * Registers Interactive Timeline handlers from ui-campaign.js so Codex Dossiers
+ * can jump straight to "View on Timeline" or edit an Event/Age's dates directly.
+ */
+export function setCodexTimelineHandlers({
+  onViewOnTimeline = null,
+  onEditTimelineEvent = null
+} = {}) {
+  codexTimelineHandlers = {
+    onViewOnTimeline: typeof onViewOnTimeline === "function" ? onViewOnTimeline : null,
+    onEditTimelineEvent: typeof onEditTimelineEvent === "function" ? onEditTimelineEvent : null
   };
 }
 
@@ -352,6 +381,20 @@ async function saveCodexEntryImage(state, entry, rawImageUrl) {
 
   // 2. Also mirror directly into the underlying chapter record if it has an image/map field
   const idStr = String(entry?.id || "");
+  if (idStr.startsWith("timeline-")) {
+    const tlId = idStr.slice("timeline-".length);
+    const tlDoc = (state.entities || []).find((e) => e.type === "timeline-events");
+    if (tlDoc && tlDoc.id && Array.isArray(tlDoc.systemData?.events)) {
+      const idx = tlDoc.systemData.events.findIndex((ev) => ev.id === tlId);
+      if (idx >= 0) {
+        const nextSys = JSON.parse(JSON.stringify(tlDoc.systemData));
+        nextSys.events[idx].imageUrl = url;
+        await updateEntity(tlDoc.id, { systemData: nextSys });
+      }
+    }
+    return url;
+  }
+
   const dashIdx = idStr.lastIndexOf("-");
   const prefix = dashIdx > 0 ? idStr.slice(0, dashIdx) : "";
   const itemIdx = dashIdx > 0 ? parseInt(idStr.slice(dashIdx + 1), 10) : -1;
@@ -857,14 +900,23 @@ export function buildCodexRegistry(entities = []) {
 
   const plot = getData("plot-adventures");
   (plot.adventures || []).forEach((adv, idx) => {
+    const dateRange = formatEventDateRange(adv.startDate, adv.endDate);
+    const hasDates = dateRange && dateRange !== "Undated";
     pushEntry({
       id: `event-${idx}`,
       categoryId: "event",
       name: adv.title,
-      subtitle: [adv.startLocation && `Location: ${adv.startLocation}`, adv.playerLevel].filter(Boolean).join(" • "),
+      subtitle: [
+        hasDates ? dateRange : "",
+        adv.startLocation && `Location: ${adv.startLocation}`,
+        adv.playerLevel
+      ]
+        .filter(Boolean)
+        .join(" • "),
       imageUrl: adv.battleMapUrl || "",
       autoTags: ["Quest", adv.startLocation, adv.playerLevel],
       metaGrid: [
+        ...(hasDates ? [{ label: "Timeline Dates", value: dateRange }] : []),
         { label: "Starting Location", value: adv.startLocation },
         { label: "Party Level / Tier", value: adv.playerLevel },
         { label: "Key Figures", value: adv.keyNpcs }
@@ -878,6 +930,41 @@ export function buildCodexRegistry(entities = []) {
       ]
     });
   });
+
+  // Timeline Events & Ages (from Interactive Timeline)
+  const { entries: timelineEntries } = getAllTimelineEntries(entities);
+  timelineEntries
+    .filter((ev) => ev.source === "timeline")
+    .forEach((ev) => {
+      const catInfo = getTimelineCategoryMeta(ev.eventCategory);
+      const startLabel = formatEventDateRange(ev.startDate, null);
+      const endLabel = formatEventDateRange(ev.endDate, null);
+      pushEntry({
+        id: ev.codexId,
+        categoryId: "event",
+        name: ev.title,
+        subtitle: [
+          catInfo.shortLabel,
+          ev.chronology.dateRangeLabel !== "Undated" ? ev.chronology.dateRangeLabel : "",
+          ev.location
+        ]
+          .filter(Boolean)
+          .join(" • "),
+        imageUrl: ev.imageUrl || "",
+        autoTags: [catInfo.shortLabel, ev.isAge ? "Age" : "Timeline", ev.location].filter(Boolean),
+        metaGrid: [
+          { label: "Event Category", value: catInfo.label },
+          { label: "Beginning Date", value: startLabel !== "Undated" ? startLabel : "" },
+          { label: "End Date", value: endLabel !== "Undated" ? endLabel : "" },
+          { label: "Location / Realm", value: ev.location },
+          { label: "Key Figures", value: ev.keyFigures }
+        ],
+        fields: [
+          { label: ev.isAge ? "Age Overview & Historical Significance" : "Summary & Historical Record", value: ev.summary },
+          { label: "Notes", value: ev.notes }
+        ]
+      });
+    });
 
   // Sort longest names first so multi-word phrases (e.g., "Queen Stira") match before partial words
   list.sort((a, b) => b.name.length - a.name.length);
@@ -944,6 +1031,7 @@ function findCodexBacklinks(entryOrTerm, entities = []) {
 
   const chapterMeta = {
     "plot-adventures": { label: "Premise & Story Arcs", sectionId: "central-tension" },
+    "timeline-events": { label: "Premise & Story Arcs › Interactive Timeline", sectionId: "timeline" },
     "character-sheets": { label: "Heroes & Party Roster", sectionId: "party-roster" },
     "npc": { label: "Cast of Characters", sectionId: "key-npcs" },
     "faction": { label: "Factions & Rivalries", sectionId: "faction-profiles" },
@@ -989,7 +1077,12 @@ function findCodexBacklinks(entryOrTerm, entities = []) {
 
     if (snippets.length > 0) {
       backlinks.push({
-        chapterId: type === "interactive-atlas" ? "campaign-setting" : type,
+        chapterId:
+          type === "interactive-atlas"
+            ? "campaign-setting"
+            : type === "timeline-events"
+            ? "plot-adventures"
+            : type,
         sectionId: meta.sectionId,
         chapterLabel: meta.label,
         snippet: snippets[0]
@@ -1630,10 +1723,21 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
     const currentInputImage = modal.querySelector("#codex-define-image")?.value ?? "";
     const currentInputTags = modal.querySelector("#codex-define-tags")?.value ?? "";
     const currentInputNote = modal.querySelector("#codex-define-note")?.value ?? "";
+    const currentEventCategory = modal.querySelector("#codexdef-event-category")?.value ?? "event";
+    const currentStartDate = {
+      month: modal.querySelector("#codexdef-start-month")?.value ?? "",
+      day: modal.querySelector("#codexdef-start-day")?.value ?? "",
+      year: modal.querySelector("#codexdef-start-year")?.value ?? ""
+    };
+    const currentEndDate = {
+      month: modal.querySelector("#codexdef-end-month")?.value ?? "",
+      day: modal.querySelector("#codexdef-end-day")?.value ?? "",
+      year: modal.querySelector("#codexdef-end-year")?.value ?? ""
+    };
     const duplicateMatch = findEntryByPhrase(registry, currentInputName);
 
     modal.innerHTML = `
-      <div class="rpg-panel-ornate rounded-2xl max-w-xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
+      <div class="rpg-panel-ornate rounded-2xl max-w-2xl w-full p-4 sm:p-6 max-h-[88vh] flex flex-col">
         <!-- Pinned Header -->
         <div class="shrink-0">
           <div class="flex items-center justify-between gap-3 mb-2">
@@ -1734,6 +1838,30 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
             </div>
           </div>
 
+          ${
+            selectedCatId === "event"
+              ? `
+                <div class="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
+                      <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-300"></i>
+                      <span>Timeline Dates &amp; Event Category</span>
+                    </span>
+                    <span class="text-[10px] text-slate-400">Auto-plots by Year → Month # → Day</span>
+                  </div>
+                  ${renderEventDateFormHtml({
+                    prefix: "codexdef",
+                    eventCategory: currentEventCategory,
+                    startDate: currentStartDate,
+                    endDate: currentEndDate,
+                    compact: true,
+                    showCategory: true
+                  })}
+                </div>
+              `
+              : ""
+          }
+
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
               Quick Summary / Lore Note (Optional)
@@ -1763,6 +1891,7 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
     modal.classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
     applyThemeToImages(modal);
+    wireCopyStartDateButtons(modal);
 
     const closeModal = () => modal.classList.add("hidden");
     modal.querySelector("#close-codex-modal-btn")?.addEventListener("click", closeModal);
@@ -1786,6 +1915,22 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
       const imageRaw = modal.querySelector("#codex-define-image")?.value.trim() || "";
       const tagsRaw = modal.querySelector("#codex-define-tags")?.value.trim() || "";
       const noteText = modal.querySelector("#codex-define-note")?.value.trim() || "";
+      const extraMeta =
+        selectedCatId === "event"
+          ? {
+              eventCategory: modal.querySelector("#codexdef-event-category")?.value || "event",
+              startDate: {
+                month: modal.querySelector("#codexdef-start-month")?.value.trim() || "",
+                day: modal.querySelector("#codexdef-start-day")?.value.trim() || "",
+                year: modal.querySelector("#codexdef-start-year")?.value.trim() || ""
+              },
+              endDate: {
+                month: modal.querySelector("#codexdef-end-month")?.value.trim() || "",
+                day: modal.querySelector("#codexdef-end-day")?.value.trim() || "",
+                year: modal.querySelector("#codexdef-end-year")?.value.trim() || ""
+              }
+            }
+          : {};
       if (!termName) return;
 
       if (saveBtn) {
@@ -1794,7 +1939,7 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
       }
 
       try {
-        await createCodexEntryInChapter(appState, selectedCatId, termName, noteText, aliasesRaw);
+        await createCodexEntryInChapter(appState, selectedCatId, termName, noteText, aliasesRaw, extraMeta);
         const createdLookup = buildCodexRegistry(appState.entities).find(
           (r) => r.normName === termName.toLowerCase()
         );
@@ -1826,7 +1971,14 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
 /**
  * Persists a newly defined Codex term directly into the appropriate Firestore chapter document.
  */
-export async function createCodexEntryInChapter(state, categoryId, name, note = "", aliasesInput = "") {
+export async function createCodexEntryInChapter(
+  state,
+  categoryId,
+  name,
+  note = "",
+  aliasesInput = "",
+  extraMeta = {}
+) {
   const entities = state.entities || [];
   const dhMode = isDaggerheart(state);
   if (aliasesInput && parseAliasList(aliasesInput).length > 0) {
@@ -2128,20 +2280,23 @@ export async function createCodexEntryInChapter(state, categoryId, name, note = 
 
     case "event":
     default:
-      await upsertChapter("plot-adventures", "Plot and Adventures", (d) => {
-        if (!Array.isArray(d.adventures)) d.adventures = [];
-        d.adventures.push({
-          title: name,
-          startLocation: "",
-          playerLevel: "",
-          experiencePts: "",
-          keyNpcs: "",
-          plotHook: note,
-          battlesEnemiesXp: "",
-          loot: "",
-          description: "",
-          battleMapUrl: ""
-        });
+      await upsertChapter("timeline-events", "Campaign Timeline", (d) => {
+        if (!Array.isArray(d.events)) d.events = [];
+        const sDate = normalizeDatePart(extraMeta?.startDate);
+        let eDate = normalizeDatePart(extraMeta?.endDate);
+        if (sDate.year && !eDate.year && !eDate.month && !eDate.day) {
+          eDate = { ...sDate };
+        }
+        d.events.push(
+          createBlankTimelineEvent({
+            title: name,
+            eventCategory: extraMeta?.eventCategory || "event",
+            startDate: sDate,
+            endDate: eDate,
+            summary: note,
+            notes: ""
+          })
+        );
       });
       break;
   }
@@ -2238,6 +2393,27 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
   });
   const primaryWebAppearance = webAppearances[0] || null;
 
+  // Check Interactive Timeline links & Age containment
+  const { entries: allTimelineEntries } = getAllTimelineEntries(appState.entities);
+  const matchedTimelineEntry =
+    allTimelineEntries.find((t) => t.codexId === resolvedEntry.id) || null;
+  const eventsInThisAge = matchedTimelineEntry?.isAge
+    ? getEventsInAge(matchedTimelineEntry, allTimelineEntries)
+    : [];
+  const containingAges =
+    matchedTimelineEntry && !matchedTimelineEntry.isAge
+      ? getAgesForEvent(matchedTimelineEntry, allTimelineEntries)
+      : [];
+
+  const isQuestEntry = String(resolvedEntry.id || "").startsWith("event-");
+  const footerJumpChap = isQuestEntry ? "plot-adventures" : catMeta.chapterId;
+  const footerJumpSec = isQuestEntry ? "adventures" : catMeta.sectionId;
+  const footerJumpLabel = isQuestEntry
+    ? "Edit in Quests"
+    : matchedTimelineEntry
+    ? "Open in Timeline"
+    : `Edit in ${catMeta.chapterLabel.split("›")[0].trim()}`;
+
   let isEditingAliases = false;
   let isEditingTags = false;
   let isEditingImage = false;
@@ -2253,7 +2429,14 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
     enemy: { title: "Threat Profile", icon: "skull" },
     deity: { title: "Divine Details", icon: "sun" },
     item: { title: "Relic & Gear Details", icon: "package" },
-    event: { title: "Quest Details", icon: "compass" }
+    event: {
+      title: matchedTimelineEntry?.isAge
+        ? "Age / Era Details"
+        : isQuestEntry
+        ? "Quest Details"
+        : "Event Timeline Details",
+      icon: matchedTimelineEntry?.isAge ? "hourglass" : "calendar-clock"
+    }
   };
 
   const renderDossier = (activeToast = bannerToast) => {
@@ -2369,10 +2552,19 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                 </div>`
           }
 
-          <!-- Quick Jump Buttons (Atlas Sub-Map / Atlas Pin / Relationship Web) -->
+          <!-- Quick Jump Buttons (Atlas Sub-Map / Atlas Pin / Relationship Web / Timeline) -->
           ${
-            linkedSubMap || hasAtlasAnchor || primaryWebAppearance
+            linkedSubMap || hasAtlasAnchor || primaryWebAppearance || matchedTimelineEntry?.chronology?.isDated
               ? `<div class="flex flex-wrap items-center gap-2">
+                  ${
+                    matchedTimelineEntry?.chronology?.isDated
+                      ? `<button type="button" id="codex-view-on-timeline-btn"
+                          class="flex-1 min-w-[180px] py-2.5 px-3.5 rounded-xl bg-amber-600/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-100 text-xs font-bold flex items-center justify-center gap-2 transition">
+                          <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-300 shrink-0"></i>
+                          <span>View on Timeline</span>
+                        </button>`
+                      : ""
+                  }
                   ${
                     linkedSubMap
                       ? `<button type="button" id="codex-enter-submap-btn"
@@ -2536,6 +2728,100 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
               : ""
           }
 
+          <!-- Events Within This Age (for AGE category entries) -->
+          ${
+            matchedTimelineEntry?.isAge
+              ? `<div class="bg-purple-950/35 border border-purple-500/45 rounded-xl p-4 space-y-3">
+                  <div class="flex items-center justify-between gap-2 flex-wrap border-b border-purple-500/30 pb-2">
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="hourglass" class="w-4 h-4 text-purple-300"></i>
+                      <span class="text-xs font-bold uppercase tracking-wider text-purple-200">
+                        Events in This Age (${eventsInThisAge.length})
+                      </span>
+                    </div>
+                    <button type="button" id="codex-add-event-in-age-btn"
+                      class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-purple-700/60 hover:bg-purple-600/80 border border-purple-400/40 text-purple-100 transition">
+                      + Add Event in Age
+                    </button>
+                  </div>
+                  ${
+                    eventsInThisAge.length === 0
+                      ? `<p class="text-xs text-slate-300 leading-relaxed">
+                          No recorded events fall between <strong>${escapeHtml(matchedTimelineEntry.chronology.dateRangeLabel)}</strong> yet. Add Event Codex entries with dates inside this span and they will automatically appear here in chronological order.
+                        </p>`
+                      : `<div class="space-y-2">
+                          ${eventsInThisAge
+                            .map((ev) => {
+                              const evCodex = fullRegistry.find((r) => r.id === ev.codexId) || fullRegistry.find((r) => r.normName === ev.title.toLowerCase());
+                              const accent = ev.color || ev.catMeta.accentHex;
+                              return `
+                                <div class="p-2.5 rounded-lg bg-slate-900/85 border border-slate-800 hover:border-amber-400/50 transition flex items-start justify-between gap-3"
+                                  style="border-left: 3px solid ${escapeHtml(accent)};">
+                                  <div class="min-w-0 flex-1 space-y-0.5">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                      ${
+                                        evCodex
+                                          ? `<button type="button" data-codex-id="${escapeHtml(evCodex.id)}" data-codex-name="${escapeHtml(evCodex.name)}"
+                                              class="codex-inline-link text-xs sm:text-sm font-bold text-white hover:text-amber-200 underline text-left">
+                                              ${escapeHtml(ev.title)}
+                                            </button>`
+                                          : `<span class="text-xs sm:text-sm font-bold text-white">${escapeHtml(ev.title)}</span>`
+                                      }
+                                      <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${ev.catMeta.badgeClass}">
+                                        ${escapeHtml(ev.catMeta.shortLabel)}
+                                      </span>
+                                    </div>
+                                    <div class="text-[11px] font-semibold text-amber-300/90">
+                                      ${escapeHtml(ev.chronology.dateRangeLabel)}
+                                    </div>
+                                    ${
+                                      ev.summary
+                                        ? `<p class="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">${escapeHtml(ev.summary)}</p>`
+                                        : ""
+                                    }
+                                  </div>
+                                  ${
+                                    evCodex
+                                      ? `<button type="button" data-codex-id="${escapeHtml(evCodex.id)}" data-codex-name="${escapeHtml(evCodex.name)}"
+                                          class="codex-inline-link text-[11px] text-amber-300 hover:underline font-semibold shrink-0">
+                                          Open ↗
+                                        </button>`
+                                      : ""
+                                  }
+                                </div>
+                              `;
+                            })
+                            .join("")}
+                        </div>`
+                  }
+                </div>`
+              : ""
+          }
+
+          <!-- Containing Ages (for regular Events falling within one or more Ages) -->
+          ${
+            !matchedTimelineEntry?.isAge && containingAges.length > 0
+              ? `<div class="bg-purple-950/30 border border-purple-500/35 rounded-xl px-3.5 py-2.5 flex items-center gap-2 flex-wrap">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1 shrink-0">
+                    <i data-lucide="hourglass" class="w-3.5 h-3.5"></i>
+                    <span>Part of Age:</span>
+                  </span>
+                  ${containingAges
+                    .map((age) => {
+                      const ageCodex = fullRegistry.find((r) => r.id === age.codexId);
+                      if (ageCodex) {
+                        return `<button type="button" data-codex-id="${escapeHtml(ageCodex.id)}" data-codex-name="${escapeHtml(ageCodex.name)}"
+                          class="codex-inline-link px-2.5 py-0.5 rounded-full bg-purple-900/60 hover:bg-purple-800/80 border border-purple-400/50 text-purple-100 text-[11px] font-semibold transition">
+                          ${escapeHtml(age.title)} (${escapeHtml(age.chronology.dateRangeLabel)})
+                        </button>`;
+                      }
+                      return `<span class="px-2.5 py-0.5 rounded-full bg-purple-900/60 border border-purple-400/50 text-purple-100 text-[11px] font-semibold">${escapeHtml(age.title)}</span>`;
+                    })
+                    .join("")}
+                </div>`
+              : ""
+          }
+
           <!-- Cross-App Backlinks ("Mentioned In") -->
           ${
             webAppearances.length > 0
@@ -2641,11 +2927,22 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
             <button type="button" id="close-codex-dossier-footer-btn" class="rpg-btn-secondary px-4 py-2 text-xs font-medium rounded-lg">
               Close
             </button>
-            <button type="button" data-jump-chap="${catMeta.chapterId}" data-jump-sec="${catMeta.sectionId}"
-              class="codex-jump-btn rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-              <span>Edit in ${escapeHtml(catMeta.chapterLabel.split("›")[0].trim())} ↗</span>
-            </button>
+            <div class="flex items-center gap-2 flex-wrap">
+              ${
+                matchedTimelineEntry
+                  ? `<button type="button" id="codex-edit-timeline-event-btn"
+                      class="rpg-btn-secondary px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                      <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-amber-300"></i>
+                      <span>Edit Dates &amp; Details</span>
+                    </button>`
+                  : ""
+              }
+              <button type="button" data-jump-chap="${footerJumpChap}" data-jump-sec="${footerJumpSec}"
+                class="codex-jump-btn rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                <span>${escapeHtml(footerJumpLabel)} ↗</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -2696,6 +2993,57 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
         });
       } else if (codexNavCallback) {
         codexNavCallback("campaign-setting", "interactive-atlas");
+      }
+    });
+
+    modal.querySelector("#codex-view-on-timeline-btn")?.addEventListener("click", () => {
+      closeModal();
+      if (codexTimelineHandlers.onViewOnTimeline) {
+        codexTimelineHandlers.onViewOnTimeline({
+          eventId: matchedTimelineEntry?.id || null,
+          codexId: resolvedEntry.id
+        });
+      } else if (codexNavCallback) {
+        codexNavCallback("plot-adventures", "timeline");
+      }
+    });
+
+    modal.querySelector("#codex-edit-timeline-event-btn")?.addEventListener("click", () => {
+      if (!matchedTimelineEntry) return;
+      if (codexTimelineHandlers.onEditTimelineEvent) {
+        codexTimelineHandlers.onEditTimelineEvent(matchedTimelineEntry, {
+          onSaved: () => {
+            openCodexDossierModal(resolvedEntry, `Updated "${resolvedEntry.name}" on your timeline!`, {
+              popHistory: true
+            });
+          }
+        });
+      } else if (codexNavCallback) {
+        closeModal();
+        codexNavCallback("plot-adventures", "timeline");
+      }
+    });
+
+    modal.querySelector("#codex-add-event-in-age-btn")?.addEventListener("click", () => {
+      if (!matchedTimelineEntry) return;
+      if (codexTimelineHandlers.onEditTimelineEvent) {
+        codexTimelineHandlers.onEditTimelineEvent(
+          createBlankTimelineEvent({
+            eventCategory: "event",
+            startDate: normalizeDatePart(matchedTimelineEntry.startDate),
+            endDate: normalizeDatePart(matchedTimelineEntry.startDate)
+          }),
+          {
+            isNewPrefill: true,
+            onSaved: () => {
+              openCodexDossierModal(resolvedEntry, `Added a new event inside "${resolvedEntry.name}"!`, {
+                popHistory: true
+              });
+            }
+          }
+        );
+      } else {
+        openDefineCodexModal("", "event");
       }
     });
 

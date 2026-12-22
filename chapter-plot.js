@@ -12,6 +12,7 @@ import {
   wireChapterDraftLifecycle
 } from "./state.js";
 import { isDaggerheart, DAGGERHEART_CAMPAIGN_FRAMES } from "./system-rulesets.js";
+import { renderEventDateFormHtml, wireCopyStartDateButtons } from "./timeline-utils.js";
 
 export const PLOT_TABS = [
   { id: "central-tension", label: "The Core Conflict", icon: "flame" },
@@ -93,6 +94,9 @@ function createBlankAdventure() {
     loot: "",
     description: "",
     battleMapUrl: "",
+    eventCategory: "milestone",
+    startDate: { month: "", day: "", year: "" },
+    endDate: { month: "", day: "", year: "" },
     notes: ""
   };
 }
@@ -772,6 +776,28 @@ function renderAdventuresTab(data) {
                     </div>
                   </div>
 
+                  <details class="p-3 rounded-xl bg-slate-900/55 border border-slate-800/90" ${
+                    activeAdv.startDate?.year || activeAdv.endDate?.year ? "open" : ""
+                  }>
+                    <summary class="cursor-pointer text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center justify-between gap-2 select-none">
+                      <span class="inline-flex items-center gap-1.5">
+                        <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+                        <span>Timeline Dates (Optional — Auto-plots on Interactive Timeline)</span>
+                      </span>
+                      <span class="text-[10px] text-slate-400 font-normal">Click to expand</span>
+                    </summary>
+                    <div class="mt-3">
+                      ${renderEventDateFormHtml({
+                        prefix: "questtl",
+                        eventCategory: activeAdv.eventCategory || "milestone",
+                        startDate: activeAdv.startDate || {},
+                        endDate: activeAdv.endDate || {},
+                        compact: true,
+                        showCategory: true
+                      })}
+                    </div>
+                  </details>
+
                   <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                     <div class="space-y-4">
                       <div>
@@ -1071,6 +1097,9 @@ function wirePlotControls(paneContainer, state, existingDoc, data, campId, draft
       }
     }
   });
+
+  // Wire "Same as Start" button for Quest Timeline Dates
+  wireCopyStartDateButtons(paneContainer);
 }
 
 function collectPlotForm(container, data) {
@@ -1098,11 +1127,31 @@ function collectPlotForm(container, data) {
     const fieldEls = container.querySelectorAll("[data-adv-field]");
     if (fieldEls.length === 0) return;
 
+    const readTimelineMeta = () => ({
+      eventCategory: container.querySelector("#questtl-event-category")?.value || "milestone",
+      startDate: {
+        month: container.querySelector("#questtl-start-month")?.value.trim() || "",
+        day: container.querySelector("#questtl-start-day")?.value.trim() || "",
+        year: container.querySelector("#questtl-start-year")?.value.trim() || ""
+      },
+      endDate: {
+        month: container.querySelector("#questtl-end-month")?.value.trim() || "",
+        day: container.querySelector("#questtl-end-day")?.value.trim() || "",
+        year: container.querySelector("#questtl-end-year")?.value.trim() || ""
+      }
+    });
+
     if (data.adventures[selectedAdventureIndex]) {
       fieldEls.forEach((el) => {
         const aField = el.getAttribute("data-adv-field");
         data.adventures[selectedAdventureIndex][aField] = el.value;
       });
+      if (container.querySelector("#questtl-start-year")) {
+        const tlMeta = readTimelineMeta();
+        data.adventures[selectedAdventureIndex].eventCategory = tlMeta.eventCategory;
+        data.adventures[selectedAdventureIndex].startDate = tlMeta.startDate;
+        data.adventures[selectedAdventureIndex].endDate = tlMeta.endDate;
+      }
     } else {
       const draftEntry = createBlankAdventure();
       let hasAnyContent = false;
@@ -1113,6 +1162,13 @@ function collectPlotForm(container, data) {
           hasAnyContent = true;
         }
       });
+      if (container.querySelector("#questtl-start-year")) {
+        const tlMeta = readTimelineMeta();
+        draftEntry.eventCategory = tlMeta.eventCategory;
+        draftEntry.startDate = tlMeta.startDate;
+        draftEntry.endDate = tlMeta.endDate;
+        if (tlMeta.startDate.year || tlMeta.endDate.year) hasAnyContent = true;
+      }
       if (hasAnyContent) {
         data.adventures.push(draftEntry);
         selectedAdventureIndex = data.adventures.length - 1;

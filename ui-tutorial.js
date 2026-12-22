@@ -79,6 +79,7 @@ function getCalloutDefinitionsForView(state) {
   const isReaderOpen = Boolean(document.getElementById("campaign-tome-printable"));
   const isAtlasOpen = Boolean(document.getElementById("atlas-root-wrapper"));
   const isWebOpen = Boolean(document.getElementById("web-root-wrapper"));
+  const isTimelineOpen = Boolean(document.getElementById("rf-timeline-shell"));
 
   if (state.currentView === "workspace" && state.activeCampaign && isReaderOpen) {
     return [
@@ -115,7 +116,7 @@ function getCalloutDefinitionsForView(state) {
         key: "ws-gm-tools",
         selector: "#gm-tools-toggle-btn",
         title: "GM Tools & ★ Notifications",
-        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), Campaign Codex, and Read Tome / PDF Export. The ★ badge tracks open items."
+        text: "Opens your Session 1 Readiness milestones, DM-flagged Incomplete areas, Bookmarks & To-Do list, Guide Me (Prompts), Campaign Codex, Relationship Web, Interactive Timeline, and Read Tome / PDF Export."
       },
       {
         key: "ws-sidebar-toggle-desktop",
@@ -237,6 +238,21 @@ function getCalloutDefinitionsForView(state) {
           selector: "#web-fullscreen-btn",
           title: "Full-Screen Web View",
           text: "Expand the Relationship Web across your whole screen when navigating sprawling faction intrigue. Press Esc or click again to exit."
+        }
+      );
+    } else if (isTimelineOpen) {
+      workspaceCallouts.push(
+        {
+          key: "tl-add",
+          selector: "#tl-add-event-btn",
+          title: "Add Event or Age Codex Entries",
+          text: "Create Events or Ages using any custom calendar (e.g., Month '1 Alturiak', Day, Year) with Beginning and End dates. Entries auto-plot by Year → Month # → Day and link in your Codex."
+        },
+        {
+          key: "tl-viewport",
+          selector: "#rf-timeline-shell",
+          title: "Pan & Zoom Horizontal Timeline",
+          text: "Drag left or right to pan across history, scroll or use + / − to zoom down to individual months and days, click any Age bar to open its Codex dossier with all events inside it, or scrub along the minimap."
         }
       );
     } else {

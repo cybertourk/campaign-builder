@@ -2735,6 +2735,7 @@ flex-shrink: 0;
 #realmforge-user-settings-modal > div,
 #realmforge-prompt-modal > div,
 #realmforge-codex-modal > div,
+#realmforge-timeline-modal > div,
 #realmforge-bookmark-modal > div {
 max-height: 90dvh !important;
 }
@@ -2753,5 +2754,47 @@ max-width: 100%;
 -webkit-overflow-scrolling: touch;
 }
 }
+
+/* ============================================================================
+   INTERACTIVE TIMELINE THEME POLISH (PARCHMENT & SIMPLE UI)
+   ============================================================================ */
+html[data-theme="parchment"] .rf-timeline-shell {
+background: #f5e6c8 !important;
+border-color: rgba(133, 88, 46, 0.45) !important;
+}
+
+html[data-theme="parchment"] .rf-timeline-viewport {
+background: #fbf3e2 !important;
+}
+
+html[data-theme="parchment"] .rf-tl-event-card,
+html[data-theme="parchment"] .rf-timeline-ledger-card {
+background: #fff9ec !important;
+border-color: rgba(133, 88, 46, 0.35) !important;
+color: #3a2618 !important;
+}
+
+html[data-theme="parchment"] .rf-tl-event-card .text-white,
+html[data-theme="parchment"] .rf-timeline-ledger-card .text-white {
+color: #2c1a0e !important;
+}
+
+html[data-theme="parchment"] .rf-tl-event-card .text-slate-300,
+html[data-theme="parchment"] .rf-timeline-ledger-card .text-slate-300 {
+color: #5b402a !important;
+}
+
+html[data-theme="parchment"] .rf-tl-age-bar {
+color: #2c1a0e !important;
+}
+
+html[data-theme="parchment"] .rf-tl-age-bar .text-white {
+color: #2c1a0e !important;
+}
+
+html[data-theme="parchment"] .rf-tl-age-bar .text-purple-200\/85 {
+color: #4c1d95 !important;
+}
+
 
 

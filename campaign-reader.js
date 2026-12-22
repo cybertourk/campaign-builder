@@ -20,6 +20,7 @@ import {
   normalizeSettingHierarchy,
   formatLocationPathString
 } from "./chapter-setting.js";
+import { getAllTimelineEntries, getEventsInAge } from "./timeline-utils.js";
 
 let includeMediaInReader = null;
 
@@ -49,6 +50,7 @@ export function renderCampaignReaderView(container, state, onExitReader) {
   const atlas = getData("interactive-atlas");
   const websDoc = getData("relationship-webs");
   const plot = getData("plot-adventures");
+  const { entries: timelineEntries } = getAllTimelineEntries(entities);
   const chars = getData("character-sheets");
   const npc = getData("npc");
   const factions = getData("faction");
@@ -78,6 +80,15 @@ export function renderCampaignReaderView(container, state, onExitReader) {
       phase: "Phase I • The Spark & Story",
       title: "Premise, Core Conflict & Quests",
       html: renderPlotSection(plot)
+    });
+  }
+
+  if (timelineEntries.length > 0) {
+    sections.push({
+      id: "reader-timeline",
+      phase: "Phase I • The Spark & Story",
+      title: "Campaign Timeline (Ages & Events)",
+      html: renderTimelineSection(timelineEntries)
     });
   }
 
@@ -800,6 +811,31 @@ async function exportCampaignToDirectPdf(state, triggerBtn) {
         pdf.writeField("Rewards & Loot", adv.loot);
         pdf.writeField("Walkthrough & Scene Notes", adv.description);
         await pdf.tryEmbedImage(adv.battleMapUrl);
+      }
+    }
+
+    const { entries: pdfTimelineEntries } = getAllTimelineEntries(entities);
+    if (pdfTimelineEntries.length > 0) {
+      chapterNum += 1;
+      pdf.writeSectionHeader(chapterNum, "Phase I • The Spark & Story", "Campaign Timeline (Ages & Events)");
+      for (const ev of pdfTimelineEntries) {
+        pdf.writeEntryBanner(
+          `${ev.isAge ? "[AGE] " : ""}${ev.title}`,
+          [ev.catMeta.shortLabel, ev.chronology.dateRangeLabel, ev.location].filter(Boolean).join(" • ")
+        );
+        pdf.writeField("Key Figures", ev.keyFigures);
+        pdf.writeField(ev.isAge ? "Age Overview" : "Summary", ev.summary);
+        pdf.writeField("Notes", ev.notes);
+        if (ev.isAge) {
+          const kids = getEventsInAge(ev, pdfTimelineEntries);
+          if (kids.length > 0) {
+            pdf.writeBulletList(
+              "Events in This Age",
+              kids.map((k) => `${k.title} (${k.chronology.dateRangeLabel})`)
+            );
+          }
+        }
+        await pdf.tryEmbedImage(ev.imageUrl);
       }
     }
 
@@ -2003,6 +2039,83 @@ function renderPlotSection(plot) {
     `
       )
       .join("")}
+  `;
+}
+
+function renderTimelineSection(timelineEntries = []) {
+  const ages = timelineEntries.filter((e) => e.isAge);
+  const events = timelineEntries.filter((e) => !e.isAge);
+  return `
+    ${
+      ages.length > 0
+        ? `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Ages &amp; Eras</h3>
+            <div class="space-y-3">
+              ${ages
+                .map((age) => {
+                  const childEvents = getEventsInAge(age, timelineEntries);
+                  return `
+                    <div class="p-3.5 rounded-lg bg-slate-900/75 border border-purple-500/35 space-y-2">
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <h4 class="text-sm font-bold text-white">${escapeHtml(age.title)}</h4>
+                        <span class="text-xs font-semibold text-purple-300">${escapeHtml(age.chronology.dateRangeLabel)}</span>
+                      </div>
+                      ${renderImageBlock(age.imageUrl, age.title)}
+                      ${renderFieldBlock("Overview", age.summary, true)}
+                      ${renderFieldBlock("Notes", age.notes, true)}
+                      ${
+                        childEvents.length > 0
+                          ? `<div class="text-xs text-slate-300 pt-1 border-t border-slate-800/80">
+                              <strong class="text-purple-300">Events in This Age (${childEvents.length}):</strong>
+                              <ul class="list-disc pl-5 mt-1 space-y-0.5">
+                                ${childEvents
+                                  .map(
+                                    (ce) =>
+                                      `<li><strong>${escapeHtml(ce.title)}</strong> <span class="text-amber-300">(${escapeHtml(ce.chronology.dateRangeLabel)})</span></li>`
+                                  )
+                                  .join("")}
+                              </ul>
+                            </div>`
+                          : ""
+                      }
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `
+        : ""
+    }
+
+    ${
+      events.length > 0
+        ? `
+          <div class="reader-card bg-slate-950/60 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-base font-bold text-white border-b border-slate-800 pb-2">Chronological Events</h3>
+            <div class="space-y-2.5">
+              ${events
+                .map(
+                  (ev) => `
+                  <div class="p-3 rounded-lg bg-slate-900/75 border border-slate-800 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <div class="font-bold text-sm text-white">${escapeHtml(ev.title)} <span class="text-[11px] font-normal text-slate-400">(${escapeHtml(ev.catMeta.shortLabel)})</span></div>
+                      <span class="text-xs font-semibold text-amber-300">${escapeHtml(ev.chronology.dateRangeLabel)}</span>
+                    </div>
+                    ${renderImageBlock(ev.imageUrl, ev.title)}
+                    ${renderFieldBlock("Location & Figures", [ev.location, ev.keyFigures].filter(Boolean).join(" • "), true)}
+                    ${renderFieldBlock("Summary", ev.summary, true)}
+                    ${renderFieldBlock("Notes", ev.notes, true)}
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+        : ""
+    }
   `;
 }
 

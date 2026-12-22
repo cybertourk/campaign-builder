@@ -398,17 +398,17 @@ function renderNpcSheetEditor(npcList, selectedIdx, kind, includeBackstory, dhMo
     : `
       <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5 bg-slate-900/70 border border-slate-800 rounded-xl p-3.5">
         ${[
-          ["strength", "Strength"],
-          ["dexterity", "Dexterity"],
-          ["constitution", "Constitution"],
-          ["intelligence", "Intelligence"],
-          ["wisdom", "Wisdom"],
-          ["charisma", "Charisma"]
+          ["strength", "STR", "Strength"],
+          ["dexterity", "DEX", "Dexterity"],
+          ["constitution", "CON", "Constitution"],
+          ["intelligence", "INT", "Intelligence"],
+          ["wisdom", "WIS", "Wisdom"],
+          ["charisma", "CHA", "Charisma"]
         ]
           .map(
-            ([key, label]) => `
-          <div class="text-center">
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">${label}</label>
+            ([key, abbr, fullLabel]) => `
+          <div class="text-center min-w-0">
+            <label title="${fullLabel}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">${abbr}</label>
             <input type="text" data-npc-field="${key}" value="${escapeHtml(activeNpc?.[key] || "")}"
               placeholder="10 (+0)"
               class="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs sm:text-sm font-semibold text-center text-white" />
