@@ -78,7 +78,7 @@ export function initBookmarkSystem() {
     }
   });
 
-  window.addEventListener(
+  document.addEventListener(
     "scroll",
     () => {
       if (activeFocusedField && document.body.contains(activeFocusedField)) {
@@ -87,7 +87,7 @@ export function initBookmarkSystem() {
         hideFloatingBookmarkTrigger();
       }
     },
-    { passive: true }
+    { passive: true, capture: true }
   );
 
   window.addEventListener("resize", () => {
@@ -122,17 +122,18 @@ function getBookmarkableField(el) {
 
   if (
     el.closest("#realmforge-bookmark-modal") ||
-    el.closest("#realmforge-prompt-modal") ||
-    el.closest("#realmforge-codex-modal")
+    el.closest("#realmforge-prompt-modal")
   ) {
     return null;
   }
 
   const pane = document.getElementById("chapter-main-pane");
+  const codexEditForm = el.closest("#realmforge-codex-modal [data-codex-edit-form]");
   const tlModal = el.closest("#realmforge-timeline-modal");
   const inMainPane = Boolean(pane && pane.contains(el));
+  const inCodexEdit = Boolean(codexEditForm);
   const inTimelineModal = Boolean(tlModal && !tlModal.classList.contains("hidden"));
-  if (!inMainPane && !inTimelineModal) return null;
+  if (!inMainPane && !inCodexEdit && !inTimelineModal) return null;
 
   // Skip the DM section override input bar itself and timeline filter box
   if (el.id === "dm-section-override-note-input" || el.id === "tl-search-input") return null;
@@ -275,20 +276,43 @@ function captureFieldLocator(fieldEl) {
       : rawVal
     : "";
 
-  // Check if the focused field lives inside the Timeline Event / Age Editor Modal
+  // Check if the focused field lives inside the Unified Codex Entry Edit Form or Timeline Editor Modal
+  const codexForm = fieldEl.closest("#realmforge-codex-modal [data-codex-edit-form]");
   const tlModal = fieldEl.closest("#realmforge-timeline-modal");
-  const timelineEventId = tlModal?.getAttribute("data-tl-modal-event-id") || "";
+
+  const codexFormId = codexForm?.getAttribute("data-codex-entry-id") || "";
+  const codexFormName =
+    codexForm?.querySelector("#cx-edit-name")?.value?.trim() ||
+    codexForm?.getAttribute("data-codex-entry-name") ||
+    "";
+  const codexFormChap = codexForm?.getAttribute("data-codex-chapter-id") || "";
+  const codexFormChapLabel = codexForm?.getAttribute("data-codex-chapter-label") || "";
+  const codexFormSec = codexForm?.getAttribute("data-codex-section-id") || "";
+  const codexFormSecLabel = codexForm?.getAttribute("data-codex-section-label") || "";
+  const codexFormTimelineId = codexForm?.getAttribute("data-codex-timeline-id") || "";
+  const codexEditFieldId = codexForm && fieldEl.id ? fieldEl.id : "";
+
+  const timelineEventId = codexFormTimelineId || tlModal?.getAttribute("data-tl-modal-event-id") || "";
   const timelineEventTitle =
+    codexFormName ||
     tlModal?.querySelector("#tl-modal-title")?.value?.trim() ||
     tlModal?.getAttribute("data-tl-modal-event-title") ||
     "";
-  const openTimelineFieldId = tlModal && fieldEl.id ? fieldEl.id : "";
+  const openTimelineFieldId = !codexForm && tlModal && fieldEl.id ? fieldEl.id : "";
 
-  const resolvedChapterId = tlModal ? "plot-adventures" : chapterId;
-  const resolvedChapterLabel = tlModal ? "Premise & Story Arcs" : chapterLabel;
-  const resolvedSectionId = tlModal ? "timeline" : sectionId;
-  const resolvedSectionLabel = tlModal ? "Interactive Timeline" : sectionLabel;
-  const resolvedSubItemName = timelineEventTitle || subItemName;
+  const resolvedChapterId = codexForm ? codexFormChap || chapterId : tlModal ? "plot-adventures" : chapterId;
+  const resolvedChapterLabel = codexForm
+    ? codexFormChapLabel || chapterLabel
+    : tlModal
+    ? "Premise & Story Arcs"
+    : chapterLabel;
+  const resolvedSectionId = codexForm ? codexFormSec || sectionId : tlModal ? "timeline" : sectionId;
+  const resolvedSectionLabel = codexForm
+    ? codexFormSecLabel || sectionLabel
+    : tlModal
+    ? "Interactive Timeline"
+    : sectionLabel;
+  const resolvedSubItemName = codexFormName || timelineEventTitle || subItemName;
 
   const defaultTitle = resolvedSubItemName
     ? `${resolvedSubItemName} — ${fieldLabel}`
@@ -310,8 +334,9 @@ function captureFieldLocator(fieldEl) {
     cursorStart,
     cursorEnd,
     defaultTitle,
-    codexId: timelineEventId ? `timeline-${timelineEventId}` : "",
-    codexName: timelineEventTitle,
+    codexId: codexFormId || (timelineEventId ? `timeline-${timelineEventId}` : ""),
+    codexName: codexFormName || timelineEventTitle,
+    codexEditFieldId,
     timelineEventId,
     openTimelineFieldId
   };
@@ -571,11 +596,11 @@ function openBookmarkDialogWithLocator(locator, onSaved = null) {
     modal = document.createElement("div");
     modal.id = "realmforge-bookmark-modal";
     modal.className =
-      "fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
+      "fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
     document.body.appendChild(modal);
   } else {
     modal.className =
-      "fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
+      "fixed inset-0 z-[80] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
   }
 
   const locationBreadcrumb = [
@@ -611,7 +636,7 @@ function openBookmarkDialogWithLocator(locator, onSaved = null) {
         <div class="p-2.5 rounded-xl bg-slate-950/75 border border-slate-800 text-xs space-y-1">
           <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">Pinned Spot</div>
           <div class="font-semibold text-white">${escapeHtml(locationBreadcrumb)}</div>
-          <div class="text-[11px] text-slate-300">${locator.codexId || locator.timelineEventId ? "Entry" : "Field"}: <strong>${escapeHtml(locator.fieldLabel)}</strong></div>
+          <div class="text-[11px] text-slate-300">${locator.codexEditFieldId || locator.openTimelineFieldId ? "Field" : locator.codexId || locator.timelineEventId ? "Entry" : "Field"}: <strong>${escapeHtml(locator.fieldLabel)}</strong></div>
           ${
             locator.snippet
               ? `<div class="text-[11px] text-slate-400 italic truncate">"${escapeHtml(locator.snippet)}"</div>`
@@ -685,6 +710,7 @@ function openBookmarkDialogWithLocator(locator, onSaved = null) {
       cursorEnd: locator.cursorEnd,
       codexId: locator.codexId || "",
       codexName: locator.codexName || "",
+      codexEditFieldId: locator.codexEditFieldId || "",
       timelineEventId: locator.timelineEventId || "",
       openTimelineFieldId: locator.openTimelineFieldId || ""
     };

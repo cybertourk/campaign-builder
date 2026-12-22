@@ -34,6 +34,13 @@ import {
   wireCopyStartDateButtons
 } from "./timeline-utils.js";
 import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
+import {
+  resolveCodexSource,
+  renderCodexInlineEditFormHtml,
+  wireCodexInlineEditForm,
+  saveCodexInlineEditForm,
+  deleteCodexSourceRecord
+} from "./codex-editor.js";
 
 // ============================================================================
 // 1. CODEX CATEGORIES & CHAPTER ROUTING DEFINITIONS
@@ -221,7 +228,8 @@ let codexWebHandlers = {
 };
 let codexTimelineHandlers = {
   onViewOnTimeline: null,
-  onEditTimelineEvent: null
+  onEditTimelineEvent: null,
+  onCodexMutated: null
 };
 let lastCapturedSelection = "";
 let lastCapturedField = null;
@@ -264,16 +272,17 @@ export function setCodexWebHandlers({ onViewOnWeb = null } = {}) {
 }
 
 /**
- * Registers Interactive Timeline handlers from ui-campaign.js so Codex Dossiers
- * can jump straight to "View on Timeline" or edit an Event/Age's dates directly.
+ * Registers Interactive Timeline & live workspace refresh handlers from ui-campaign.js.
  */
 export function setCodexTimelineHandlers({
   onViewOnTimeline = null,
-  onEditTimelineEvent = null
+  onEditTimelineEvent = null,
+  onCodexMutated = null
 } = {}) {
   codexTimelineHandlers = {
     onViewOnTimeline: typeof onViewOnTimeline === "function" ? onViewOnTimeline : null,
-    onEditTimelineEvent: typeof onEditTimelineEvent === "function" ? onEditTimelineEvent : null
+    onEditTimelineEvent: typeof onEditTimelineEvent === "function" ? onEditTimelineEvent : null,
+    onCodexMutated: typeof onCodexMutated === "function" ? onCodexMutated : null
   };
 }
 
@@ -1101,7 +1110,9 @@ function findCodexBacklinks(entryOrTerm, entities = []) {
 function getUserWritingField(target) {
   if (!target || target.nodeType !== 1) return null;
   const chapterPane = document.getElementById("chapter-main-pane");
-  if (!chapterPane || !chapterPane.contains(target)) return null;
+  const inMainPane = Boolean(chapterPane && chapterPane.contains(target));
+  const inCodexEdit = Boolean(target.closest("#realmforge-codex-modal [data-codex-edit-form]"));
+  if (!inMainPane && !inCodexEdit) return null;
   if (target.closest("[data-no-codex]") || target.closest("#atlas-settings-panel")) return null;
   if (target.readOnly || target.disabled) return null;
 
@@ -1349,7 +1360,7 @@ function showFloatingSelectionPill(selectedText, clientX, clientY, field = null)
 
   const wrap = document.createElement("div");
   wrap.id = "realmforge-codex-selection-pill";
-  wrap.className = "fixed z-50 flex items-center gap-1 animate-fade-in";
+  wrap.className = "fixed z-[70] flex items-center gap-1 animate-fade-in";
 
   const safeX = Math.max(12, Math.min(window.innerWidth - 280, clientX - 40));
   const safeY = Math.max(64, Math.min(window.innerHeight - 54, clientY - 46));
@@ -1416,7 +1427,7 @@ function showCodexContextMenu(selectedText, clientX, clientY, field = null) {
   const menu = document.createElement("div");
   menu.id = "realmforge-codex-context-menu";
   menu.className =
-    "fixed z-50 rpg-panel-ornate rounded-xl p-2.5 w-64 shadow-2xl space-y-1.5 text-xs";
+    "fixed z-[70] rpg-panel-ornate rounded-xl p-2.5 w-64 shadow-2xl space-y-1.5 text-xs";
 
   const safeX = Math.max(10, Math.min(window.innerWidth - 270, clientX));
   const safeY = Math.max(60, Math.min(window.innerHeight - 360, clientY));
@@ -1705,17 +1716,24 @@ export function initCodexLinker() {
 // 4. DEFINE CODEX ENTRY MODAL (CREATES & ROUTES TO APPROPRIATE CHAPTER)
 // ============================================================================
 
-export function openDefineCodexModal(initialName = "", preselectedCategory = "key-npc") {
+export function openDefineCodexModal(
+  initialName = "",
+  preselectedCategory = "key-npc",
+  prefillOptions = {}
+) {
   let modal = document.getElementById("realmforge-codex-modal");
   if (!modal) {
     modal = document.createElement("div");
     modal.id = "realmforge-codex-modal";
-    modal.className = "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
     document.body.appendChild(modal);
   }
+  modal.className = "fixed inset-0 z-[55] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
 
   let selectedCatId = preselectedCategory || "key-npc";
   const registry = buildCodexRegistry(appState.entities);
+  const initEventCategory = prefillOptions?.eventCategory || "event";
+  const initStartDate = normalizeDatePart(prefillOptions?.startDate);
+  const initEndDate = normalizeDatePart(prefillOptions?.endDate);
 
   const renderDefineForm = () => {
     const catMeta = getCategoryMeta(selectedCatId);
@@ -1724,16 +1742,19 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
     const currentInputImage = modal.querySelector("#codex-define-image")?.value ?? "";
     const currentInputTags = modal.querySelector("#codex-define-tags")?.value ?? "";
     const currentInputNote = modal.querySelector("#codex-define-note")?.value ?? "";
-    const currentEventCategory = modal.querySelector("#codexdef-event-category")?.value ?? "event";
+    const currentEventCategory = modal.querySelector("#codexdef-event-category")?.value ?? initEventCategory;
+    const currentEventLocation = modal.querySelector("#codexdef-location")?.value ?? "";
+    const currentEventFigures = modal.querySelector("#codexdef-figures")?.value ?? "";
+    const currentEventNotes = modal.querySelector("#codexdef-notes")?.value ?? "";
     const currentStartDate = {
-      month: modal.querySelector("#codexdef-start-month")?.value ?? "",
-      day: modal.querySelector("#codexdef-start-day")?.value ?? "",
-      year: modal.querySelector("#codexdef-start-year")?.value ?? ""
+      month: modal.querySelector("#codexdef-start-month")?.value ?? initStartDate.month,
+      day: modal.querySelector("#codexdef-start-day")?.value ?? initStartDate.day,
+      year: modal.querySelector("#codexdef-start-year")?.value ?? initStartDate.year
     };
     const currentEndDate = {
-      month: modal.querySelector("#codexdef-end-month")?.value ?? "",
-      day: modal.querySelector("#codexdef-end-day")?.value ?? "",
-      year: modal.querySelector("#codexdef-end-year")?.value ?? ""
+      month: modal.querySelector("#codexdef-end-month")?.value ?? initEndDate.month,
+      day: modal.querySelector("#codexdef-end-day")?.value ?? initEndDate.day,
+      year: modal.querySelector("#codexdef-end-year")?.value ?? initEndDate.year
     };
     const duplicateMatch = findEntryByPhrase(registry, currentInputName);
 
@@ -1744,11 +1765,11 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
           <div class="flex items-center justify-between gap-3 mb-2">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="rpg-slot-small w-9 h-9 p-1 shrink-0">
-                <i data-lucide="sparkles" class="w-5 h-5 text-amber-300"></i>
+                <i data-lucide="${selectedCatId === "event" && currentEventCategory === "age" ? "hourglass" : catMeta.icon || "sparkles"}" class="w-5 h-5 text-amber-300"></i>
               </div>
               <div class="min-w-0">
                 <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                  Define Codex Entry
+                  ${selectedCatId === "event" && currentEventCategory === "age" ? "Define Age / Era Codex Entry" : "Define Codex Entry"}
                 </h2>
                 <p class="text-[11px] text-slate-400 truncate">
                   Adds straight to <strong class="text-amber-200">${escapeHtml(catMeta.chapterLabel)}</strong> &amp; links all mentions.
@@ -1772,7 +1793,7 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
                 Codex Term / Name *
               </label>
               <input type="text" id="codex-define-name" value="${escapeHtml(currentInputName)}"
-                placeholder="e.g., Queen Stira, The Sunken Vault"
+                placeholder="${selectedCatId === "event" && currentEventCategory === "age" ? "e.g., The First Age, Age of Dragons" : "e.g., Queen Stira, The Sunken Vault"}"
                 class="w-full px-3.5 py-2 rounded-lg text-sm font-bold focus:outline-none" />
             </div>
             <div>
@@ -1842,7 +1863,7 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
           ${
             selectedCatId === "event"
               ? `
-                <div class="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-2.5">
+                <div class="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/35 space-y-3">
                   <div class="flex items-center justify-between gap-2 flex-wrap">
                     <span class="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
                       <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-300"></i>
@@ -1858,6 +1879,20 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
                     compact: true,
                     showCategory: true
                   })}
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label class="block text-[10px] font-semibold text-slate-300 mb-0.5">Location / Realm (Optional)</label>
+                      <input type="text" id="codexdef-location" value="${escapeHtml(currentEventLocation)}"
+                        placeholder="e.g., Waterdeep, The Ashen Reach"
+                        class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none focus:border-amber-500" />
+                    </div>
+                    <div>
+                      <label class="block text-[10px] font-semibold text-slate-300 mb-0.5">Key Figures &amp; Factions (Optional)</label>
+                      <input type="text" id="codexdef-figures" value="${escapeHtml(currentEventFigures)}"
+                        placeholder="e.g., Queen Stira, Obsidian Syndicate"
+                        class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded text-xs text-white focus:outline-none focus:border-amber-500" />
+                    </div>
+                  </div>
                 </div>
               `
               : ""
@@ -1865,12 +1900,27 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
 
           <div>
             <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-              Quick Summary / Lore Note (Optional)
+              ${selectedCatId === "event" ? "Summary / Historical Record" : "Quick Summary / Lore Note (Optional)"}
             </label>
             <textarea id="codex-define-note" rows="3"
               placeholder="${escapeHtml(catMeta.notePlaceholder || "Add initial details...")}"
               class="w-full px-3.5 py-2 rounded-lg text-sm leading-relaxed focus:outline-none">${escapeHtml(currentInputNote)}</textarea>
           </div>
+
+          ${
+            selectedCatId === "event"
+              ? `
+                <div>
+                  <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                    Notes:
+                  </label>
+                  <textarea id="codexdef-notes" rows="2"
+                    placeholder="Secret GM lore, hidden causes, or session hooks..."
+                    class="w-full px-3.5 py-2 rounded-lg text-sm leading-relaxed focus:outline-none">${escapeHtml(currentEventNotes)}</textarea>
+                </div>
+              `
+              : ""
+          }
         </div>
 
         <!-- Pinned Footer -->
@@ -1929,7 +1979,10 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
                 month: modal.querySelector("#codexdef-end-month")?.value.trim() || "",
                 day: modal.querySelector("#codexdef-end-day")?.value.trim() || "",
                 year: modal.querySelector("#codexdef-end-year")?.value.trim() || ""
-              }
+              },
+              location: modal.querySelector("#codexdef-location")?.value.trim() || "",
+              keyFigures: modal.querySelector("#codexdef-figures")?.value.trim() || "",
+              notes: modal.querySelector("#codexdef-notes")?.value.trim() || ""
             }
           : {};
       if (!termName) return;
@@ -1950,10 +2003,15 @@ export function openDefineCodexModal(initialName = "", preselectedCategory = "ke
         if (tagsRaw) {
           await saveCodexEntryTags(appState, termName, tagsRaw);
         }
+        if (codexTimelineHandlers.onCodexMutated) {
+          codexTimelineHandlers.onCodexMutated();
+        }
         closeModal();
         const updatedRegistry = buildCodexRegistry(appState.entities);
         const createdEntry = updatedRegistry.find((r) => r.normName === termName.toLowerCase());
-        if (createdEntry) {
+        if (typeof prefillOptions?.onCreated === "function") {
+          prefillOptions.onCreated(createdEntry);
+        } else if (createdEntry) {
           openCodexDossierModal(createdEntry, `"${termName}" was added to ${catMeta.chapterLabel} and linked across your campaign!`);
         }
       } catch (err) {
@@ -2294,8 +2352,10 @@ export async function createCodexEntryInChapter(
             eventCategory: extraMeta?.eventCategory || "event",
             startDate: sDate,
             endDate: eDate,
+            location: extraMeta?.location || "",
+            keyFigures: extraMeta?.keyFigures || "",
             summary: note,
-            notes: ""
+            notes: extraMeta?.notes || ""
           })
         );
       });
@@ -2332,9 +2392,9 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
   if (!modal) {
     modal = document.createElement("div");
     modal.id = "realmforge-codex-modal";
-    modal.className = "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
     document.body.appendChild(modal);
   }
+  modal.className = "fixed inset-0 z-[55] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4";
 
   const catMeta = getCategoryMeta(resolvedEntry.categoryId);
   const populatedFields = (resolvedEntry.fields || []).filter(
@@ -2415,6 +2475,11 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
     ? "Open in Timeline"
     : `Edit in ${catMeta.chapterLabel.split("›")[0].trim()}`;
 
+  const sourceRecord = resolveCodexSource(appState.entities, resolvedEntry);
+  const canInlineEdit = Boolean(sourceRecord);
+  let isEditMode = Boolean(options?.initialMode === "edit" && canInlineEdit);
+  let pendingFocusFieldId = String(options?.focusFieldId || "");
+
   let isEditingAliases = false;
   let isEditingTags = false;
   let isEditingImage = false;
@@ -2450,6 +2515,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       title: "Entry Details",
       icon: catMeta.icon
     };
+    const chapParts = String(catMeta.chapterLabel || "").split("›").map((s) => s.trim());
 
     modal.innerHTML = `
       <div class="rpg-panel-ornate rounded-2xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] flex flex-col">
@@ -2458,12 +2524,12 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           <div class="flex items-start justify-between gap-3 mb-2">
             <div class="flex items-start gap-3 min-w-0">
               <div class="rpg-slot-medium w-10 h-10 p-1.5 shrink-0 mt-0.5">
-                <i data-lucide="${catMeta.icon}" class="w-5 h-5 text-amber-300"></i>
+                <i data-lucide="${detailsHeading.icon || catMeta.icon}" class="w-5 h-5 text-amber-300"></i>
               </div>
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   ${
-                    dossierHistoryStack.length > 0
+                    dossierHistoryStack.length > 0 && !isEditMode
                       ? `<button type="button" id="codex-dossier-back-btn"
                           class="rpg-btn-secondary text-[11px] px-2 py-0.5 rounded-md inline-flex items-center gap-1" title="Back to previous dossier">
                           <i data-lucide="arrow-left" class="w-3 h-3"></i>
@@ -2472,10 +2538,10 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                       : ""
                   }
                   <h2 class="font-rpg-display text-lg sm:text-2xl font-bold text-amber-100 truncate">
-                    ${escapeHtml(resolvedEntry.name)}
+                    ${isEditMode ? `Editing: ${escapeHtml(resolvedEntry.name)}` : escapeHtml(resolvedEntry.name)}
                   </h2>
                   <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${catMeta.badgeClass}">
-                    ${escapeHtml(catMeta.label)}
+                    ${escapeHtml(matchedTimelineEntry?.isAge ? "Age / Era" : catMeta.label)}
                   </span>
                 </div>
                 ${
@@ -2487,6 +2553,18 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
             </div>
 
             <div class="flex items-center gap-1.5 shrink-0">
+              ${
+                canInlineEdit
+                  ? `<button type="button" id="codex-dossier-toggle-edit-btn"
+                      title="${isEditMode ? "Switch back to View Mode" : "Edit this Codex entry inline"}"
+                      class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 ${
+                        isEditMode ? "border-amber-400/80 text-amber-200" : ""
+                      }">
+                      <i data-lucide="${isEditMode ? "eye" : "pencil"}" class="w-3.5 h-3.5 text-amber-300"></i>
+                      <span class="hidden sm:inline">${isEditMode ? "View" : "Edit"}</span>
+                    </button>`
+                  : ""
+              }
               <button type="button" id="codex-dossier-bookmark-btn"
                 title="Drop a Bookmark / To-Do reminder on this Codex entry"
                 class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 ${
@@ -2513,8 +2591,21 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           <div class="rpg-divider my-3"></div>
         </div>
 
-        <!-- Scrollable Dossier Content -->
+        <!-- Scrollable Dossier Content (View Mode OR Unified Inline Edit Mode) -->
         <div class="rpg-modal-body overflow-y-auto flex-1 min-h-0 pr-1 space-y-4">
+          ${
+            isEditMode
+              ? renderCodexInlineEditFormHtml(resolvedEntry, sourceRecord, {
+                  aliases: currentAliases,
+                  customTags: currentCustomTags,
+                  imageUrl: currentImage,
+                  chapterId: footerJumpChap,
+                  chapterLabel: chapParts[0] || "Campaign Tome",
+                  sectionId: footerJumpSec,
+                  sectionLabel: chapParts[1] || catMeta.label,
+                  timelineEventId: matchedTimelineEntry?.id || ""
+                })
+              : `
           ${
             activeToast
               ? `<div class="p-3 rounded-xl bg-emerald-950/75 border border-emerald-600/50 text-emerald-200 text-xs flex items-center gap-2">
@@ -2931,32 +3022,54 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                   </div>`
             }
           </div>
+          `
+          }
         </div>
 
         <!-- Pinned Footer -->
         <div class="shrink-0">
           <div class="rpg-divider my-3"></div>
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <button type="button" id="close-codex-dossier-footer-btn" class="rpg-btn-secondary px-4 py-2 text-xs font-medium rounded-lg">
-              Close
-            </button>
-            <div class="flex items-center gap-2 flex-wrap">
-              ${
-                matchedTimelineEntry
-                  ? `<button type="button" id="codex-edit-timeline-event-btn"
-                      class="rpg-btn-secondary px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-                      <i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-amber-300"></i>
-                      <span>Edit Dates &amp; Details</span>
-                    </button>`
-                  : ""
-              }
-              <button type="button" data-jump-chap="${footerJumpChap}" data-jump-sec="${footerJumpSec}"
-                class="codex-jump-btn rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                <span>${escapeHtml(footerJumpLabel)} ↗</span>
-              </button>
-            </div>
-          </div>
+          ${
+            isEditMode
+              ? `<div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <button type="button" id="codex-inline-delete-btn"
+                      class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/45 text-rose-200 transition">
+                      Delete Entry
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" id="codex-inline-cancel-btn" class="rpg-btn-secondary px-4 py-2 text-xs font-medium rounded-lg">
+                      Cancel
+                    </button>
+                    <button type="button" id="codex-inline-save-btn" class="rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                      <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                      <span>Save Changes</span>
+                    </button>
+                  </div>
+                </div>`
+              : `<div class="flex items-center justify-between gap-2 flex-wrap">
+                  <button type="button" id="close-codex-dossier-footer-btn" class="rpg-btn-secondary px-4 py-2 text-xs font-medium rounded-lg">
+                    Close
+                  </button>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    ${
+                      canInlineEdit
+                        ? `<button type="button" id="codex-dossier-footer-edit-btn"
+                            class="rpg-btn-secondary px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5 text-amber-300"></i>
+                            <span>Edit Entry</span>
+                          </button>`
+                        : ""
+                    }
+                    <button type="button" data-jump-chap="${footerJumpChap}" data-jump-sec="${footerJumpSec}"
+                      class="codex-jump-btn rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                      <span>${escapeHtml(footerJumpLabel)} ↗</span>
+                    </button>
+                  </div>
+                </div>`
+          }
         </div>
       </div>
     `;
@@ -2964,6 +3077,25 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
     modal.classList.remove("hidden");
     if (window.lucide) window.lucide.createIcons();
     applyThemeToImages(modal);
+    if (isEditMode) {
+      wireCodexInlineEditForm(modal);
+      if (pendingFocusFieldId) {
+        const targetId = pendingFocusFieldId;
+        pendingFocusFieldId = "";
+        setTimeout(() => {
+          const f = modal.querySelector(`#${CSS.escape(targetId)}`);
+          if (f) {
+            f.scrollIntoView({ behavior: "smooth", block: "center" });
+            f.focus({ preventScroll: true });
+            const box = f.parentElement || f;
+            box.classList.remove("rpg-bookmark-flash");
+            void box.offsetWidth;
+            box.classList.add("rpg-bookmark-flash");
+            setTimeout(() => box.classList.remove("rpg-bookmark-flash"), 2400);
+          }
+        }, 60);
+      }
+    }
 
     const closeModal = () => {
       modal.classList.add("hidden");
@@ -2976,6 +3108,73 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       dossierHistoryStack = [];
       currentDossierEntry = null;
       openCodexDirectoryModal();
+    });
+
+    const enterEditMode = () => {
+      isEditMode = true;
+      renderDossier("");
+    };
+    const exitEditMode = () => {
+      isEditMode = false;
+      renderDossier("");
+    };
+
+    modal.querySelector("#codex-dossier-toggle-edit-btn")?.addEventListener("click", () => {
+      if (isEditMode) exitEditMode();
+      else enterEditMode();
+    });
+    modal.querySelector("#codex-dossier-footer-edit-btn")?.addEventListener("click", enterEditMode);
+    modal.querySelector("#codex-inline-cancel-btn")?.addEventListener("click", exitEditMode);
+
+    modal.querySelector("#codex-inline-save-btn")?.addEventListener("click", async () => {
+      const saveBtn = modal.querySelector("#codex-inline-save-btn");
+      const errEl = modal.querySelector("#cx-edit-error");
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+      }
+      try {
+        const { updatedName, codexId } = await saveCodexInlineEditForm(appState, resolvedEntry, modal, {
+          saveAliasesFn: saveCodexEntryAliases,
+          saveTagsFn: saveCodexEntryTags,
+          saveImageFn: saveCodexEntryImage
+        });
+        if (codexTimelineHandlers.onCodexMutated) {
+          codexTimelineHandlers.onCodexMutated();
+        }
+        const refreshed = buildCodexRegistry(appState.entities);
+        const updated =
+          refreshed.find((r) => r.id === codexId) ||
+          refreshed.find((r) => r.normName === updatedName.toLowerCase()) ||
+          resolvedEntry;
+        openCodexDossierModal(updated, `Saved changes to "${updatedName}".`, {
+          popHistory: true,
+          initialMode: "view"
+        });
+      } catch (err) {
+        console.error("Failed to save Codex entry inline:", err);
+        if (errEl) {
+          errEl.textContent = err?.message || "Failed to save changes. Please try again.";
+          errEl.classList.remove("hidden");
+        }
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Changes";
+        }
+      }
+    });
+
+    modal.querySelector("#codex-inline-delete-btn")?.addEventListener("click", async () => {
+      if (!confirm(`Delete "${resolvedEntry.name}" from your Codex and campaign?`)) return;
+      try {
+        await deleteCodexSourceRecord(appState, resolvedEntry);
+        if (codexTimelineHandlers.onCodexMutated) {
+          codexTimelineHandlers.onCodexMutated();
+        }
+        closeModal();
+      } catch (err) {
+        console.error("Failed to delete Codex entry:", err);
+      }
     });
 
     modal.querySelector("#codex-dossier-back-btn")?.addEventListener("click", () => {
@@ -3021,43 +3220,19 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       }
     });
 
-    modal.querySelector("#codex-edit-timeline-event-btn")?.addEventListener("click", () => {
-      if (!matchedTimelineEntry) return;
-      if (codexTimelineHandlers.onEditTimelineEvent) {
-        codexTimelineHandlers.onEditTimelineEvent(matchedTimelineEntry, {
-          onSaved: () => {
-            openCodexDossierModal(resolvedEntry, `Updated "${resolvedEntry.name}" on your timeline!`, {
-              popHistory: true
-            });
-          }
-        });
-      } else if (codexNavCallback) {
-        closeModal();
-        codexNavCallback("plot-adventures", "timeline");
-      }
-    });
-
     modal.querySelector("#codex-add-event-in-age-btn")?.addEventListener("click", () => {
       if (!matchedTimelineEntry) return;
-      if (codexTimelineHandlers.onEditTimelineEvent) {
-        codexTimelineHandlers.onEditTimelineEvent(
-          createBlankTimelineEvent({
-            eventCategory: "event",
-            startDate: normalizeDatePart(matchedTimelineEntry.startDate),
-            endDate: normalizeDatePart(matchedTimelineEntry.startDate)
-          }),
-          {
-            isNewPrefill: true,
-            onSaved: () => {
-              openCodexDossierModal(resolvedEntry, `Added a new event inside "${resolvedEntry.name}"!`, {
-                popHistory: true
-              });
-            }
-          }
-        );
-      } else {
-        openDefineCodexModal("", "event");
-      }
+      const ageRef = resolvedEntry;
+      openDefineCodexModal("", "event", {
+        eventCategory: "event",
+        startDate: normalizeDatePart(matchedTimelineEntry.startDate),
+        endDate: normalizeDatePart(matchedTimelineEntry.startDate),
+        onCreated: () => {
+          openCodexDossierModal(ageRef, `Added a new event inside "${ageRef.name}"!`, {
+            popHistory: true
+          });
+        }
+      });
     });
 
     const jumpToWeb = (targetWebId) => {

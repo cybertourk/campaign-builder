@@ -893,6 +893,11 @@ export function renderCampaignWorkspace(container, state) {
           applyThemeToImages(container);
         }
       });
+    },
+    onCodexMutated: () => {
+      renderCampaignWorkspace(container, state);
+      if (window.lucide) window.lucide.createIcons();
+      applyThemeToImages(container);
     }
   });
 
@@ -916,7 +921,10 @@ export function renderCampaignWorkspace(container, state) {
             ? registry.find((r) => r.normName === String(bookmark.codexName).trim().toLowerCase())
             : null);
         if (match) {
-          openCodexDossierModal(match);
+          openCodexDossierModal(match, "", {
+            initialMode: bookmark.codexEditFieldId ? "edit" : "view",
+            focusFieldId: bookmark.codexEditFieldId || ""
+          });
         }
       }, 60);
     },

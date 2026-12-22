@@ -2115,7 +2115,7 @@ border-color: #8b261d !important;
 ---------------------------------------------------------------------------- */
 .rpg-bookmark-float-pill {
 position: fixed;
-z-index: 46;
+z-index: 65;
 display: inline-flex;
 align-items: center;
 gap: 0.3rem;

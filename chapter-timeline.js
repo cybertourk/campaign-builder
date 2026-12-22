@@ -22,7 +22,7 @@ import {
   renderEventDateFormHtml,
   wireCopyStartDateButtons
 } from "./timeline-utils.js";
-import { buildCodexRegistry, openCodexDossierModal } from "./codex-linker.js";
+import { buildCodexRegistry, openCodexDossierModal, openDefineCodexModal } from "./codex-linker.js";
 import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
 
 // ============================================================================
@@ -1042,28 +1042,43 @@ export function renderTimelineChapter(paneContainer, state) {
   };
 
   const openEditorForItem = (item) => {
-    openTimelineEventModal(state, item, {
-      onSaved: () => renderTimelineChapter(paneContainer, state)
-    });
+    if (!item) return;
+    const registry = buildCodexRegistry(state?.entities || appState.entities || []);
+    const match =
+      registry.find((r) => r.id === item.codexId) ||
+      registry.find((r) => r.normName === item.title.toLowerCase());
+    if (match) {
+      openCodexDossierModal(match, "", { initialMode: "edit" });
+    } else {
+      openTimelineEventModal(state, item, {
+        onSaved: () => renderTimelineChapter(paneContainer, state)
+      });
+    }
   };
 
-  // Wire header/toolbar creation & filter controls
+  // Wire header/toolbar creation & filter controls (routes straight through the unified Codex modal)
   paneContainer.querySelector("#tl-add-event-btn")?.addEventListener("click", () => {
-    openTimelineEventModal(state, null, {
-      defaultCategory: "event",
-      onSaved: () => {
+    openDefineCodexModal("", "event", {
+      eventCategory: "event",
+      onCreated: (createdEntry) => {
         viewState.viewStart = null;
         renderTimelineChapter(paneContainer, state);
+        if (createdEntry) {
+          openCodexDossierModal(createdEntry, `"${createdEntry.name}" was added to your Codex and plotted on the Timeline!`);
+        }
       }
     });
   });
 
   paneContainer.querySelector("#tl-add-age-btn")?.addEventListener("click", () => {
-    openTimelineEventModal(state, null, {
-      defaultCategory: "age",
-      onSaved: () => {
+    openDefineCodexModal("", "event", {
+      eventCategory: "age",
+      onCreated: (createdEntry) => {
         viewState.viewStart = null;
         renderTimelineChapter(paneContainer, state);
+        if (createdEntry) {
+          openCodexDossierModal(createdEntry, `"${createdEntry.name}" was added as an Age in your Codex and plotted on the Timeline!`);
+        }
       }
     });
   });
