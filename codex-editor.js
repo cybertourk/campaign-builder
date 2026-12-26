@@ -40,7 +40,8 @@ const SOURCE_MAP = {
   weapon: { kind: "weapon", entityType: "item-list", listKey: "weapons", nameKey: "nameLevel", imageKey: "imageUrl" },
   armor: { kind: "armor", entityType: "item-list", listKey: "armor", nameKey: "nameLevel", imageKey: "imageUrl" },
   spell: { kind: "spell", entityType: "item-list", listKey: "spells", nameKey: "nameLevel", imageKey: "imageUrl" },
-  event: { kind: "quest", entityType: "plot-adventures", listKey: "adventures", nameKey: "title", imageKey: "battleMapUrl" }
+  event: { kind: "quest", entityType: "plot-adventures", listKey: "adventures", nameKey: "title", imageKey: "battleMapUrl" },
+  note: { kind: "note", entityType: "campaign-notes", listKey: "notes", nameKey: "title", imageKey: "" }
 };
 
 export function categoryIdToEditorKind(catId) {
@@ -67,6 +68,24 @@ export function resolveCodexSource(entities = [], entry = null) {
       listKey: "events",
       nameKey: "title",
       imageKey: "imageUrl",
+      doc,
+      index,
+      record: list[index]
+    };
+  }
+
+  if (idStr.startsWith("note-")) {
+    const noteId = idStr.slice("note-".length);
+    const doc = entities.find((e) => e.type === "campaign-notes");
+    const list = Array.isArray(doc?.systemData?.notes) ? doc.systemData.notes : [];
+    const index = list.findIndex((n) => n.id === noteId);
+    if (!doc || index < 0) return null;
+    return {
+      kind: "note",
+      entityType: "campaign-notes",
+      listKey: "notes",
+      nameKey: "title",
+      imageKey: "",
       doc,
       index,
       record: list[index]
@@ -912,6 +931,15 @@ export function renderCategoryFieldsHtml(kind, rec = {}, { state = null, prefix 
       `;
     }
 
+    case "note":
+      return area(
+        "body",
+        "Note",
+        rec.body || "",
+        "Write your personal longer notes, brainstorms, secrets, or session prep here...",
+        10
+      );
+
     default:
       return area("notes", "Notes:", rec.notes || "", "Add notes...", 4);
   }
@@ -938,6 +966,7 @@ export function renderCodexInlineEditFormHtml(
   const rec = source?.record || {};
   const kind = source?.kind || "generic";
   const currentName = rec[source?.nameKey] || entry.name || "";
+  const isNoteKind = kind === "note";
 
   return `
     <div class="space-y-4"
@@ -949,44 +978,66 @@ export function renderCodexInlineEditFormHtml(
       data-codex-section-id="${esc(sectionId)}"
       data-codex-section-label="${esc(sectionLabel)}"
       data-codex-timeline-id="${esc(timelineEventId)}">
-      <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-1">
-              Name (Auto-Link Trigger) *
-            </label>
-            <input type="text" id="cx-edit-name" value="${esc(currentName)}"
-              class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-sm font-bold text-white focus:outline-none focus:border-amber-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-300 mb-1">
-              Aliases / Nicknames (Comma-Separated)
-            </label>
-            <input type="text" id="cx-edit-aliases" data-no-codex="true" value="${esc((aliases || []).join(", "))}"
-              placeholder="e.g., First Era, The Golden Age"
-              class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
-          </div>
-        </div>
+      ${
+        isNoteKind
+          ? `<div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-1">
+                    Note Title *
+                  </label>
+                  <input type="text" id="cx-edit-name" value="${esc(currentName)}"
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-sm font-bold text-white focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Tags (Optional, Comma-Separated)
+                  </label>
+                  <input type="text" id="cx-edit-tags" data-no-codex="true" value="${esc((customTags || []).join(", "))}"
+                    placeholder="e.g., Session Prep, Ideas, Secrets"
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+              </div>
+            </div>`
+          : `<div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase tracking-wider text-amber-200 mb-1">
+                    Name (Auto-Link Trigger) *
+                  </label>
+                  <input type="text" id="cx-edit-name" value="${esc(currentName)}"
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-sm font-bold text-white focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Aliases / Nicknames (Comma-Separated)
+                  </label>
+                  <input type="text" id="cx-edit-aliases" data-no-codex="true" value="${esc((aliases || []).join(", "))}"
+                    placeholder="e.g., First Era, The Golden Age"
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+              </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-300 mb-1">
-              Custom Tags (Comma-Separated)
-            </label>
-            <input type="text" id="cx-edit-tags" data-no-codex="true" value="${esc((customTags || []).join(", "))}"
-              placeholder="e.g., Royalty, Ancient, Key Plot"
-              class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
-          </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-300 mb-1">
-              Portrait / Artwork Image URL
-            </label>
-            <input type="url" id="cx-edit-image" data-no-codex="true" value="${esc(imageUrl || "")}"
-              placeholder="https://..."
-              class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
-          </div>
-        </div>
-      </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Custom Tags (Comma-Separated)
+                  </label>
+                  <input type="text" id="cx-edit-tags" data-no-codex="true" value="${esc((customTags || []).join(", "))}"
+                    placeholder="e.g., Royalty, Ancient, Key Plot"
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-300 mb-1">
+                    Portrait / Artwork Image URL
+                  </label>
+                  <input type="url" id="cx-edit-image" data-no-codex="true" value="${esc(imageUrl || "")}"
+                    placeholder="https://..."
+                    class="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500" />
+                </div>
+              </div>
+            </div>`
+      }
 
       ${renderCategoryFieldsHtml(kind, rec, { state, prefix: "cxedit" })}
 
@@ -1083,9 +1134,12 @@ export async function saveCodexInlineEditForm(
     throw new Error("Please enter a Name for this Codex entry.");
   }
 
-  const aliasesRaw = modalEl.querySelector("#cx-edit-aliases")?.value.trim() || "";
-  const tagsRaw = modalEl.querySelector("#cx-edit-tags")?.value.trim() || "";
-  const imageRaw = modalEl.querySelector("#cx-edit-image")?.value.trim() || "";
+  const aliasesEl = modalEl.querySelector("#cx-edit-aliases");
+  const tagsEl = modalEl.querySelector("#cx-edit-tags");
+  const imageEl = modalEl.querySelector("#cx-edit-image");
+  const aliasesRaw = aliasesEl?.value.trim() || "";
+  const tagsRaw = tagsEl?.value.trim() || "";
+  const imageRaw = imageEl?.value.trim() || "";
 
   const nextSys = JSON.parse(JSON.stringify(source.doc.systemData || {}));
   const targetRecord = nextSys[source.listKey]?.[source.index];
@@ -1094,12 +1148,15 @@ export async function saveCodexInlineEditForm(
   }
 
   targetRecord[source.nameKey] = nextName;
-  if (source.imageKey) {
+  if (source.imageKey && imageEl) {
     targetRecord[source.imageKey] = imageRaw;
   }
   if (source.kind === "world" && source.index === 0) {
     nextSys.worldName = nextName;
     if (imageRaw) nextSys.worldMapUrl = imageRaw;
+  }
+  if (source.kind === "note") {
+    targetRecord.updatedIso = new Date().toISOString();
   }
 
   const collected = collectCategoryFieldsFromDom(source.kind, modalEl, "cxedit");
@@ -1107,13 +1164,13 @@ export async function saveCodexInlineEditForm(
 
   await updateEntity(source.doc.id, { systemData: nextSys });
 
-  if (typeof saveAliasesFn === "function") {
+  if (aliasesEl && typeof saveAliasesFn === "function") {
     await saveAliasesFn(state, nextName, aliasesRaw);
   }
-  if (typeof saveTagsFn === "function") {
+  if (tagsEl && typeof saveTagsFn === "function") {
     await saveTagsFn(state, nextName, tagsRaw);
   }
-  if (typeof saveImageFn === "function") {
+  if (imageEl && typeof saveImageFn === "function") {
     await saveImageFn(state, { ...entry, name: nextName }, imageRaw);
   }
 

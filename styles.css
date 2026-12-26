@@ -2111,11 +2111,17 @@ background: #fffdf8 !important;
 border-color: #8b261d !important;
 }
 
-/* 17. Universal Field Bookmarks & To-Do List Styling
+/* 17. Universal Field Bookmarks, Field Notes & To-Do List Styling
 ---------------------------------------------------------------------------- */
-.rpg-bookmark-float-pill {
+.rpg-field-action-pills {
 position: fixed;
 z-index: 65;
+display: inline-flex;
+align-items: center;
+gap: 0.35rem;
+}
+
+.rpg-bookmark-float-pill {
 display: inline-flex;
 align-items: center;
 gap: 0.3rem;
@@ -2142,10 +2148,38 @@ background: #8b261d !important;
 border-color: #5c1610 !important;
 }
 
+.rpg-note-float-pill {
+display: inline-flex;
+align-items: center;
+gap: 0.3rem;
+padding: 0.25rem 0.65rem;
+border-radius: 999px;
+font-size: 0.7rem;
+font-weight: 700;
+color: #d1fae5;
+background: linear-gradient(180deg, #047857 0%, #064e3b 100%);
+border: 1px solid #34d399;
+box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+cursor: pointer;
+transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.rpg-note-float-pill:hover {
+transform: translateY(-1px);
+filter: brightness(1.12);
+}
+
+html[data-theme="parchment"] .rpg-note-float-pill {
+color: #ffffff !important;
+background: #1f5c43 !important;
+border-color: #133c2b !important;
+}
+
 .rpg-field-bookmark-badge {
 display: inline-flex;
 align-items: center;
 gap: 0.3rem;
+margin-right: 0.35rem;
 margin-bottom: 0.35rem;
 padding: 0.18rem 0.55rem;
 border-radius: 999px;
@@ -2166,6 +2200,33 @@ html[data-theme="parchment"] .rpg-field-bookmark-badge {
 color: #7c2218 !important;
 background: #fef3c7 !important;
 border-color: rgba(139, 38, 29, 0.45) !important;
+}
+
+.rpg-field-note-badge {
+display: inline-flex;
+align-items: center;
+gap: 0.3rem;
+margin-right: 0.35rem;
+margin-bottom: 0.35rem;
+padding: 0.18rem 0.55rem;
+border-radius: 999px;
+font-size: 0.68rem;
+font-weight: 700;
+color: #a7f3d0;
+background: rgba(6, 95, 70, 0.38);
+border: 1px solid rgba(52, 211, 153, 0.55);
+cursor: pointer;
+transition: filter 0.15s ease;
+}
+
+.rpg-field-note-badge:hover {
+filter: brightness(1.15);
+}
+
+html[data-theme="parchment"] .rpg-field-note-badge {
+color: #14532d !important;
+background: #dcfce7 !important;
+border-color: rgba(21, 128, 61, 0.45) !important;
 }
 
 @keyframes rpgBookmarkTargetFlash {

@@ -29,6 +29,10 @@ import {
   initBookmarkSystem,
   enhanceBookmarkFieldIndicators
 } from "./ui-bookmarks.js";
+import {
+  initNoteSystem,
+  enhanceNoteFieldIndicators
+} from "./ui-notes.js";
 
 const mainContainer = document.getElementById("app-main");
 const headerAuthContainer = document.getElementById("auth-status");
@@ -181,6 +185,7 @@ function renderApp(state) {
   enhanceWorkspaceForms(mainContainer);
   enhanceCodexLinksInWorkspace(mainContainer, state);
   enhanceBookmarkFieldIndicators(mainContainer, state);
+  enhanceNoteFieldIndicators(mainContainer, state);
 
   if (window.lucide) {
     window.lucide.createIcons();
@@ -201,6 +206,7 @@ if (typeof MutationObserver !== "undefined" && mainContainer) {
         enhanceWorkspaceForms(mainContainer);
         enhanceCodexLinksInWorkspace(mainContainer, appState);
         enhanceBookmarkFieldIndicators(mainContainer, appState);
+        enhanceNoteFieldIndicators(mainContainer, appState);
         if (window.lucide && mainContainer.querySelector("[data-lucide]")) {
           window.lucide.createIcons();
         }
@@ -218,6 +224,7 @@ initGuideSettings();
 initUserSettings();
 initCodexLinker();
 initBookmarkSystem();
+initNoteSystem();
 
 // Hydrate UI & Campaign Muse preferences from Cloud Firestore on sign-in
 registerPreferencesHydrateCallback((prefs) => {

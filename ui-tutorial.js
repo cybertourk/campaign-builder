@@ -261,7 +261,7 @@ function getCalloutDefinitionsForView(state) {
           key: "ws-main-sheet",
           selector: "#chapter-main-pane > div:first-child",
           title: "Active Chapter Workbook & Cloud Save",
-          text: "Edit fields directly below—unsaved drafts are preserved if you switch sections, and clicking Save syncs everything to the cloud. Focus any text box to drop a Bookmark, or highlight text to link it to your Codex."
+          text: "Edit fields directly below—unsaved drafts are preserved if you switch sections, and clicking Save syncs everything to the cloud. Focus any text box to drop a Bookmark or + Note Codex link, or highlight text to link it to your Codex."
         },
         {
           key: "ws-living-world-filter",

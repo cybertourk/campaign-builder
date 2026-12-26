@@ -69,6 +69,11 @@ import {
   openBookmarksTodoModal,
   getCampaignBookmarks
 } from "./ui-bookmarks.js";
+import {
+  configureNoteHandlers,
+  renderSidebarNotesCard,
+  wireSidebarNotesControls
+} from "./ui-notes.js";
 
 // ============================================================================
 // 1. 4-PHASE CAMPAIGN TOME STRUCTURE
@@ -673,6 +678,10 @@ function renderTopBarWorkspaceControls(
             <div class="-mt-2.5">
               ${renderSidebarBookmarksCard(state.entities)}
             </div>
+            <!-- GM Field Notes -->
+            <div class="-mt-2.5">
+              ${renderSidebarNotesCard(state.entities)}
+            </div>
           </div>
 
           <!-- Right Column: Prompts, Codex, Web, Timeline & Tome Launchers -->
@@ -748,12 +757,15 @@ function renderTopBarWorkspaceControls(
     applyThemeToImages(topActionsSlot);
   });
 
-  topActionsSlot.querySelector("#close-gm-tools-btn")?.addEventListener("click", () => {
+  const closeGmToolsPopover = () => {
     isGmToolsOpen = false;
     popoverEl?.classList.add("hidden");
-  });
+  };
+
+  topActionsSlot.querySelector("#close-gm-tools-btn")?.addEventListener("click", closeGmToolsPopover);
 
   wireSidebarBookmarkControls(topActionsSlot);
+  wireSidebarNotesControls(topActionsSlot, { onCloseGmTools: closeGmToolsPopover });
 
   topActionsSlot.querySelectorAll(".session1-milestone-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -774,15 +786,13 @@ function renderTopBarWorkspaceControls(
   });
 
   topActionsSlot.querySelector("#open-guide-interview-btn")?.addEventListener("click", () => {
-    isGmToolsOpen = false;
-    popoverEl?.classList.add("hidden");
+    closeGmToolsPopover();
     openPromptInterviewModal(state, null, jumpToChapterSection);
   });
 
   topActionsSlot.querySelector("#open-codex-directory-btn")?.addEventListener("click", () => {
-    isGmToolsOpen = false;
-    popoverEl?.classList.add("hidden");
-    openCodexDirectoryModal();
+    closeGmToolsPopover();
+    openCodexDirectoryModal("all");
   });
 
   topActionsSlot.querySelector("#open-relationship-web-shortcut-btn")?.addEventListener("click", () => {
@@ -966,6 +976,26 @@ export function renderCampaignWorkspace(container, state) {
         sectionId: sec?.id || "",
         sectionLabel: sec?.label || ""
       };
+    }
+  });
+
+  configureNoteHandlers({
+    onOpenNoteDossier: (codexId, noteRecord) => {
+      const registry = buildCodexRegistry(state.entities);
+      const match =
+        registry.find((r) => r.id === codexId) ||
+        (noteRecord?.id ? registry.find((r) => r.id === `note-${noteRecord.id}`) : null);
+      if (match) {
+        openCodexDossierModal(match);
+      }
+    },
+    onOpenNotesDirectory: () => {
+      openCodexDirectoryModal("note");
+    },
+    onNotesMutated: () => {
+      renderCampaignWorkspace(container, state);
+      if (window.lucide) window.lucide.createIcons();
+      applyThemeToImages(container);
     }
   });
 

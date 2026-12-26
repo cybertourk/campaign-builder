@@ -16,6 +16,7 @@ let jumpHandlerFn = null;
 let getLocationContextFn = null;
 let openCodexBookmarkFn = null;
 let openTimelineFieldBookmarkFn = null;
+let openNoteTriggerFn = null;
 let activeTodoFilter = "open"; // 'open' | 'completed' | 'all'
 
 // ============================================================================
@@ -46,8 +47,20 @@ export function configureBookmarkNavigation({
 }
 
 /**
- * Attaches global focus, selection, and keyboard shortcut (Alt+B / Ctrl+Shift+B)
- * listeners once so any text input or textarea in the workspace can be bookmarked.
+ * Registers the Drop Note callback from ui-notes.js so focused fields show both
+ * Bookmark and + Note floating pills side by side and support Alt+N.
+ */
+export function registerNoteTriggerHandler(fn) {
+  openNoteTriggerFn = typeof fn === "function" ? fn : null;
+}
+
+export function getBookmarkLocationContext() {
+  return typeof getLocationContextFn === "function" ? getLocationContextFn() : {};
+}
+
+/**
+ * Attaches global focus, selection, and keyboard shortcut (Alt+B / Ctrl+Shift+B, Alt+N)
+ * listeners once so any text input or textarea in the workspace can be bookmarked or noted.
  */
 export function initBookmarkSystem() {
   if (bookmarksInitialized || typeof document === "undefined") return;
@@ -63,8 +76,11 @@ export function initBookmarkSystem() {
 
   document.addEventListener("click", (e) => {
     if (
+      e.target.closest("#realmforge-field-action-pills") ||
       e.target.closest("#realmforge-bookmark-trigger-pill") ||
-      e.target.closest("#realmforge-bookmark-modal")
+      e.target.closest("#realmforge-note-trigger-pill") ||
+      e.target.closest("#realmforge-bookmark-modal") ||
+      e.target.closest("#realmforge-note-modal")
     ) {
       return;
     }
@@ -98,30 +114,45 @@ export function initBookmarkSystem() {
     }
   });
 
-  // Keyboard shortcut: Alt+B or Ctrl+Shift+B / Cmd+Shift+B drops a bookmark at the active field
+  // Keyboard shortcuts:
+  // - Alt+B or Ctrl+Shift+B / Cmd+Shift+B drops a Bookmark at the active field
+  // - Alt+N drops a Note Codex link at the active field
   document.addEventListener("keydown", (e) => {
     if (appState.currentView !== "workspace" || !appState.activeCampaign) return;
-    const isShortcut =
-      (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "b") ||
-      ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "b");
+    const keyLower = (e.key || "").toLowerCase();
+    const isBookmarkShortcut =
+      (e.altKey && !e.ctrlKey && !e.metaKey && keyLower === "b") ||
+      ((e.ctrlKey || e.metaKey) && e.shiftKey && keyLower === "b");
 
-    if (isShortcut) {
+    if (isBookmarkShortcut) {
       const target = getBookmarkableField(document.activeElement) || lastTrackedField;
       if (target && document.body.contains(target)) {
         e.preventDefault();
         hideFloatingBookmarkTrigger();
         openCreateBookmarkModal(target);
       }
+      return;
+    }
+
+    const isNoteShortcut = e.altKey && !e.ctrlKey && !e.metaKey && keyLower === "n";
+    if (isNoteShortcut && typeof openNoteTriggerFn === "function") {
+      const target = getBookmarkableField(document.activeElement) || lastTrackedField;
+      if (target && document.body.contains(target)) {
+        e.preventDefault();
+        hideFloatingBookmarkTrigger();
+        openNoteTriggerFn(target);
+      }
     }
   });
 }
 
-function getBookmarkableField(el) {
+export function getBookmarkableField(el) {
   if (!el || !(el instanceof HTMLElement)) return null;
   if (appState.currentView !== "workspace" || !appState.activeCampaign) return null;
 
   if (
     el.closest("#realmforge-bookmark-modal") ||
+    el.closest("#realmforge-note-modal") ||
     el.closest("#realmforge-prompt-modal")
   ) {
     return null;
@@ -178,7 +209,7 @@ async function persistCampaignBookmarks(nextBookmarks) {
   }
 }
 
-function formatBookmarkDateStamp(dateObj = new Date()) {
+export function formatBookmarkDateStamp(dateObj = new Date()) {
   try {
     const datePart = dateObj.toLocaleDateString(undefined, {
       month: "short",
@@ -204,7 +235,7 @@ function formatBookmarkDateStamp(dateObj = new Date()) {
  * capturing chapter, section, active entity sub-pill (e.g. Town #2, Character #1),
  * `data-*` attributes, field label, snippet, and cursor offset.
  */
-function captureFieldLocator(fieldEl) {
+export function captureFieldLocator(fieldEl) {
   const ctx = typeof getLocationContextFn === "function" ? getLocationContextFn() : {};
   const chapterId = ctx.chapterId || "plot-adventures";
   const chapterLabel = ctx.chapterLabel || "Campaign Tome";
@@ -343,7 +374,7 @@ function captureFieldLocator(fieldEl) {
   };
 }
 
-function findFieldByLocator(locator) {
+export function findFieldByLocator(locator) {
   const pane = document.getElementById("chapter-main-pane");
   if (!pane || !locator) return null;
 
@@ -369,15 +400,17 @@ function findFieldByLocator(locator) {
 }
 
 /**
- * Navigates directly to a saved bookmark's chapter, section, sub-item tab,
+ * Navigates directly to a saved bookmark's (or pinned note's) chapter, section, sub-item tab,
  * expands the text box if it's in Formatted View, scrolls to it, highlights it,
  * and restores the saved cursor position.
  */
 export function navigateToBookmark(bookmark) {
   if (!bookmark) return;
 
-  // Close any open bookmark modal first
+  // Close any open bookmark, note, or codex modal first
   document.getElementById("realmforge-bookmark-modal")?.classList.add("hidden");
+  document.getElementById("realmforge-note-modal")?.classList.add("hidden");
+  document.getElementById("realmforge-codex-modal")?.classList.add("hidden");
 
   if (bookmark.timelineEventId && bookmark.openTimelineFieldId && typeof openTimelineFieldBookmarkFn === "function") {
     openTimelineFieldBookmarkFn(bookmark);
@@ -452,11 +485,13 @@ export function navigateToBookmark(bookmark) {
 }
 
 // ============================================================================
-// 4. FLOATING "BOOKMARK SPOT" PILL & FIELD BADGES
+// 4. FLOATING "BOOKMARK" & "+ NOTE" PILLS + FIELD BADGES
 // ============================================================================
 
-function hideFloatingBookmarkTrigger() {
+export function hideFloatingBookmarkTrigger() {
+  document.getElementById("realmforge-field-action-pills")?.remove();
   document.getElementById("realmforge-bookmark-trigger-pill")?.remove();
+  document.getElementById("realmforge-note-trigger-pill")?.remove();
 }
 
 function positionFloatingBookmarkTrigger(fieldEl) {
@@ -466,19 +501,34 @@ function positionFloatingBookmarkTrigger(fieldEl) {
   const rect = fieldEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
+  const hasNoteHandler = typeof openNoteTriggerFn === "function";
+
+  const wrapper = document.createElement("div");
+  wrapper.id = "realmforge-field-action-pills";
+  wrapper.className = "rpg-field-action-pills";
+
+  if (hasNoteHandler) {
+    const notePill = document.createElement("button");
+    notePill.id = "realmforge-note-trigger-pill";
+    notePill.type = "button";
+    notePill.className = "rpg-note-float-pill";
+    notePill.title = "Drop a Note Codex link here (Alt+N)";
+    notePill.innerHTML = `<i data-lucide="sticky-note" class="w-3.5 h-3.5"></i><span>+ Note</span>`;
+    notePill.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hideFloatingBookmarkTrigger();
+      openNoteTriggerFn(fieldEl);
+    });
+    wrapper.appendChild(notePill);
+  }
+
   const pill = document.createElement("button");
   pill.id = "realmforge-bookmark-trigger-pill";
   pill.type = "button";
   pill.className = "rpg-bookmark-float-pill";
   pill.title = "Drop a Bookmark & To-Do Reminder here (Alt+B)";
   pill.innerHTML = `<i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i><span>Bookmark</span>`;
-
-  const vpHeight = window.visualViewport?.height || window.innerHeight;
-  const vpWidth = window.visualViewport?.width || window.innerWidth;
-  const top = Math.max(60, Math.min(vpHeight - 48, rect.top - 13));
-  const left = Math.max(10, Math.min(vpWidth - 118, rect.right - 102));
-  pill.style.top = `${Math.round(top)}px`;
-  pill.style.left = `${Math.round(left)}px`;
 
   const triggerOpen = (e) => {
     e.preventDefault();
@@ -487,8 +537,17 @@ function positionFloatingBookmarkTrigger(fieldEl) {
     openCreateBookmarkModal(fieldEl);
   };
   pill.addEventListener("pointerdown", triggerOpen);
+  wrapper.appendChild(pill);
 
-  document.body.appendChild(pill);
+  const vpHeight = window.visualViewport?.height || window.innerHeight;
+  const vpWidth = window.visualViewport?.width || window.innerWidth;
+  const approxWidth = hasNoteHandler ? 196 : 112;
+  const top = Math.max(60, Math.min(vpHeight - 48, rect.top - 13));
+  const left = Math.max(10, Math.min(vpWidth - approxWidth - 8, rect.right - approxWidth + 6));
+  wrapper.style.top = `${Math.round(top)}px`;
+  wrapper.style.left = `${Math.round(left)}px`;
+
+  document.body.appendChild(wrapper);
   if (window.lucide) window.lucide.createIcons();
 }
 

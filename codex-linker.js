@@ -33,7 +33,18 @@ import {
   renderEventDateFormHtml,
   wireCopyStartDateButtons
 } from "./timeline-utils.js";
-import { openCreateEntityBookmarkModal, getCampaignBookmarks } from "./ui-bookmarks.js";
+import {
+  openCreateEntityBookmarkModal,
+  getCampaignBookmarks,
+  formatBookmarkDateStamp
+} from "./ui-bookmarks.js";
+import {
+  getCampaignNotes,
+  openCreateEntityNoteModal,
+  navigateToNoteSpot,
+  hasPinnedSpot,
+  formatNotePinnedBreadcrumb
+} from "./ui-notes.js";
 import {
   categoryIdToEditorKind,
   resolveCodexSource,
@@ -203,6 +214,17 @@ export const CODEX_CATEGORIES = [
     sectionId: "timeline",
     chapterLabel: "Premise & Story Arcs › Interactive Timeline",
     notePlaceholder: "What happened, key figures involved, and how it shaped your world..."
+  },
+  {
+    id: "note",
+    label: "GM Note",
+    shortLabel: "Note",
+    icon: "sticky-note",
+    badgeClass: "bg-emerald-950/85 text-emerald-200 border-emerald-500/50",
+    chapterId: "",
+    sectionId: "",
+    chapterLabel: "GM Field Notes",
+    notePlaceholder: "Write personal longer GM notes, brainstorms, secrets, or prep thoughts..."
   }
 ];
 
@@ -491,15 +513,19 @@ export function buildCodexRegistry(entities = []) {
     const cleanName = String(entry.name || "").trim();
     if (cleanName.length < 2) return;
     const norm = cleanName.toLowerCase();
-    if (seenNames.has(norm)) return;
-    seenNames.add(norm);
-    const aliases = parseAliasList(aliasesMap[norm] || []).filter(
-      (a) => a.toLowerCase() !== norm
-    );
+    const dedupeKey = entry.categoryId === "note" ? `note:${entry.id}` : norm;
+    if (seenNames.has(dedupeKey)) return;
+    seenNames.add(dedupeKey);
+    const aliases = entry.categoryId === "note"
+      ? []
+      : parseAliasList(aliasesMap[norm] || []).filter((a) => a.toLowerCase() !== norm);
     const customTags = parseAliasList(tagsMap[norm] || []);
     const autoTags = Array.isArray(entry.autoTags) ? entry.autoTags : [];
     const tags = normalizeTagList([...customTags, ...autoTags]);
-    const resolvedImage = (imagesMap[norm] !== undefined ? imagesMap[norm] : "") || entry.imageUrl || "";
+    const resolvedImage =
+      entry.categoryId === "note"
+        ? ""
+        : (imagesMap[norm] !== undefined ? imagesMap[norm] : "") || entry.imageUrl || "";
     const metaGrid = (Array.isArray(entry.metaGrid) ? entry.metaGrid : []).filter(
       (m) => m && String(m.value || "").trim().length > 0
     );
@@ -983,6 +1009,29 @@ export function buildCodexRegistry(entities = []) {
       });
     });
 
+  // Personal GM Notes (dropped from any text field, Codex entry, or created standalone)
+  const gmNotes = getCampaignNotes(entities);
+  gmNotes.forEach((n) => {
+    if (!n || !n.id) return;
+    const pinnedPath = formatNotePinnedBreadcrumb(n);
+    const pinned = hasPinnedSpot(n);
+    pushEntry({
+      id: `note-${n.id}`,
+      categoryId: "note",
+      name: n.title || "Untitled Note",
+      subtitle: [pinnedPath || "Standalone Note", n.createdAt].filter(Boolean).join(" • "),
+      imageUrl: "",
+      autoTags: ["Note", n.chapterLabel].filter(Boolean),
+      metaGrid: [
+        ...(pinned ? [{ label: "Pinned Spot", value: pinnedPath || n.codexName || "Campaign Spot" }] : []),
+        ...(pinned && n.fieldLabel ? [{ label: "Pinned Field", value: n.fieldLabel }] : []),
+        ...(n.createdAt ? [{ label: "Created", value: n.createdAt }] : [])
+      ],
+      fields: [{ label: "Note", value: n.body || "" }],
+      noteRecord: n
+    });
+  });
+
   // Sort longest names first so multi-word phrases (e.g., "Queen Stira") match before partial words
   list.sort((a, b) => b.name.length - a.name.length);
   return list;
@@ -991,11 +1040,13 @@ export function buildCodexRegistry(entities = []) {
 /**
  * Returns every matchable term (primary entry names + aliases), longest first,
  * so multi-word names and aliases match cleanly before shorter substrings.
+ * Excludes personal GM Notes so note titles do not auto-link campaign prose.
  */
 export function getCodexSearchTerms(registry = []) {
   const termMap = new Map();
   // Primary names take precedence over aliases if they collide
   registry.forEach((entry) => {
+    if (entry.categoryId === "note") return;
     if (!termMap.has(entry.normName)) {
       termMap.set(entry.normName, {
         term: entry.name,
@@ -1006,6 +1057,7 @@ export function getCodexSearchTerms(registry = []) {
     }
   });
   registry.forEach((entry) => {
+    if (entry.categoryId === "note") return;
     (entry.aliases || []).forEach((alias) => {
       const normAlias = alias.toLowerCase();
       if (normAlias.length >= 2 && !termMap.has(normAlias)) {
@@ -1025,8 +1077,8 @@ function findEntryByPhrase(registry, phrase) {
   const norm = String(phrase || "").trim().toLowerCase();
   if (!norm) return null;
   return (
-    registry.find((r) => r.normName === norm) ||
-    registry.find((r) => (r.aliases || []).some((a) => a.toLowerCase() === norm)) ||
+    registry.find((r) => r.categoryId !== "note" && r.normName === norm) ||
+    registry.find((r) => r.categoryId !== "note" && (r.aliases || []).some((a) => a.toLowerCase() === norm)) ||
     null
   );
 }
@@ -1787,7 +1839,8 @@ export function openDefineCodexModal(
     const editorKind = categoryIdToEditorKind(selectedCatId);
     const currentDraft = draftsByKind[editorKind] || {};
     const isAge = selectedCatId === "event" && currentDraft.eventCategory === "age";
-    const duplicateMatch = findEntryByPhrase(registry, sharedDraft.name);
+    const isNoteCat = selectedCatId === "note";
+    const duplicateMatch = isNoteCat ? null : findEntryByPhrase(registry, sharedDraft.name);
 
     modal.innerHTML = `
       <div class="rpg-panel-ornate rounded-2xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] flex flex-col">
@@ -1796,14 +1849,18 @@ export function openDefineCodexModal(
           <div class="flex items-center justify-between gap-3 mb-2">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="rpg-slot-small w-9 h-9 p-1 shrink-0">
-                <i data-lucide="${isAge ? "hourglass" : catMeta.icon || "sparkles"}" class="w-5 h-5 text-amber-300"></i>
+                <i data-lucide="${isAge ? "hourglass" : catMeta.icon || "sparkles"}" class="w-5 h-5 ${isNoteCat ? "text-emerald-300" : "text-amber-300"}"></i>
               </div>
               <div class="min-w-0">
                 <h2 class="font-rpg-display text-base sm:text-lg font-bold text-amber-100 truncate">
-                  ${isAge ? "Define Age / Era Codex Entry" : `Define ${catMeta.label} Codex Entry`}
+                  ${isAge ? "Define Age / Era Codex Entry" : isNoteCat ? "New GM Note Codex Entry" : `Define ${catMeta.label} Codex Entry`}
                 </h2>
                 <p class="text-[11px] text-slate-400 truncate">
-                  Saves every field directly to <strong class="text-amber-200">${escapeHtml(catMeta.chapterLabel)}</strong> &amp; auto-links all mentions.
+                  ${
+                    isNoteCat
+                      ? `Saves a personal <strong class="text-emerald-200">GM Note</strong> to your Codex (tip: click <strong class="text-emerald-200">+ Note</strong> inside any text box to pin a note link to that exact spot).`
+                      : `Saves every field directly to <strong class="text-amber-200">${escapeHtml(catMeta.chapterLabel)}</strong> &amp; auto-links all mentions.`
+                  }
                 </p>
               </div>
             </div>
@@ -1833,7 +1890,7 @@ export function openDefineCodexModal(
                         ? "bg-amber-500/25 border-amber-400 text-white font-bold"
                         : "bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700"
                     }">
-                    <i data-lucide="${cat.icon}" class="w-3.5 h-3.5 text-amber-300 shrink-0"></i>
+                    <i data-lucide="${cat.icon}" class="w-3.5 h-3.5 ${cat.id === "note" ? "text-emerald-300" : "text-amber-300"} shrink-0"></i>
                     <span class="text-xs truncate">${escapeHtml(cat.label)}</span>
                   </button>
                 `;
@@ -1842,45 +1899,68 @@ export function openDefineCodexModal(
           </div>
 
           <!-- Core Identity & Codex Metadata -->
-          <div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">
-                  Codex Term / Name *
-                </label>
-                <input type="text" id="codex-define-name" value="${escapeHtml(sharedDraft.name)}"
-                  placeholder="${isAge ? "e.g., The First Age, Age of Dragons" : "e.g., Queen Stira, The Sunken Vault"}"
-                  class="w-full px-3.5 py-2 rounded-lg text-sm font-bold focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                  Aliases / Nicknames (Optional)
-                </label>
-                <input type="text" id="codex-define-aliases" data-no-codex="true" value="${escapeHtml(sharedDraft.aliases)}"
-                  placeholder="Comma-separated (e.g., Scarlet Queen, Stira)"
-                  class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
-              </div>
-            </div>
+          ${
+            isNoteCat
+              ? `<div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">
+                        Note Title *
+                      </label>
+                      <input type="text" id="codex-define-name" value="${escapeHtml(sharedDraft.name)}"
+                        placeholder="e.g., Session 5 Twist Ideas, Villain Backup Plan"
+                        class="w-full px-3.5 py-2 rounded-lg text-sm font-bold focus:outline-none" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                        Tags (Optional)
+                      </label>
+                      <input type="text" id="codex-define-tags" data-no-codex="true" value="${escapeHtml(sharedDraft.tags)}"
+                        placeholder="Comma-separated (e.g., Prep, Secrets, Ideas)"
+                        class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
+                    </div>
+                  </div>
+                </div>`
+              : `<div class="p-3.5 rounded-xl bg-slate-950/65 border border-slate-800 space-y-3">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider text-amber-200 mb-1">
+                        Codex Term / Name *
+                      </label>
+                      <input type="text" id="codex-define-name" value="${escapeHtml(sharedDraft.name)}"
+                        placeholder="${isAge ? "e.g., The First Age, Age of Dragons" : "e.g., Queen Stira, The Sunken Vault"}"
+                        class="w-full px-3.5 py-2 rounded-lg text-sm font-bold focus:outline-none" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                        Aliases / Nicknames (Optional)
+                      </label>
+                      <input type="text" id="codex-define-aliases" data-no-codex="true" value="${escapeHtml(sharedDraft.aliases)}"
+                        placeholder="Comma-separated (e.g., Scarlet Queen, Stira)"
+                        class="w-full px-3.5 py-2 rounded-lg text-sm focus:outline-none" />
+                    </div>
+                  </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                  Portrait / Artwork Image URL (Optional)
-                </label>
-                <input type="url" id="codex-define-image" data-no-codex="true" value="${escapeHtml(sharedDraft.image)}"
-                  placeholder="https://... (portrait, crest, or map)"
-                  class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
-                  Tags (Optional)
-                </label>
-                <input type="text" id="codex-define-tags" data-no-codex="true" value="${escapeHtml(sharedDraft.tags)}"
-                  placeholder="Comma-separated (e.g., Royalty, Ally, Harbor)"
-                  class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
-              </div>
-            </div>
-          </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                        Portrait / Artwork Image URL (Optional)
+                      </label>
+                      <input type="url" id="codex-define-image" data-no-codex="true" value="${escapeHtml(sharedDraft.image)}"
+                        placeholder="https://... (portrait, crest, or map)"
+                        class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1">
+                        Tags (Optional)
+                      </label>
+                      <input type="text" id="codex-define-tags" data-no-codex="true" value="${escapeHtml(sharedDraft.tags)}"
+                        placeholder="Comma-separated (e.g., Royalty, Ally, Harbor)"
+                        class="w-full px-3.5 py-2 rounded-lg text-xs focus:outline-none" />
+                    </div>
+                  </div>
+                </div>`
+          }
 
           ${
             duplicateMatch
@@ -1909,8 +1989,8 @@ export function openDefineCodexModal(
               Cancel
             </button>
             <button type="button" id="confirm-codex-define-btn" class="rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-              <i data-lucide="sparkles" class="w-4 h-4"></i>
-              <span>Add &amp; Link Codex Entry</span>
+              <i data-lucide="${isNoteCat ? "sticky-note" : "sparkles"}" class="w-4 h-4"></i>
+              <span>${isNoteCat ? "Save GM Note" : "Add & Link Codex Entry"}</span>
             </button>
           </div>
         </div>
@@ -1949,13 +2029,15 @@ export function openDefineCodexModal(
       const saveBtn = modal.querySelector("#confirm-codex-define-btn");
       const errEl = modal.querySelector("#codex-define-error");
       const termName = sharedDraft.name.trim();
-      const aliasesRaw = sharedDraft.aliases.trim();
-      const imageRaw = sharedDraft.image.trim();
+      const aliasesRaw = isNoteCat ? "" : sharedDraft.aliases.trim();
+      const imageRaw = isNoteCat ? "" : sharedDraft.image.trim();
       const tagsRaw = sharedDraft.tags.trim();
 
       if (!termName) {
         if (errEl) {
-          errEl.textContent = "Please enter a Codex Term / Name before saving.";
+          errEl.textContent = isNoteCat
+            ? "Please enter a Note Title before saving."
+            : "Please enter a Codex Term / Name before saving.";
           errEl.classList.remove("hidden");
         }
         modal.querySelector("#codex-define-name")?.focus();
@@ -1967,13 +2049,15 @@ export function openDefineCodexModal(
 
       if (saveBtn) {
         saveBtn.disabled = true;
-        saveBtn.textContent = "Linking to Tome...";
+        saveBtn.textContent = isNoteCat ? "Saving Note..." : "Linking to Tome...";
       }
 
       try {
         await createCodexEntryInChapter(appState, selectedCatId, termName, "", aliasesRaw, collectedFields);
-        const createdLookup = buildCodexRegistry(appState.entities).find(
-          (r) => r.normName === termName.toLowerCase()
+        const createdLookup = buildCodexRegistry(appState.entities).find((r) =>
+          isNoteCat
+            ? r.categoryId === "note" && r.normName === termName.toLowerCase()
+            : r.normName === termName.toLowerCase()
         );
         if (imageRaw && createdLookup) {
           await saveCodexEntryImage(appState, createdLookup, imageRaw);
@@ -1986,11 +2070,20 @@ export function openDefineCodexModal(
         }
         closeModal();
         const updatedRegistry = buildCodexRegistry(appState.entities);
-        const createdEntry = updatedRegistry.find((r) => r.normName === termName.toLowerCase());
+        const createdEntry = updatedRegistry.find((r) =>
+          isNoteCat
+            ? r.categoryId === "note" && r.normName === termName.toLowerCase()
+            : r.normName === termName.toLowerCase()
+        );
         if (typeof prefillOptions?.onCreated === "function") {
           prefillOptions.onCreated(createdEntry);
         } else if (createdEntry) {
-          openCodexDossierModal(createdEntry, `"${termName}" was added to ${catMeta.chapterLabel} and linked across your campaign!`);
+          openCodexDossierModal(
+            createdEntry,
+            isNoteCat
+              ? `Saved GM Note "${termName}" to your Codex!`
+              : `"${termName}" was added to ${catMeta.chapterLabel} and linked across your campaign!`
+          );
         }
       } catch (err) {
         console.error("Failed to create Codex entry:", err);
@@ -2000,7 +2093,7 @@ export function openDefineCodexModal(
         }
         if (saveBtn) {
           saveBtn.disabled = false;
-          saveBtn.textContent = "Add & Link Codex Entry";
+          saveBtn.textContent = isNoteCat ? "Save GM Note" : "Add & Link Codex Entry";
         }
       }
     });
@@ -2348,6 +2441,40 @@ export async function createCodexEntryInChapter(
       });
       break;
 
+    case "note": {
+      const now = new Date();
+      const dateStamp = formatBookmarkDateStamp(now);
+      await upsertChapter("campaign-notes", "Campaign GM Notes", (d) => {
+        if (!Array.isArray(d.notes)) d.notes = [];
+        d.notes.unshift({
+          id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          title: name,
+          body: meta.body ?? note ?? "",
+          createdAt: dateStamp,
+          createdIso: now.toISOString(),
+          updatedIso: now.toISOString(),
+          chapterId: meta.chapterId || "",
+          chapterLabel: meta.chapterLabel || "",
+          sectionId: meta.sectionId || "",
+          sectionLabel: meta.sectionLabel || "",
+          subPillSelector: meta.subPillSelector || "",
+          subItemName: meta.subItemName || "",
+          dataAttrs: meta.dataAttrs || {},
+          fallbackIndex: typeof meta.fallbackIndex === "number" ? meta.fallbackIndex : -1,
+          fieldLabel: meta.fieldLabel || "",
+          snippet: meta.snippet || "",
+          cursorStart: typeof meta.cursorStart === "number" ? meta.cursorStart : 0,
+          cursorEnd: typeof meta.cursorEnd === "number" ? meta.cursorEnd : 0,
+          codexId: meta.codexId || "",
+          codexName: meta.codexName || "",
+          codexEditFieldId: meta.codexEditFieldId || "",
+          timelineEventId: meta.timelineEventId || "",
+          openTimelineFieldId: meta.openTimelineFieldId || ""
+        });
+      });
+      break;
+    }
+
     case "event":
     default:
       await upsertChapter("timeline-events", "Campaign Timeline", (d) => {
@@ -2477,6 +2604,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       : [];
 
   const isQuestEntry = String(resolvedEntry.id || "").startsWith("event-");
+  const isNoteEntry = resolvedEntry.categoryId === "note";
   const footerJumpChap = isQuestEntry ? "plot-adventures" : catMeta.chapterId;
   const footerJumpSec = isQuestEntry ? "adventures" : catMeta.sectionId;
   const footerJumpLabel = isQuestEntry
@@ -2486,6 +2614,8 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
     : `Edit in ${catMeta.chapterLabel.split("›")[0].trim()}`;
 
   const sourceRecord = resolveCodexSource(appState.entities, resolvedEntry);
+  const noteRecord = isNoteEntry ? resolvedEntry.noteRecord || sourceRecord?.record || null : null;
+  const noteHasPinnedSpot = isNoteEntry && hasPinnedSpot(noteRecord);
   const canInlineEdit = Boolean(sourceRecord);
   let isEditMode = Boolean(options?.initialMode === "edit" && canInlineEdit);
   let pendingFocusFieldId = String(options?.focusFieldId || "");
@@ -2505,6 +2635,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
     enemy: { title: "Threat Profile", icon: "skull" },
     deity: { title: "Divine Details", icon: "sun" },
     item: { title: "Relic & Gear Details", icon: "package" },
+    note: { title: "Pinned Spot & Details", icon: "sticky-note" },
     event: {
       title: matchedTimelineEntry?.isAge
         ? "Age / Era Details"
@@ -2526,6 +2657,11 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       icon: catMeta.icon
     };
     const chapParts = String(catMeta.chapterLabel || "").split("›").map((s) => s.trim());
+    const attachedNotes = isNoteEntry
+      ? []
+      : getCampaignNotes(appState.entities).filter(
+          (n) => n.codexId === resolvedEntry.id || (matchedTimelineEntry && n.timelineEventId === matchedTimelineEntry.id)
+        );
 
     modal.innerHTML = `
       <div class="rpg-panel-ornate rounded-2xl max-w-3xl w-full p-4 sm:p-6 max-h-[90vh] flex flex-col">
@@ -2534,7 +2670,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           <div class="flex items-start justify-between gap-3 mb-2">
             <div class="flex items-start gap-3 min-w-0">
               <div class="rpg-slot-medium w-10 h-10 p-1.5 shrink-0 mt-0.5">
-                <i data-lucide="${detailsHeading.icon || catMeta.icon}" class="w-5 h-5 text-amber-300"></i>
+                <i data-lucide="${detailsHeading.icon || catMeta.icon}" class="w-5 h-5 ${isNoteEntry ? "text-emerald-300" : "text-amber-300"}"></i>
               </div>
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
@@ -2572,6 +2708,18 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                       }">
                       <i data-lucide="${isEditMode ? "eye" : "pencil"}" class="w-3.5 h-3.5 text-amber-300"></i>
                       <span class="hidden sm:inline">${isEditMode ? "View" : "Edit"}</span>
+                    </button>`
+                  : ""
+              }
+              ${
+                !isNoteEntry
+                  ? `<button type="button" id="codex-dossier-note-btn"
+                      title="Drop a personal GM Note link on this Codex entry"
+                      class="rpg-btn-secondary text-xs px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 ${
+                        attachedNotes.length > 0 ? "border-emerald-400/80 text-emerald-200" : ""
+                      }">
+                      <i data-lucide="sticky-note" class="w-3.5 h-3.5 text-emerald-300"></i>
+                      <span class="hidden sm:inline">+ Note${attachedNotes.length > 0 ? ` (${attachedNotes.length})` : ""}</span>
                     </button>`
                   : ""
               }
@@ -2626,9 +2774,11 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
               : ""
           }
 
-          <!-- Hero Portrait / Artwork Banner (AdventureJournal-Style) -->
+          <!-- Hero Portrait / Artwork Banner (AdventureJournal-Style; omitted for simple GM Notes) -->
           ${
-            isEditingImage
+            isNoteEntry
+              ? ""
+              : isEditingImage
               ? `<div class="bg-slate-950/75 border border-amber-500/45 rounded-xl p-3.5 space-y-2.5">
                   <label class="block text-[10px] font-bold uppercase tracking-wider text-amber-300">
                     Portrait / Artwork Image URL (syncs to your Chapter Sheet &amp; Codex cards)
@@ -2667,10 +2817,19 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                 </div>`
           }
 
-          <!-- Quick Jump Buttons (Atlas Sub-Map / Atlas Pin / Relationship Web / Timeline) -->
+          <!-- Quick Jump Buttons (Pinned Note Spot / Atlas Sub-Map / Atlas Pin / Relationship Web / Timeline) -->
           ${
-            linkedSubMap || hasAtlasAnchor || primaryWebAppearance || matchedTimelineEntry?.chronology?.isDated
+            noteHasPinnedSpot || linkedSubMap || hasAtlasAnchor || primaryWebAppearance || matchedTimelineEntry?.chronology?.isDated
               ? `<div class="flex flex-wrap items-center gap-2">
+                  ${
+                    noteHasPinnedSpot
+                      ? `<button type="button" id="codex-note-quick-jump-btn"
+                          class="flex-1 min-w-[200px] py-2.5 px-3.5 rounded-xl bg-emerald-900/65 hover:bg-emerald-800/80 border border-emerald-400/55 text-emerald-50 text-xs font-bold flex items-center justify-center gap-2 transition shadow-md">
+                          <i data-lucide="map-pin" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+                          <span class="truncate">Go to Pinned Spot: ${escapeHtml(formatNotePinnedBreadcrumb(noteRecord) || noteRecord.codexName || "Field")}</span>
+                        </button>`
+                      : ""
+                  }
                   ${
                     matchedTimelineEntry?.chronology?.isDated
                       ? `<button type="button" id="codex-view-on-timeline-btn"
@@ -2751,8 +2910,11 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                   </div>`
             }
 
-            <!-- Aliases Row -->
-            <div class="pt-2 border-t border-slate-800/70">
+            <!-- Aliases Row (omitted for GM Notes since Notes do not auto-link prose) -->
+            ${
+              isNoteEntry
+                ? ""
+                : `<div class="pt-2 border-t border-slate-800/70">
               ${
                 isEditingAliases
                   ? `<div class="space-y-2">
@@ -2789,7 +2951,8 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                       </button>
                     </div>`
               }
-            </div>
+            </div>`
+            }
           </div>
 
           <!-- Structured Characteristics / Details Grid (AdventureJournal-Style) -->
@@ -2819,9 +2982,13 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
           }
 
           ${
-            populatedFields.length === 0 && metaGrid.length === 0
+            populatedFields.length === 0 && (isNoteEntry || metaGrid.length === 0)
               ? `<div class="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-300">
-                  No detailed notes have been written for <strong>${escapeHtml(resolvedEntry.name)}</strong> yet. Click <strong>Edit in Chapter Sheet ↗</strong> below to flesh out their full profile!
+                  ${
+                    isNoteEntry
+                      ? `This GM Note is empty right now. Click <strong>Edit Note</strong> below to start writing your personal notes.`
+                      : `No detailed notes have been written for <strong>${escapeHtml(resolvedEntry.name)}</strong> yet. Click <strong>Edit Entry</strong> below to flesh out their full profile!`
+                  }
                 </div>`
               : populatedFields.length > 0
               ? `<div class="space-y-3">
@@ -3002,7 +3169,45 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
               : ""
           }
 
-          <div class="bg-slate-950/65 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          <!-- Linked GM Notes pinned directly to this Codex entry -->
+          ${
+            !isNoteEntry && attachedNotes.length > 0
+              ? `<div class="bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                      <i data-lucide="sticky-note" class="w-3.5 h-3.5"></i>
+                      <span>Linked GM Notes (${attachedNotes.length})</span>
+                    </span>
+                  </div>
+                  <div class="space-y-2">
+                    ${attachedNotes
+                      .map((n) => {
+                        const snippet = String(n.body || "").replace(/\s+/g, " ").trim().slice(0, 140);
+                        return `
+                          <button type="button" data-open-attached-note-id="note-${escapeHtml(n.id)}"
+                            class="codex-attached-note-open-btn w-full text-left p-2.5 rounded-lg bg-slate-900/85 border border-slate-800 hover:border-emerald-400/60 transition flex items-start justify-between gap-2.5">
+                            <div class="min-w-0">
+                              <div class="text-xs font-bold text-emerald-200 truncate">${escapeHtml(n.title || "Untitled Note")}</div>
+                              ${
+                                snippet
+                                  ? `<p class="text-[11px] text-slate-300 mt-0.5 line-clamp-2 leading-relaxed">${escapeHtml(snippet)}</p>`
+                                  : `<p class="text-[11px] text-slate-500 italic mt-0.5">Empty note — click to open and write...</p>`
+                              }
+                            </div>
+                            <span class="text-[11px] text-emerald-300 font-semibold shrink-0">Open ↗</span>
+                          </button>
+                        `;
+                      })
+                      .join("")}
+                  </div>
+                </div>`
+              : ""
+          }
+
+          ${
+            isNoteEntry
+              ? ""
+              : `<div class="bg-slate-950/65 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
                 <i data-lucide="link" class="w-3.5 h-3.5"></i>
@@ -3032,7 +3237,8 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                       .join("")}
                   </div>`
             }
-          </div>
+          </div>`
+          }
           `
           }
         </div>
@@ -3046,7 +3252,7 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                   <div>
                     <button type="button" id="codex-inline-delete-btn"
                       class="px-3 py-2 rounded-lg text-xs font-semibold bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/45 text-rose-200 transition">
-                      Delete Entry
+                      ${isNoteEntry ? "Delete Note" : "Delete Entry"}
                     </button>
                   </div>
                   <div class="flex items-center gap-2 flex-wrap">
@@ -3067,17 +3273,27 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
                     ${
                       canInlineEdit
                         ? `<button type="button" id="codex-dossier-footer-edit-btn"
-                            class="rpg-btn-secondary px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                            class="${isNoteEntry && !noteHasPinnedSpot ? "rpg-btn-primary" : "rpg-btn-secondary"} px-3.5 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
                             <i data-lucide="pencil" class="w-3.5 h-3.5 text-amber-300"></i>
-                            <span>Edit Entry</span>
+                            <span>${isNoteEntry ? "Edit Note" : "Edit Entry"}</span>
                           </button>`
                         : ""
                     }
-                    <button type="button" data-jump-chap="${footerJumpChap}" data-jump-sec="${footerJumpSec}"
-                      class="codex-jump-btn rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                      <span>${escapeHtml(footerJumpLabel)} ↗</span>
-                    </button>
+                    ${
+                      isNoteEntry
+                        ? noteHasPinnedSpot
+                          ? `<button type="button" id="codex-note-jump-spot-btn"
+                              class="rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                              <span>Go to Pinned Spot ↗</span>
+                            </button>`
+                          : ""
+                        : `<button type="button" data-jump-chap="${footerJumpChap}" data-jump-sec="${footerJumpSec}"
+                            class="codex-jump-btn rpg-btn-primary px-4 py-2 text-xs font-semibold rounded-lg flex items-center gap-1.5">
+                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                            <span>${escapeHtml(footerJumpLabel)} ↗</span>
+                          </button>`
+                    }
                   </div>
                 </div>`
           }
@@ -3193,6 +3409,48 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
       if (prev) {
         openCodexDossierModal(prev, "", { popHistory: true });
       }
+    });
+
+    const jumpToNoteSpot = () => {
+      if (!noteHasPinnedSpot) return;
+      closeModal();
+      navigateToNoteSpot(noteRecord);
+    };
+    modal.querySelector("#codex-note-quick-jump-btn")?.addEventListener("click", jumpToNoteSpot);
+    modal.querySelector("#codex-note-jump-spot-btn")?.addEventListener("click", jumpToNoteSpot);
+
+    modal.querySelectorAll(".codex-attached-note-open-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-open-attached-note-id");
+        const targetNote = buildCodexRegistry(appState.entities).find((r) => r.id === targetId);
+        if (targetNote) {
+          openCodexDossierModal(targetNote, "", { pushHistory: true });
+        }
+      });
+    });
+
+    modal.querySelector("#codex-dossier-note-btn")?.addEventListener("click", () => {
+      const chapParts = String(catMeta.chapterLabel || "").split("›").map((s) => s.trim());
+      openCreateEntityNoteModal({
+        title: `${resolvedEntry.name} — Notes`,
+        chapterId: footerJumpChap,
+        chapterLabel: chapParts[0] || "Campaign Tome",
+        sectionId: footerJumpSec,
+        sectionLabel: chapParts[1] || catMeta.label,
+        subItemName: resolvedEntry.name,
+        fieldLabel: matchedTimelineEntry?.isAge
+          ? "Age / Era Codex Entry"
+          : matchedTimelineEntry
+          ? "Timeline Event Codex Entry"
+          : `${catMeta.label} Codex Entry`,
+        snippet: resolvedEntry.subtitle || resolvedEntry.snippet || "",
+        codexId: resolvedEntry.id,
+        codexName: resolvedEntry.name,
+        timelineEventId: matchedTimelineEntry?.id || "",
+        onSaved: (newNote) => {
+          renderDossier(`Saved GM Note "${newNote.title}" and linked it to "${resolvedEntry.name}"!`);
+        }
+      });
     });
 
     modal.querySelector("#codex-enter-submap-btn")?.addEventListener("click", () => {
@@ -3432,14 +3690,18 @@ export function openCodexDossierModal(entry, bannerToast = "", options = {}) {
 // 6. FULL CODEX DIRECTORY MODAL (ADVENTUREJOURNAL-STYLE ARCHIVE & IMAGE CARDS)
 // ============================================================================
 
-export function openCodexDirectoryModal() {
+export function openCodexDirectoryModal(initialCategoryFilter = null) {
+  if (typeof initialCategoryFilter === "string" && initialCategoryFilter) {
+    activeDirectoryFilter = initialCategoryFilter;
+  }
+
   let modal = document.getElementById("realmforge-codex-modal");
   if (!modal) {
     modal = document.createElement("div");
     modal.id = "realmforge-codex-modal";
-    modal.className = "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4";
     document.body.appendChild(modal);
   }
+  modal.className = "fixed inset-0 z-[55] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4";
 
   const registry = buildCodexRegistry(appState.entities);
   const atlasDoc = appState.entities.find((e) => e.type === "interactive-atlas")?.systemData || {};
@@ -3884,6 +4146,7 @@ export function enhanceCodexLinksInWorkspace(root = document.body, state = appSt
   if (registry.length === 0) return;
 
   const compiled = registry
+    .filter((entry) => entry.categoryId !== "note")
     .map((entry) => ({
       entry,
       regex: buildMultiTermRegex([entry.name, ...(entry.aliases || [])])
