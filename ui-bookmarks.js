@@ -513,7 +513,8 @@ function positionFloatingBookmarkTrigger(fieldEl) {
     notePill.type = "button";
     notePill.className = "rpg-note-float-pill";
     notePill.title = "Drop a Note Codex link here (Alt+N)";
-    notePill.innerHTML = `<i data-lucide="sticky-note" class="w-3.5 h-3.5"></i><span>+ Note</span>`;
+    notePill.setAttribute("aria-label", "Drop a Note Codex link here (Alt+N)");
+    notePill.innerHTML = `<i data-lucide="sticky-note" class="w-3.5 h-3.5"></i>`;
     notePill.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -528,7 +529,8 @@ function positionFloatingBookmarkTrigger(fieldEl) {
   pill.type = "button";
   pill.className = "rpg-bookmark-float-pill";
   pill.title = "Drop a Bookmark & To-Do Reminder here (Alt+B)";
-  pill.innerHTML = `<i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i><span>Bookmark</span>`;
+  pill.setAttribute("aria-label", "Drop a Bookmark & To-Do Reminder here (Alt+B)");
+  pill.innerHTML = `<i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>`;
 
   const triggerOpen = (e) => {
     e.preventDefault();
@@ -541,9 +543,9 @@ function positionFloatingBookmarkTrigger(fieldEl) {
 
   const vpHeight = window.visualViewport?.height || window.innerHeight;
   const vpWidth = window.visualViewport?.width || window.innerWidth;
-  const approxWidth = hasNoteHandler ? 196 : 112;
-  const top = Math.max(60, Math.min(vpHeight - 48, rect.top - 13));
-  const left = Math.max(10, Math.min(vpWidth - approxWidth - 8, rect.right - approxWidth + 6));
+  const approxWidth = hasNoteHandler ? 58 : 26;
+  const top = Math.max(60, Math.min(vpHeight - 36, rect.top - 22));
+  const left = Math.max(10, Math.min(vpWidth - approxWidth - 8, rect.right - approxWidth));
   wrapper.style.top = `${Math.round(top)}px`;
   wrapper.style.left = `${Math.round(left)}px`;
 
